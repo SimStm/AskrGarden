@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "treegen-editor",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "treegen", "serve", "--port", "8770", "--root", "."],
+      "port": 8770
+    }
+  ]
+}

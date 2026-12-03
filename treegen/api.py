@@ -1,0 +1,386 @@
+"""The headless API: every front end (CLI, server, future MCP and desktop shells) calls these functions.
+
+JSON-friendly inputs and outputs; geometry stays in numpy inside ``TreeResult``.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+
+from . import __version__, graph, nodes, project
+from .mesh import WIND_LAYOUT, Mesh, bounds, finite_check, merge_by_material
+from .nodes.output import IMPOSTOR_DEFAULT
+from .skeleton import Skeleton
+
+_CACHE = graph.Cache(limit=512)
+
+EXPORT_FORMATS = ("glb", "gltf", "fbx", "obj", "usda")
+
+
+@dataclass
+class Lod:
+    index: int
+    detail: float
+    meshes: list  # list[Mesh]
+    screen_size: float
+    shadow: list = field(default_factory=list)
+
+    @property
+    def triangles(self) -> int:
+        return sum(m.triangle_count for m in self.meshes)
+
+    @property
+    def vertices(self) -> int:
+        return sum(m.vertex_count for m in self.meshes)
+
+
+@dataclass
+class TreeResult:
+    name: str
+    lods: list
+    materials: dict  # name -> Material
+    settings: dict
+    skeleton: Skeleton
+    warnings: list
+    stats: dict
+    metadata: dict
+    impostor: Any = None
+
+
+# ---- catalog, documents, validation ------------------------------------------------------------------------------
+
+
+def describe_nodes() -> dict:
+    return nodes.catalog()
+
+
+def presets() -> list[str]:
+    from .presets import PRESETS
+
+    return sorted(PRESETS)
+
+
+def new_project(preset: str = "broadleaf", name: str | None = None) -> dict:
+    from .presets import PRESETS
+
+    if preset not in PRESETS:
+        raise ValueError(f"unknown preset {preset!r}; choose one of {sorted(PRESETS)}")
+    return PRESETS[preset](name) if name else PRESETS[preset]()
+
+
+def _impostor_issues(doc: dict) -> list[dict]:
+    issues = []
+    for i, n in enumerate(doc.get("graph", {}).get("nodes", [])):
+        if n.get("type") != "tree_output":
+            continue
+        p = (n.get("params") or {})
+        imp = p.get("impostor")
+        if imp is not None:
+            path = f"graph.nodes[{i}].params.impostor"
+            unknown = set(imp) - set(IMPOSTOR_DEFAULT)
+            if unknown:
+                issues.append({"node": n["id"], "path": path, "message": f"unknown keys {sorted(unknown)}"})
+            if imp.get("grid", 8) not in (6, 8, 12):
+                issues.append({"node": n["id"], "path": path + ".grid", "message": "grid must be 6, 8 or 12 (even)"})
+            if imp.get("layout", "hemi") not in ("hemi", "full"):
+                issues.append({"node": n["id"], "path": path + ".layout", "message": "layout must be hemi or full"})
+            fp = imp.get("frame_px", 256)
+            if not isinstance(fp, int) or fp < 32 or fp > 1024 or fp % 8:
+                issues.append({"node": n["id"], "path": path + ".frame_px", "message": "frame_px: 32-1024, multiple of 8"})
+            if imp.get("strips", 8) not in (1, 2, 4, 8):
+                issues.append({"node": n["id"], "path": path + ".strips", "message": "strips must be 1, 2, 4 or 8"})
+            if imp.get("normal_scale", 0.5) not in (0.25, 0.5, 1, 1.0):
+                issues.append({"node": n["id"], "path": path + ".normal_scale", "message": "normal_scale: 0.25, 0.5 or 1"})
+        lods = p.get("lods")
+        if lods is not None:
+            if not lods or not all(isinstance(x, (int, float)) and 0 < x <= 1 for x in lods):
+                issues.append({"node": n["id"], "path": f"graph.nodes[{i}].params.lods",
+                               "message": "lods must be a non-empty list of fractions in (0, 1]"})
+            elif any(b > a for a, b in zip(lods, lods[1:])):
+                issues.append({"node": n["id"], "path": f"graph.nodes[{i}].params.lods",
+                               "message": "lods must go from more to less detail"})
+    return issues
+
+
+def validate(doc: Any) -> dict:
+    """``{"ok", "errors", "warnings"}``. Issues of nodes that do not feed the output are warnings."""
+    errors = project.validate_shell(doc)
+    warnings: list[dict] = []
+    if not errors:
+        try:
+            doc = project.migrate(doc)
+        except project.ProjectError as e:
+            errors.append({"node": None, "path": "schema_version", "message": str(e)})
+    if not errors:
+        errors, warnings = graph.split_issues(doc, graph.check(doc))
+        errors += _impostor_issues(doc)
+        if not any(n.get("type") == "tree_output" for n in doc["graph"]["nodes"]):
+            errors.append({"node": None, "path": "graph.nodes", "message": "the graph needs a tree_output node"})
+        for p in project.absolute_paths(doc):
+            errors.append({"node": None, "path": p, "message": "absolute path: use a path relative to the project"})
+    return {"ok": not errors, "errors": errors, "warnings": warnings}
+
+
+def _output_node(doc: dict) -> dict:
+    return next(n for n in doc["graph"]["nodes"] if n["type"] == "tree_output")
+
+
+def _find_skeleton(doc: dict, results: dict) -> Skeleton:
+    edges, _ = graph.parse_edges(doc)
+    by_id = {n["id"]: n for n in doc["graph"]["nodes"]}
+    for e in edges:
+        if by_id.get(e.dst, {}).get("type") == "bark_mesher" and e.dst_port == "skeleton" and e.src in results:
+            return results[e.src][e.src_port]
+    best = Skeleton()
+    for out in results.values():
+        for v in out.values():
+            if isinstance(v, Skeleton) and len(v.stems) > len(best.stems):
+                best = v
+    return best
+
+
+def suggested_screen_sizes(n: int, impostor: bool) -> list[float]:
+    """Screen height fraction where each LOD stops being used (Unity LOD Group style)."""
+    sizes = [round(0.5 * (0.45 ** k), 4) for k in range(n)]
+    sizes[-1] = 0.06 if impostor else 0.02
+    if n > 1:
+        sizes[-1] = min(sizes[-1], sizes[-2] * 0.6)
+    return sizes
+
+
+def _crown_ao(meshes: list[Mesh], centre: np.ndarray, radii: np.ndarray) -> None:
+    for m in meshes:
+        if not m.vertex_count:
+            continue
+        q = (m.positions - centre) / radii
+        rn = np.sqrt((q ** 2).sum(axis=1))
+        ao = 0.35 + 0.65 * np.clip(rn, 0, 1) ** 0.8
+        if m.kind == "bark":
+            ao = np.maximum(ao, 0.55)
+        m.color0 = m.color0.copy()
+        m.color0[:, 3] = ao.astype(np.float32)
+
+
+def _capsules(skel: Skeleton) -> list[dict]:
+    if not skel.stems:
+        return []
+    trunk_r = max((float(s.radii[0]) for s in skel.stems if s.level == 0), default=0.1)
+    out = []
+    for i, s in enumerate(skel.stems):
+        if s.level > 1 or s.radii[0] < 0.35 * trunk_r:
+            continue
+        n = len(s.points)
+        pieces = 3 if s.level == 0 else 2
+        cuts = np.linspace(0, n - 1, pieces + 1).astype(int)
+        for a, b in zip(cuts[:-1], cuts[1:]):
+            if b <= a:
+                continue
+            r = float(s.radii[a:b + 1].mean())
+            if r < 0.25 * trunk_r:
+                break
+            out.append({"stem": i, "a": [round(float(x), 4) for x in s.points[a]],
+                        "b": [round(float(x), 4) for x in s.points[b]], "radius": round(r, 4)})
+    return out
+
+
+def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: graph.Cache | None = _CACHE,
+          impostor: bool | None = None) -> TreeResult:
+    """Evaluate the graph once per LOD and return meshes, materials, metadata and stats.
+
+    ``lods``: only these LOD indices (the editor previews one LOD); None = all. ``impostor``: bake the impostor
+    (None = when enabled in tree_output and every LOD is built).
+    """
+    t0 = time.perf_counter()
+    doc = project.migrate(doc)
+    out_node = _output_node(doc)
+    from .nodes.base import REGISTRY
+
+    params = REGISTRY["tree_output"].full_params(out_node.get("params"))
+    imp_cfg = dict(IMPOSTOR_DEFAULT)
+    imp_cfg.update(params.get("impostor") or {})
+    fractions = [float(x) for x in (params["lods"] or [1.0])]
+    want = list(range(len(fractions))) if lods is None else [i for i in lods if 0 <= i < len(fractions)]
+    screen = params["lod_screen_sizes"] or suggested_screen_sizes(len(fractions), bool(imp_cfg["enabled"]))
+    name = params["name"] or "tree"
+    warnings: list[dict] = []
+    built: list[Lod] = []
+    skeleton = Skeleton()
+    materials: dict = {}
+    crown = None
+    for i in want:
+        detail = fractions[i]
+        results, warns = graph.evaluate(doc, base_dir=base_dir, cache=cache, options={"detail": detail})
+        if i == want[0]:
+            warnings += warns
+        res = results[out_node["id"]]["result"]
+        if not skeleton.stems:
+            skeleton = _find_skeleton(doc, results)
+        meshes = [m for m in res["meshes"] if m.vertex_count]
+        if params["merge_by_material"]:
+            meshes = merge_by_material(meshes)
+        named = []
+        for m in meshes:
+            mm = Mesh(**{**m.__dict__})
+            mm.name = f"{name}_LOD{i}_{m.material.name}"
+            named.append(mm)
+            materials.setdefault(m.material.name, m.material)
+        if crown is None:
+            leaves = [m.positions for m in named if m.kind == "leaves" and m.vertex_count]
+            pts = np.concatenate(leaves) if leaves else (np.concatenate([m.positions for m in named]) if named
+                                                         else np.zeros((1, 3)))
+            lo, hi = pts.min(0), pts.max(0)
+            crown = ((lo + hi) / 2, np.maximum((hi - lo) / 2, 0.1))
+        _crown_ao(named, *crown)
+        for m in named:
+            for problem in finite_check(m):
+                warnings.append({"node": None, "message": problem})
+            if m.vertex_count > 65535:
+                warnings.append({"node": None, "message": f"{m.name}: {m.vertex_count} vertices (over 65,535: "
+                                                          "some engines need 32-bit indices)"})
+        lod = Lod(i, detail, named, float(screen[i]) if i < len(screen) else 0.01)
+        if params["shadow_proxy"]:
+            sres, _ = graph.evaluate(doc, base_dir=base_dir, cache=cache,
+                                     options={"detail": min(detail * 0.3, 0.12)})
+            sh = [m for m in sres[out_node["id"]]["result"]["meshes"] if m.vertex_count]
+            sh = merge_by_material(sh)
+            lod.shadow = []
+            for m in sh:
+                mm = Mesh(**{**m.__dict__})
+                mm.name = f"{name}_LOD{i}_Shadow_{m.material.name}"
+                lod.shadow.append(mm)
+        built.append(lod)
+
+    all_meshes = [m for lod in built for m in lod.meshes]
+    lo, hi = bounds(all_meshes) if all_meshes else (np.zeros(3), np.zeros(3))
+    trunk = [s for s in skeleton.stems if s.level == 0]
+    leaf_pts = [m.positions for lod in built[:1] for m in lod.meshes if m.kind == "leaves" and m.vertex_count]
+    if leaf_pts:
+        lp = np.concatenate(leaf_pts)
+        crown_r = float(np.sqrt(lp[:, 0] ** 2 + lp[:, 2] ** 2).max())
+    else:
+        crown_r = float(max(abs(lo[0]), abs(lo[2]), abs(hi[0]), abs(hi[2])))
+    metadata = {
+        "name": name,
+        "species": params["species"],
+        "units": "meters",
+        "up_axis": "+Y",
+        "height_m": round(float(hi[1] - min(lo[1], 0.0)), 4),
+        "crown_radius_m": round(crown_r, 4),
+        "trunk_base_radius_m": round(max((float(s.radii[0]) for s in trunk), default=0.0), 4),
+        "bounds": {"min": [round(float(x), 4) for x in lo], "max": [round(float(x), 4) for x in hi]},
+        "lods": [{"index": l.index, "detail": l.detail, "screen_size": l.screen_size, "triangles": l.triangles,
+                  "vertices": l.vertices, "meshes": [m.name for m in l.meshes],
+                  **({"shadow_meshes": [m.name for m in l.shadow]} if l.shadow else {})} for l in built],
+        "wind": wind_meaning() if params["wind_data"] else None,
+        "collision_capsules": _capsules(skeleton) if params["collision"] else [],
+        "wind_fade_distance_hint": "fade wind amplitude to 0 before the last LOD switch",
+    }
+    result = TreeResult(name=name, lods=built, materials=materials, settings=params, skeleton=skeleton,
+                        warnings=warnings, stats={}, metadata=metadata)
+    bake = imp_cfg["enabled"] if impostor is None else impostor
+    if bake and lods is None:
+        from .impostor import bake_impostor
+
+        result.impostor = bake_impostor(result, imp_cfg, base_dir)
+        metadata["impostor"] = result.impostor.metadata()
+    leaves_n = 0
+    if built:
+        leaves_n = sum(m.triangle_count for m in built[0].meshes if m.kind == "leaves") // 2
+    result.stats = {
+        "build_ms": round((time.perf_counter() - t0) * 1000, 1),
+        "stems": len(skeleton.stems),
+        "levels": skeleton.max_level + 1,
+        "leaf_cards": leaves_n,
+        "lods": [{"index": l.index, "triangles": l.triangles, "vertices": l.vertices} for l in built],
+        "warnings": len(warnings),
+    }
+    return result
+
+
+def wind_meaning() -> dict:
+    return {
+        "layout": WIND_LAYOUT,
+        "COLOR_0.r": "detail flutter weight, 0 near the stem, 1 at leaf edges",
+        "COLOR_0.g": "phase, random per stem (per leaf on cards), 0-1",
+        "COLOR_0.b": "branch bend weight, 0 at the stem base, grows to the tip",
+        "COLOR_0.a": "crown ambient occlusion, darker inside",
+        "TEXCOORD_1.xy": "pivot of the stem this vertex bends around: x, y (object space, meters)",
+        "TEXCOORD_2.x": "pivot z",
+        "TEXCOORD_2.y": "hierarchy level, normalized: 0 trunk, 1 deepest",
+    }
+
+
+# ---- export ------------------------------------------------------------------------------------------------------
+
+
+def export(doc: dict, fmt: str | list[str], out_dir: str, base_dir: str = ".", result: TreeResult | None = None,
+           fbx_via: str = "native") -> dict:
+    """Build (unless ``result`` is given) and write files. Returns ``{"files": [...], "warnings": [...]}``."""
+    from . import export as ex
+
+    fmts = [fmt] if isinstance(fmt, str) else list(fmt)
+    for f in fmts:
+        if f not in EXPORT_FORMATS:
+            raise ValueError(f"unknown format {f!r}; choose from {list(EXPORT_FORMATS)}")
+    if result is None:
+        result = build(doc, base_dir=base_dir)
+    return ex.write_all(result, fmts, out_dir, fbx_via=fbx_via)
+
+
+def build_preview_glb(doc: dict, base_dir: str = ".", lod: int = 0, cache: graph.Cache | None = _CACHE) -> tuple[bytes, dict]:
+    """One LOD as GLB bytes for the editor viewport, plus stats and warnings."""
+    from .io.gltf import glb_bytes
+    from .textures import TextureExporter
+
+    result = build(doc, base_dir=base_dir, lods=[lod], cache=cache, impostor=False)
+    tex = TextureExporter(prefix=result.name, target="gltf")
+    data = glb_bytes(result, tex)
+    info = {"stats": result.stats, "warnings": result.warnings + tex.warnings, "metadata": result.metadata,
+            "skeleton": skeleton_lines(result.skeleton)}
+    return data, info
+
+
+def build_impostor_preview(doc: dict, base_dir: str = ".", cache: graph.Cache | None = _CACHE) -> tuple[dict, dict]:
+    """The impostor atlases (file name -> PNG bytes) and metadata for the editor preview, baked as on export."""
+    result = build(doc, base_dir=base_dir, cache=cache, impostor=True)
+    imp = result.impostor
+    return dict(imp.files), {**imp.metadata(), "bake_ms": imp.bake_ms, "base_color": imp.base_color_file(),
+                             "normal_depth": f"{result.name}_Impostor_NormalDepth.png"}
+
+
+def skeleton_lines(skel: Skeleton, limit: int = 20000) -> list:
+    """Stem polylines for the editor's 'show skeleton' overlay (display only, not geometry building)."""
+    out, total = [], 0
+    for s in skel.stems:
+        pts = np.round(s.points, 4).tolist()
+        total += len(pts)
+        if total > limit:
+            break
+        out.append({"level": s.level, "points": pts})
+    return out
+
+
+def import_mesh_info(path: str) -> dict:
+    from .io import read_mesh
+
+    m = read_mesh(path)
+    lo, hi = m.positions.min(0), m.positions.max(0)
+    return {"path": path, "vertices": m.vertex_count, "triangles": m.triangle_count,
+            "bounds": {"min": lo.round(4).tolist(), "max": hi.round(4).tolist()}}
+
+
+def import_manifest_info(path: str, base_dir: str) -> dict:
+    from .material import read_manifest
+
+    slots, extras, notes = read_manifest(path, base_dir)
+    return {"pbrgen_manifest": os.path.relpath(path, base_dir).replace("\\", "/"), "slots": slots, "extras": extras,
+            "notes": notes}
+
+
+def version() -> str:
+    return __version__

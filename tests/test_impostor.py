@@ -1,0 +1,169 @@
+"""Slice 8: octahedral impostors (knowledge/product/impostors.md)."""
+
+import json
+import os
+import time
+
+import numpy as np
+import pytest
+
+from treegen import api, imageio
+from treegen.impostor import (ROWS, encode_direction, frame_axes, grid_direction, nearest_seed, strip_bounds,
+                              unpack_bounds)
+from treegen.io import gltf
+
+from .helpers import node, sample
+
+
+def _doc(preset="broadleaf", **imp):
+    doc = sample(preset)
+    node(doc, "out")["params"]["impostor"] = {"enabled": True, "frame_px": 64, **imp}
+    return doc
+
+
+@pytest.fixture(scope="module")
+def built():
+    return api.build(_doc(), cache=None)
+
+
+@pytest.mark.parametrize("layout", ["hemi", "full"])
+@pytest.mark.parametrize("n", [6, 8, 12])
+def test_grid_round_trip(n, layout):
+    for j in range(n):
+        for i in range(n):
+            d = grid_direction(i, j, n, layout)
+            assert abs(np.linalg.norm(d) - 1) < 1e-9
+            if layout == "hemi":
+                assert d[1] >= -1e-9  # never below the horizon
+            ij = encode_direction(d, n, layout)
+            if layout == "hemi":
+                assert np.allclose(ij, [i, j], atol=1e-6), (i, j)
+            else:  # the folded lower half maps edge points in pairs and the 4 corners to one direction
+                assert np.allclose(grid_direction(*ij, n, layout), d, atol=1e-6), (i, j)
+
+
+@pytest.mark.parametrize("n", [6, 8, 12])
+def test_even_hemi_grid_has_no_straight_down_or_up_frame(n):
+    ys = [grid_direction(i, j, n)[1] for j in range(n) for i in range(n)]
+    assert max(ys) < 0.999  # even grid: the zenith falls between grid points, never on one
+    assert min(ys) > -1e-9
+    corners = [grid_direction(i, j, n) for i, j in ((0, 0), (n - 1, 0), (0, n - 1), (n - 1, n - 1))]
+    assert all(abs(c[1]) < 1e-9 for c in corners)  # corners sit on the horizon
+
+
+def test_frame_axes_are_orthonormal():
+    for d in (grid_direction(2, 3, 8), np.array([0.0, 1.0, 0.0]), np.array([1.0, 0.0, 0.0])):
+        r, u = frame_axes(d)
+        m = np.array([r, u, d])
+        assert np.allclose(m @ m.T, np.eye(3), atol=1e-9)
+        assert np.dot(np.cross(r, u), d) > 0  # right-handed: right x up = towards the camera
+
+
+def test_strip_bounds_pack_and_unpack():
+    a = np.zeros((64, 64), np.float32)
+    a[8:40, 16:48] = 1  # rows 1-4 covered from x=16 to 48
+    words, rows, rad = strip_bounds(a)
+    got = unpack_bounds(words)
+    assert got[0] == (15, 17) and got[-1] == (15, 17)  # empty rows use the marker
+    for r in range(1, 5):
+        assert got[r][0] <= 8 and got[r][1] >= 24, got[r]  # 16/64*32 = 8, 48/64*32 = 24 (conservative)
+    assert all(0 <= w < 2 ** 32 for w in words)
+    assert 0 < rad <= 1
+    empty_words, _, empty_rad = strip_bounds(np.zeros((64, 64), np.float32))
+    assert unpack_bounds(empty_words) == [(15, 17)] * ROWS and empty_rad == 0
+
+
+def test_nearest_seed_reaches_and_stops():
+    solid = np.zeros((1, 160, 160), bool)
+    solid[0, 10, 10] = True
+    seed = nearest_seed(solid, reach=32)
+    assert tuple(seed[0, 12, 13]) == (10, 10)
+    assert tuple(seed[0, 50, 50]) == (10, 10)
+    assert seed[0, 159, 159][0] < 0  # beyond the jumps (32+16+...+1 per axis): no seed, takes the frame mean
+
+
+def test_bake_outputs_and_metadata(built, tmp_path_factory):
+    imp = built.impostor
+    assert imp is not None and imp.grid == 8 and imp.frame_px == 64 and imp.normal_px == 32
+    assert imp.lod_index == len(built.lods)
+    meta = built.metadata["impostor"]
+    assert meta["mesh"] == f"{built.name}_LOD{len(built.lods)}_Impostor"
+    assert len(meta["strip_bounds"]) == len(meta["silhouette_radius"]) == 64
+    assert all(0 < r <= 1 for r in meta["silhouette_radius"])
+    assert 2 <= meta["card_triangles"] <= 2 * ROWS
+    d = tmp_path_factory.mktemp("imp")
+    imp.write(str(d))
+    color = imageio.read_png(d / imp.base_color_file())
+    nd = imageio.read_png(d / f"{built.name}_Impostor_NormalDepth.png")
+    assert color.shape == (512, 512, 4) and nd.shape == (256, 256, 4)
+    alpha = color[..., 3]
+    assert 0.05 < (alpha > 0.5).mean() < 0.9
+    # empty texels keep a filled colour (no black halo under bilinear filtering) and a filled depth
+    empty = alpha == 0
+    assert empty.any()
+    assert color[..., :3][empty].mean() > 0.05
+    n = nd[..., :3] * 2 - 1
+    assert np.allclose(np.linalg.norm(n, axis=-1), 1, atol=0.03)
+
+
+def test_card_mesh_faces_frame_zero(built):
+    imp = built.impostor
+    m = imp.card_mesh()
+    d0 = grid_direction(0, 0, imp.grid, imp.layout)
+    tri = m.positions[m.indices]
+    normals = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    assert np.all(normals @ d0 > 0)
+    assert m.uv0.min() >= 0 and m.uv0.max() <= 1 / imp.grid + 1e-6  # atlas cell (0, 0) only
+    assert np.all(np.linalg.norm(m.positions - imp.centre, axis=1) <= imp.radius * 1.5)
+
+
+def test_bake_is_deterministic():
+    a = api.build(_doc(), cache=None).impostor
+    b = api.build(_doc(), cache=None).impostor
+    assert a.files == b.files and a.strips == b.strips
+
+
+def test_odd_grid_is_rejected_by_validation():
+    doc = _doc(grid=7)
+    assert any("grid" in e["path"] for e in api.validate(doc)["errors"])
+
+
+@pytest.mark.parametrize("preset", ["broadleaf", "conifer"])
+def test_bake_time_budget(preset):
+    doc = sample(preset)
+    node(doc, "out")["params"]["impostor"] = {"enabled": True}  # default 8x8, 256 px
+    t = time.perf_counter()
+    r = api.build(doc, cache=None)
+    assert time.perf_counter() - t < 60, "impostor bake over budget"
+    assert r.impostor.files
+
+
+def test_export_includes_impostor(tmp_path, built):
+    info = api.export(_doc(), ["glb", "fbx"], str(tmp_path), result=built)
+    names = {os.path.basename(f) for f in info["files"]}
+    assert f"{built.name}_Impostor_BaseColor.png" in names
+    assert f"{built.name}_Impostor_NormalDepth.png" in names
+    d, _ = gltf.load(next(f for f in info["files"] if f.endswith(".glb")))
+    card = [m for m in d["meshes"] if m["name"].endswith("_Impostor")]
+    assert len(card) == 1
+    mat = d["materials"][card[0]["primitives"][0]["material"]]
+    assert mat["alphaMode"] == "MASK" and mat.get("doubleSided")
+    exp = json.loads(open(next(f for f in info["files"] if f.endswith("_export.json")), encoding="utf-8").read())
+    assert exp["impostor"]["grid"] == 8 and exp["impostor"]["files"]
+    assert exp["impostor"]["mesh"] == card[0]["name"]
+
+
+def test_fewer_strips_make_a_cheaper_card(built):
+    imp = built.impostor
+    full = imp.card_mesh().triangle_count
+    imp.card_strips = 1
+    try:
+        one = imp.card_mesh()
+        assert one.triangle_count == 2 < full
+        assert imp.metadata()["card_triangles"] == 2
+        # one strip covers every row's bounds
+        u = one.uv1[:, 0]
+        lefts = [r[0] for r in imp.union_rows if tuple(r) != (15, 17)]
+        assert abs(u.min() - min(lefts) / 32) < 1e-6
+    finally:
+        imp.card_strips = 8

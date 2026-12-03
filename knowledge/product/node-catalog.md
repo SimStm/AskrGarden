@@ -1,0 +1,102 @@
+---
+type: Concept
+title: Node catalog
+description: The node types, their ports and main parameters, the value types that flow on edges, and how parameters vary along a parent.
+tags: [product, nodes, graph]
+---
+
+# Node catalog
+
+Node names are our own plain words (`knowledge/rules/originality.md`). The registry in `treegen/nodes/` is the
+single source of truth: `treegen nodes --json` and `GET /api/nodes` publish every node's ports, params, defaults,
+ranges, JSON Schema and bilingual help, and the editor builds its node panels from that. This page is the design
+overview; the generated catalog is the reference.
+
+Research behind it: `knowledge/research/market-patterns.md` (shared concepts across tools),
+`knowledge/research/generation-algorithms.md` (algorithms).
+
+## Value types on edges
+
+| Type | What it is |
+| --- | --- |
+| `skeleton` | all stems so far: polylines with per-point radius, parent stem, level, start offset on parent, stem seed |
+| `foliage` | leaf placements: position, orientation frame, size, atlas variant, parent stem |
+| `volume` | a closed shape (ellipsoid, cone, cylinder, box, height profile) with a transform |
+| `mesh` | triangles with positions, normals, tangents, UV0, engine vertex data, a material slot |
+| `material` | a PBR material: texture bindings, factors, alpha mode, UV rules |
+
+A skeleton is **cumulative**: each generator receives the skeleton so far and returns it with its new stems added.
+Generators grow on the stems they **select** (default: the newest level), so a chain trunk → boughs → twigs reads
+left to right like the tree.
+
+## Parameters that vary
+
+Any numeric param may be:
+
+- a constant: `0.5`;
+- a constant with variance: `{"value": 0.5, "variance": 0.1}` (uniform, from the node's random stream);
+- a curve over a 0–1 domain: `{"curve": [[0, 1.0], [0.6, 0.7], [1, 0.2]], "domain": "along_parent"}`, where
+  `domain` is `along_parent` (where the child starts on its parent), `along_stem` (position on the stem itself) or
+  `level` — plus an optional `variance`.
+
+The editor shows a small curve widget for curve values. This one mechanism replaces per-tool special cases
+("length depends on height on the trunk", "radius tapers along the stem").
+
+## Generators (skeleton)
+
+| Node | In | Out | Main params |
+| --- | --- | --- | --- |
+| `trunk` | — | skeleton | `count` (stems from the ground), `length`, `base_radius`, `tip_radius_ratio`, `segments`, `lean_angle`, `lean_direction`, `wobble`, `wobble_frequency`, `flare` (root flare amount and height), `spread` (multi-stem) |
+| `branches` | skeleton | skeleton | `select` (`newest_level` / level n / all), `placement` (`spiral` golden angle, `alternate`, `opposite`, `whorled` + `per_whorl`, `random`), `count` or `density` (per meter), `range` (start, end on the parent, 0–1), `angle` (from parent), `roll_jitter`, `length` (absolute + `length_of_parent` fraction), `radius_ratio` or pipe rule, `up_bend`, `gravity`, `wobble`, `segments`, `min_radius` (drops thinner stems), `split_tip` (fork at the end) |
+| `space_colonization` | skeleton, volume | skeleton | `attractors`, `step` (segment length D), `influence_radius` and `kill_radius` as multiples of D, `bias` (optional direction), `max_iterations`, `start_from` (tips of a level), `grow_radius_by` (pipe exponent) — Runions et al. 2007 |
+| `volume_shape` | — | volume | `shape`, `size`, `center`, `profile` curve (radius by height) |
+
+Later (roadmap): `lsystem` (axiom, rules, turtle angles), `growth_sim` (light competition, shedding; Palubicki 2009).
+
+## Modifiers (skeleton → skeleton)
+
+| Node | Main params |
+| --- | --- |
+| `bend` | `direction` (vector, or `gravity` / `up` / `sun`), `strength` (curve along stem), `select` |
+| `prune` | `keep_inside` volume (optional input), `min_radius`, `max_level`, `knockout` (random fraction), `select` |
+| `radius_rule` | `exponent` (pipe model, 2–3, default 2.3; tune visually, no measured tree value found), `min_tip_radius`, `taper` curve, `flare` — rebuilds radii from tips to root |
+| `wobble` | `amount`, `frequency`, `select` — seeded noise along stems |
+
+## Foliage
+
+| Node | In | Out | Main params |
+| --- | --- | --- | --- |
+| `leaves` (placement `random` uses a low-discrepancy sequence, so density changes do not reshuffle the leaves) | skeleton | foliage | `select` (levels), `count` per stem or `density`, `range`, `placement` (as `branches`), `size` + variance, `orientation` (`follow_stem`, `face_up`, `face_out`), `tilt`, `atlas_variants` (weights), `tip_cluster` |
+
+## Meshers
+
+| Node | In | Out | Main params |
+| --- | --- | --- | --- |
+| `bark_mesher` | skeleton, material | mesh | `radial_segments_min/max` (by radius), `length_resolution` (rings per meter), `caps`, `uv_tiles_around` (0 = auto from the radius and the material's `tile_size_m`, or an integer), `uv_offset_jitter`, `lod_stem_power` |
+| `leaf_mesher` | foliage, material, mesh (optional custom card) | mesh | `card` (`quad`, `cross`, `custom`), `pivot` (`base`, `center`), `normals` (`flat`, `crown`) + `crown_amount`, `cluster_below` (LOD detail under which leaves merge into card clusters). Two-sidedness is a material setting. |
+
+Not built (2026-12-03): a `junction_blend` vertex ramp (no free vertex channel: `COLOR_0.a` holds crown AO) and a
+`curvature_detail` resampling option; stems are resampled by length only.
+| `mesh_input` | — | mesh | `path` (glTF, GLB, OBJ, FBX), `scale`, `material` — for custom leaf cards, fruits, or a reference mesh |
+
+## Materials
+
+| Node | Out | Main params |
+| --- | --- | --- |
+| `pbr_material` | material | `name`, slots `base_color`, `normal`, `roughness`, `metallic`, `occlusion`, `height`, `opacity`, `translucency`, `emissive` (each: path + color space + channel), factors, `alpha_mode` (`opaque`, `mask` + `alpha_cutoff`), `double_sided`, `pbrgen_manifest` (fills the slots from a PBRGenerator export) |
+
+Details: `textures-and-materials.md`.
+
+## Output
+
+| Node | In | Main params |
+| --- | --- | --- |
+| `tree_output` | any number of meshes | `name`, `lods` (fractions, see `engine-data.md`), `wind_data` (on/off, layout), `merge_by_material`, `impostor` (see `impostors.md`) |
+
+Exactly one `tree_output` per graph; it is what `build` evaluates.
+
+## Seeds
+
+The graph has one `seed`. Each node gets its own stream from a stable hash of `(seed, node id, stream version)`;
+each stem gets a sub-stream from its own index. Changing one node re-rolls only what is downstream of it. The
+editor's "re-roll" button on a node adds a per-node `seed_offset` param.

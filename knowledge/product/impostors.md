@@ -1,0 +1,122 @@
+---
+type: Concept
+title: Octahedral impostors
+description: How TreeGenerator bakes an octahedral impostor as the last LOD in the same export as the mesh LODs, and how engines and the editor display it.
+tags: [product, impostors, lod, export, unity]
+---
+
+# Octahedral impostors
+
+One build exports the full tree: detailed LOD0, the lower mesh LODs and, as the last LOD, an **octahedral
+impostor**. An impostor is a small card that shows pre-rendered pictures of the tree; the shader picks the pictures
+taken closest to the camera's direction, so thousands of distant trees cost a few triangles and a texture fetch
+each.
+
+Research: `knowledge/research/realtime-rendering.md` (Brucks' method, Fortnite numbers),
+`knowledge/research/impostors-kvyverse.md` (three.js demo: strip cutout, 3-frame blend, depth parallax),
+`knowledge/research/industry-talks-*.md` (Flight Simulator, Avatar).
+
+## Baking (in the core, headless)
+
+1. **Views.** Directions on a **hemi-octahedral** grid (default; trees are rarely seen from below) or a full
+   octahedral grid. Grid size `N × N`, even only: 8 (default), 12 for hero trees, 6 for mobile. Each grid cell holds
+   one frame. Grid point `(i, j)` decodes as follows:
+   1. `e = (i, j) / (N − 1) · 2 − 1`.
+   2. `p = ((e.x + e.y) / 2, (e.x − e.y) / 2)`.
+   3. The direction is `normalize(p.x, 1 − |p.x| − |p.y|, −p.y)` in our Y-up axes.
+
+   The outer ring of frames therefore lies on the horizon. Because `N` is even, no frame looks straight down, so the
+   frame axes `right = normalize(up × d)`, `up' = d × right` are always defined.
+2. **Capture sphere.** Centre = centre of the bounding box; radius `R` = largest vertex distance from it. Every frame
+   uses an orthographic camera of width `2R`, placed at `centre + 2R · d`.
+3. **Renderer.** TreeGenerator's own **software rasteriser in numpy** (`treegen/impostor.py`):
+   - an orthographic camera per frame, rendered at 2× and box-filtered down (supersampling);
+   - triangles bucketed by bounding-box size; each bucket is rasterised as a dense block with per-triangle plane
+     equations (barycentrics and depth are linear in pixel position);
+   - the z-test is one stable sort on an int64 key (pixel index << 24 | 24-bit depth), so the nearest fragment wins
+     the same way on every machine;
+   - leaf cards alpha-tested against the leaf texture (nearest sampling);
+   - a per-pixel normal from the mesh, with normal maps applied through the tangent frame; back faces of
+     double-sided cards are flipped towards the camera;
+   - unlit base colour, written directly, so metals need no workaround.
+
+   It needs no GPU and no extra dependency, writes the same bytes on Windows and macOS, and runs from the CLI and the
+   future MCP server (`knowledge/rules/one-pipeline.md`). The source is LOD0, or a chosen LOD.
+4. **Atlases** (frame size `frame_px`, default 256 → 2048 px atlas for an 8 × 8 grid):
+   - `<name>_Impostor_BaseColor.png`: RGB albedo (sRGB) + A coverage.
+   - `<name>_Impostor_NormalDepth.png`: RGB object-space normal (Y-up, `n · 0.5 + 0.5`, linear) + A depth.
+     Depth = `(Z − R) / 2R` from the frame camera, so 0.5 is the plane through the centre. This atlas is half the
+     colour size by default.
+   - Optional `<name>_Impostor_Mask.png` (`extra_maps`): R AO, G roughness, B translucency, A unused (linear). AO
+     is not rasterised per texel yet (written as 1, neutral); roughness and translucency are the materials' values.
+
+   Colour, normal and depth are filled into empty texels from the **nearest covered texel** (jump flooding with
+   steps 32, 16, …, 1, so it reaches up to 63 texels from the outline; farther texels take the frame's average),
+   so mips and bilinear filtering do not bleed black and parallax next to the outline reads the nearby surface.
+   The PNG writer keeps RGB under zero alpha; a test guards this, because some encoders drop it.
+5. **Strip bounds.** For every frame and each of 8 rows, the bake stores the left and right edges of the pixels with
+   alpha above 0.3:
+   - The edges are quantised to 1/32 of the frame width. Left is in 0…15/32, right is in 17/32…1 (stored minus 17).
+   - Each edge takes 4 bits, so a frame packs into two 32-bit words. The pair (15, 0) marks an empty row.
+   - Each frame also stores its **silhouette radius**: the smallest centred circle that holds every opaque pixel.
+6. **Card mesh.** A card sized to the capture sphere, cut into horizontal **strips** (`strips`: 8 = 16 triangles
+   by default; 4, 2 or 1 merge neighbouring rows), so far fewer transparent pixels are shaded than with a full
+   quad. Named `<name>_LOD<n>_Impostor`; UV0 points into atlas cell (0, 0), UV1 is card-local (0–1, v from the
+   top) for a shader that picks frames itself.
+   - **In the GLB**, the card faces frame 0 and the strip shape is the union of all frames' bounds. That is what
+     generic viewers see.
+   - **The reference shaders** move the strip edges per view from the per-frame bounds.
+7. **Metadata** in `extras.treegen.impostor` and `<name>_export.json`:
+   - grid size and `hemi` / `full`;
+   - frame size;
+   - sphere centre and radius;
+   - pivot (the tree base);
+   - atlas files and their channels;
+   - the packed strip bounds and silhouette radii;
+   - the suggested switch screen size.
+
+Determinism: same document → same atlas bytes (fixed sampling, no random jitter without the graph seed).
+
+## Display
+
+- **Unity** (not built yet; roadmap `unity-wind-shader`): the reference shader will do the following:
+  1. Encode the view direction to the grid. Below the horizon, clamp it to the horizon.
+  2. Blend the **3 frames** of the grid triangle that holds the view, with weights `1 − max(t)`, `|t.x − t.y|` and
+     `min(t)`.
+  3. Read each frame through a virtual projection of the card point onto that frame's plane. The divisor is clamped
+     to 0.05.
+  4. Apply **one depth parallax step**, `uv = uv0 + off · (0.5 − depth)`. The ray goes from each card point to the
+     camera and is computed per fragment, and the mip level comes from the unshifted `uv0`.
+  5. Cut the strips per view: the union of the 3 frames' row bounds, widened for roll and intersected with the
+     silhouette circle.
+  6. Relight with the baked normals.
+
+  A **mobile** variant uses the nearest frame only, with parallax as an option. Method details:
+  `knowledge/research/impostors-kvyverse.md`.
+- **Editor** (`web/src/impostor.ts`): pick **Impostor** in the viewport's LOD list. The server bakes the atlases
+  (`POST /api/impostor`, the same bake as export, even when `impostor.enabled` is off) and the viewport draws them
+  on one camera-facing quad with steps 1–4 above: 3-frame blend, virtual projection, one parallax step, alpha test
+  at 0.5, lighting from the baked normals (a simple sun + sky term, no shadows, so it reads a little different
+  from the PBR mesh). Toggles: **Blend 3 views** (off = nearest frame, shows the popping), **Parallax**, **Show
+  views** (tints each pixel by the frame that won) and **Side by side** (mesh and impostor next to each other).
+  The quad is not cut into strips: the preview only shows the image. Displaying is rendering, not geometry
+  building, so it does not break the one-pipeline rule.
+- **Generic viewers** (a GLB opened anywhere): the card shows frame 0 through a normal material; only engines with
+  the shader show the full effect.
+
+## Node and parameters
+
+`tree_output.impostor`: `enabled`, `grid` (6 / 8 / 12), `layout` (`hemi` / `full`), `frame_px`, `normal_scale`
+(normal/depth atlas size relative to colour), `strips`, `source_lod`, `extra_maps` (mask on/off).
+
+## Limits and open points
+
+- Impostors of animated trees do not sway; the shader fades wind out before the switch (`engine-data.md`).
+- The software rasteriser trades speed for portability: the target is under 30 s for an 8 × 8 bake at 256 px
+  frames. Measured on the development machine: broadleaf (about 8k triangles) 10 s, conifer (about 46k) 22 s; the
+  test allows 60 s so slower machines pass. A GPU path (for example `moderngl`) would be an optional extra that
+  needs the owner's yes.
+- The impostor card is written into GLB/glTF only. FBX, OBJ and USDA exports get the atlases and the metadata in
+  `<name>_export.json`, but no card mesh yet (roadmap `impostor-other-formats`).
+- Tests: `tests/test_impostor.py` (grid round trip, strip packing, fill, determinism, export contents, time
+  budget), the Khronos validator on a GLB with the impostor, the server route, and the UI smoke test.

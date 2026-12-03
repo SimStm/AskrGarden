@@ -1,0 +1,77 @@
+{
+  "generator": "pbrgen 2.0.0",
+  "profile": "standalone",
+  "output_prefix": "bark_ropes",
+  "size": [
+    512,
+    512
+  ],
+  "normal_convention": "opengl",
+  "normal_green": "+Y (green up: Unity, Blender, Godot, three.js)",
+  "texture_space": "row 0 is the top of the texture (v = 1); x right, y up",
+  "files": [
+    {
+      "map": "height",
+      "file": "bark_ropes_Height.png",
+      "channels": "gray",
+      "bit_depth": 16,
+      "color_space": "linear",
+      "content": "height, white = high"
+    },
+    {
+      "map": "normal",
+      "file": "bark_ropes_Normal.png",
+      "channels": "RGB",
+      "bit_depth": 8,
+      "color_space": "linear",
+      "content": "tangent-space normal, n * 0.5 + 0.5",
+      "normal_convention": "opengl",
+      "green": "+Y (green up: Unity, Blender, Godot, three.js)"
+    },
+    {
+      "map": "ao",
+      "file": "bark_ropes_AO.png",
+      "channels": "gray",
+      "bit_depth": 8,
+      "color_space": "linear",
+      "content": "ambient occlusion, white = open, dark = occluded"
+    },
+    {
+      "map": "curvature",
+      "file": "bark_ropes_Curvature.png",
+      "channels": "gray",
+      "bit_depth": 8,
+      "color_space": "linear",
+      "content": "curvature, 0.5 flat, bright convex, dark concave"
+    },
+    {
+      "map": "cavity",
+      "file": "bark_ropes_Cavity.png",
+      "channels": "gray",
+      "bit_depth": 8,
+      "color_space": "linear",
+      "content": "cavity, white, dark only in crevices"
+    },
+    {
+      "map": "roughness",
+      "file": "bark_ropes_Roughness.png",
+      "channels": "gray",
+      "bit_depth": 8,
+      "color_space": "linear",
+      "content": "roughness, 1 = rough"
+    },
+    {
+      "map": "packed",
+      "file": "bark_ropes_MaskMap.png",
+      "channels": {
+        "R": "metallic",
+        "G": "ao",
+        "B": "1",
+        "A": "1-roughness"
+      },
+      "bit_depth": 8,
+      "color_space": "linear",
+      "content": "channel-packed texture"
+    }
+  ]
+}
