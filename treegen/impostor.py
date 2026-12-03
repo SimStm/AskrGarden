@@ -209,9 +209,14 @@ def _fragments(xy: np.ndarray, dep: np.ndarray, tris: np.ndarray, size: int):
     return np.concatenate(out_pix), np.concatenate(out_dep), np.concatenate(out_tri), np.concatenate(out_bar)
 
 
-def _render_frame(meshes: list[_Prepared], d: np.ndarray, centre: np.ndarray, radius: float, size: int):
-    """One frame at ``size`` px: linear colour, coverage, object-space normal and depth (0 near … 1 far)."""
+def _render_frame(meshes: list[_Prepared], d: np.ndarray, centre: np.ndarray, radius: float, size: int,
+                  depth_radius: float | None = None):
+    """One frame at ``size`` px: linear colour, coverage, object-space normal and depth (0 near … 1 far).
+
+    ``radius`` is the half width of the orthographic frame; ``depth_radius`` (default ``radius``) the half depth.
+    """
     right, up = frame_axes(d)
+    dr = radius if depth_radius is None else depth_radius
     pix_l, dep_l, mi_l, tri_l, bar_l = [], [], [], [], []
     for mi, pm in enumerate(meshes):
         m = pm.mesh
@@ -219,7 +224,7 @@ def _render_frame(meshes: list[_Prepared], d: np.ndarray, centre: np.ndarray, ra
             continue
         local = m.positions.astype(np.float64) - centre
         xy = np.c_[(local @ right / radius * 0.5 + 0.5) * size, (0.5 - local @ up / radius * 0.5) * size]
-        dep = (radius - local @ d) / (2 * radius)
+        dep = (dr - local @ d) / (2 * dr)
         pix, dep_f, tri, bar = _fragments(xy, dep, m.indices.astype(np.int64), size)
         if pm.masked and pm.alpha is not None and len(pix):
             uv = np.einsum("ij,ijk->ik", bar, m.uv0[m.indices[tri]])
@@ -298,6 +303,37 @@ def _downsample(color, cover, normal, depth, size: int, s: int):
     dz = np.where(cover, depth, np.float32(2)).reshape(h, s, h, s).min(3).min(1)
     dep = np.where(dz > 1.5, np.float32(1), dz)
     return col, alpha, nrm, dep
+
+
+def render_view(meshes: list[Mesh], direction, size: int, ambient: float = 0.38) -> bytes:
+    """One shaded picture of ``meshes`` as RGBA PNG bytes (transparent background), for thumbnails.
+
+    Orthographic camera looking along ``-direction`` (``direction`` points from the tree to the camera), framed to
+    the meshes' outline; same rasteriser, textures and alpha masks as the impostor bake, shaded with Lambert plus
+    ambient from a fixed light above and beside the camera. Deterministic.
+    """
+    meshes = [m for m in meshes if m.vertex_count and m.triangle_count]
+    if not meshes:
+        return imageio.encode_png(np.zeros((size, size, 4), np.float32))
+    d = np.asarray(direction, np.float64)
+    d = d / np.linalg.norm(d)
+    right, up = frame_axes(d)
+    pts = np.concatenate([m.positions for m in meshes]).astype(np.float64)
+    c0 = (pts.min(0) + pts.max(0)) / 2
+    x, y = (pts - c0) @ right, (pts - c0) @ up
+    half = max(float(x.max() - x.min()), float(y.max() - y.min()), 1e-3) / 2 * 1.06
+    centre = c0 + right * (x.max() + x.min()) / 2 + up * (y.max() + y.min()) / 2
+    depth_r = float(np.sqrt(((pts - centre) ** 2).sum(1)).max()) * 1.002 + 1e-6
+    full = size * SUPERSAMPLE
+    color, cover, normal, depth = _render_frame([_prepare(m) for m in meshes], d, centre, half, full, depth_r)
+    light = 0.55 * d + 0.75 * UP - 0.35 * right
+    light /= np.linalg.norm(light)
+    shade = ambient + (1 - ambient) * np.clip(normal @ light.astype(np.float32), 0, 1)
+    color = color * shade[:, None].astype(np.float32)
+    col, alpha, _, _ = _downsample(color.reshape(full, full, 3), cover.reshape(full, full),
+                                   normal.reshape(full, full, 3), depth.reshape(full, full), full, SUPERSAMPLE)
+    rgb = np.where(alpha[..., None] > 0, imageio.linear_to_srgb(col), 0)
+    return imageio.encode_png(np.concatenate([rgb, alpha[..., None]], -1).astype(np.float32))
 
 
 def nearest_seed(solid: np.ndarray, reach: int = 32) -> np.ndarray:

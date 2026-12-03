@@ -1,9 +1,12 @@
-# AGENTS.md — TreeGenerator (treegen)
+# AGENTS.md — AskrGarden (treegen)
 
 Agent-facing guide for this repository. Read it whole before changing anything. `CLAUDE.md` only imports this file
 (`@AGENTS.md`), so edits go here.
 
-**A node-based tree generator for game engines and render.** A tree is a graph of nodes (trunk, branches, leaves,
+**AskrGarden** (formerly TreeGenerator; slogan "Plant a graph. Grow a tree.") is **a node-based tree generator for
+game engines and render.** The product name is AskrGarden; the CLI, the Python package, the launchers and the file
+extensions keep the short name `treegen` (`.treegen.json`, `.treegenz`), so existing projects and scripts work
+unchanged. A tree is a graph of nodes (trunk, branches, leaves,
 meshers, PBR materials, output) saved as one JSON document (`.treegen.json`). A headless Python core evaluates the
 graph into meshes and writes GLB/glTF, FBX, OBJ and USD, with PBR textures bound to bark and leaves. Front ends: a
 CLI and a local web editor (React Flow graph + three.js preview). An MCP server, a desktop app and a public web
@@ -59,6 +62,7 @@ samples/             sample projects and texture sets
 tests/               pytest suites and fixtures (tests/fixtures/projects/v<N>/ for format migrations)
 scripts/             UI smoke test, screenshots
 docs/images/         README screenshots
+docs/brand/          logos (originals in source/; sizes made by scripts/make_brand_assets.py)
 knowledge/
   rules/             short always-on rules (any agent)
   product/           durable product knowledge

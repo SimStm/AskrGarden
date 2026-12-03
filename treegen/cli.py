@@ -89,8 +89,9 @@ def cmd_export(a) -> int:
         fmts = list(api.EXPORT_FORMATS)
     out_dir = a.out or os.path.join("out", "exports", os.path.splitext(os.path.basename(a.path))[0].replace(".treegen", ""))
     base_dir = os.path.dirname(os.path.abspath(a.path))
-    result = api.build(doc, base_dir=base_dir, impostor=(True if a.impostor else None))
-    info = api.export(doc, fmts, out_dir, base_dir=base_dir, result=result, fbx_via=a.fbx_via)
+    textures = not a.no_textures
+    result = api.build(doc, base_dir=base_dir, impostor=(True if a.impostor else (None if textures else False)))
+    info = api.export(doc, fmts, out_dir, base_dir=base_dir, result=result, fbx_via=a.fbx_via, textures=textures)
     for f in info["files"]:
         print(f)
     for w in info["warnings"]:
@@ -127,7 +128,7 @@ def cmd_unpack(a) -> int:
 def cmd_serve(a) -> int:
     from .server import serve
 
-    serve(a.host, a.port, a.root, a.open)
+    serve(a.host, a.port, a.root, a.open, app=a.app)
     return 0
 
 
@@ -171,6 +172,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("-o", "--out", help="output folder (default out/exports/<name>)")
     s.add_argument("--impostor", action="store_true", help="bake the impostor even if tree_output has it off")
     s.add_argument("--fbx-via", default="native", choices=("native", "blender"))
+    s.add_argument("--no-textures", action="store_true",
+                   help="write no texture files; materials keep their factors only (the impostor is left out)")
     s.set_defaults(func=cmd_export)
 
     s = sub.add_parser("import", help="inspect a mesh or a PBRGenerator manifest")
@@ -193,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--port", type=int, default=8770)
     s.add_argument("--root", default=".", help="working folder for projects")
     s.add_argument("--open", action="store_true", help="open the browser")
+    s.add_argument("--app", action="store_true",
+                   help="open the editor in an app window (Edge or Chrome --app); falls back to the browser")
     s.set_defaults(func=cmd_serve)
 
     a = p.parse_args(argv)

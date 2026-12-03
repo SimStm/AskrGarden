@@ -15,7 +15,11 @@ Desktop app around the local editor (design only).
 
 ## What exists today
 
-The editor is a static build served by the Python server.
+The editor is a static build served by the Python server. Since `knowledge/changes/2026-12-03/desktop-editor-ux/`
+it already behaves like a desktop app inside the browser (menu bar, dock layout, command palette, shortcuts, saved
+preferences) and `treegen serve --app` opens it in a chromeless Edge / Chrome window. What is still missing is the
+packaging: one installable program that starts the server by itself, with native file dialogs and file
+associations.
 
 ## Proposal
 

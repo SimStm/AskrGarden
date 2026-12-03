@@ -1,0 +1,56 @@
+{
+  "generator": "pbrgen 2.0.0",
+  "profile": "standalone",
+  "output_prefix": "bark_birch",
+  "size": [
+    512,
+    512
+  ],
+  "normal_convention": "opengl",
+  "normal_green": "+Y (green up: Unity, Blender, Godot, three.js)",
+  "texture_space": "row 0 is the top of the texture (v = 1); x right, y up",
+  "files": [
+    {
+      "map": "height",
+      "file": "bark_birch_Height.png",
+      "channels": "gray",
+      "bit_depth": 8,
+      "color_space": "linear",
+      "content": "height, white = high"
+    },
+    {
+      "map": "normal",
+      "file": "bark_birch_Normal.png",
+      "channels": "RGB",
+      "bit_depth": 8,
+      "color_space": "linear",
+      "content": "tangent-space normal, n * 0.5 + 0.5",
+      "normal_convention": "opengl",
+      "green": "+Y (green up: Unity, Blender, Godot, three.js)"
+    },
+    {
+      "map": "ao",
+      "file": "bark_birch_AO.png",
+      "channels": "gray",
+      "bit_depth": 8,
+      "color_space": "linear",
+      "content": "ambient occlusion, white = open, dark = occluded"
+    },
+    {
+      "map": "roughness",
+      "file": "bark_birch_Roughness.png",
+      "channels": "gray",
+      "bit_depth": 8,
+      "color_space": "linear",
+      "content": "roughness, 1 = rough"
+    },
+    {
+      "map": "albedo",
+      "file": "bark_birch_Albedo.png",
+      "channels": "RGB",
+      "bit_depth": 8,
+      "color_space": "sRGB",
+      "content": "seamless colour of the input"
+    }
+  ]
+}

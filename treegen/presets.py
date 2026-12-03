@@ -165,4 +165,16 @@ def bush(name: str = "Bush") -> dict:
     return new_document(name, 99, nodes, edges, editor)
 
 
-PRESETS = {"broadleaf": broadleaf, "conifer": conifer, "colonized": colonized, "birch": birch, "bush": bush}
+BASE_PRESETS = {"broadleaf": broadleaf, "conifer": conifer, "colonized": colonized, "birch": birch, "bush": bush}
+
+# The species library (treegen/species.py) registers one preset per species, colours only. species.py imports the
+# helpers above inside its functions, so importing either module first works.
+from functools import partial  # noqa: E402
+
+from .species import SPECIES, SPECIES_CATEGORIES  # noqa: E402
+from .species import species_document as _species_document  # noqa: E402
+
+PRESETS = {**BASE_PRESETS, **{sid: partial(_species_document, sid) for sid in SPECIES}}
+
+PRESET_CATEGORIES: dict[str, str] = {"broadleaf": "broadleaf", "conifer": "conifer", "colonized": "broadleaf",
+                                     "birch": "broadleaf", "bush": "shrub", **SPECIES_CATEGORIES}

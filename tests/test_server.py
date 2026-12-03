@@ -1,10 +1,14 @@
 """Slice 5: the local editor server (routes, path confinement, local-only host)."""
 
 import http.client
+import io
 import json
 import os
 import shutil
+import struct
 import threading
+import time
+import zipfile
 
 import pytest
 
@@ -16,7 +20,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 @pytest.fixture(scope="module")
 def srv(tmp_path_factory):
     work = tmp_path_factory.mktemp("work")
-    shutil.copytree(os.path.join(ROOT, "samples"), work / "samples")
+    # the species library (tens of MB of textures) is not needed here
+    shutil.copytree(os.path.join(ROOT, "samples"), work / "samples", ignore=shutil.ignore_patterns("library"))
     s = server.make_server("127.0.0.1", 0, str(work))
     t = threading.Thread(target=s.serve_forever, daemon=True)
     t.start()
@@ -99,6 +104,24 @@ def test_paths_are_confined_to_the_working_folder(srv):
     assert st == 403
 
 
+def test_save_as_into_another_folder_rewrites_relative_paths(srv):
+    port, work = srv
+    _, new = call(port, "POST", "/api/new", {"preset": "broadleaf"})
+    doc = new["doc"]
+    mat = {"id": "m", "type": "pbr_material", "params": {"base_color": {"path": "textures/bark.png"}}}
+    doc["graph"]["nodes"].append(mat)
+    st, res = call(port, "POST", "/api/project", {"path": "a/one.treegen.json", "doc": doc, "from": None})
+    assert st == 200 and res["rewritten"] == 1
+    saved = next(n for n in res["doc"]["graph"]["nodes"] if n["id"] == "m")
+    assert saved["params"]["base_color"]["path"] == "../textures/bark.png"
+    # same folder: untouched, and no document is sent back
+    st, res = call(port, "POST", "/api/project", {"path": "a/two.treegen.json", "doc": res["doc"], "from": "a/one.treegen.json"})
+    assert st == 200 and res["rewritten"] == 0 and "doc" not in res
+    # without "from" (older clients, the CLI) nothing is rewritten
+    st, res = call(port, "POST", "/api/project", {"path": "b/c/three.treegen.json", "doc": doc})
+    assert st == 200 and res["rewritten"] == 0
+
+
 def test_non_local_host_is_refused(srv):
     port, _ = srv
     st, err = call(port, "GET", "/api/nodes", host="evil.example")
@@ -130,3 +153,280 @@ def test_impostor_preview_route(srv):
     assert st == 200 and png[:8] == b"\x89PNG\r\n\x1a\n"
     st, png = call(port, "GET", f"/api/blob/{info['normal_depth']}")
     assert st == 200 and png[:4] == b"\x89PNG"
+
+
+# ---- gallery, thumbnails, uploads, file operations, downloads ------------------------------------------------------
+
+PROJ = "samples/broadleaf_textured.treegen.json"
+
+
+def req(port, method, path, data=None, body=None, host="127.0.0.1"):
+    """Like ``call`` but raw bytes in (``data``) and (status, headers, parsed body) out."""
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=120)
+    if body is not None:
+        data = json.dumps(body).encode()
+    c.request(method, path, body=data, headers={"Host": f"{host}:{port}", "Content-Type": "application/octet-stream"})
+    r = c.getresponse()
+    raw = r.read()
+    headers = {k.lower(): v for k, v in r.getheaders()}
+    return r.status, headers, (json.loads(raw) if "json" in headers.get("content-type", "") else raw)
+
+
+def png_size(data: bytes) -> tuple[int, int, int]:
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR"
+    w, h = struct.unpack(">II", data[16:24])
+    return w, h, data[25]
+
+
+def test_presets_report_categories(srv):
+    port, _ = srv
+    st, pre = call(port, "GET", "/api/presets")
+    assert st == 200 and isinstance(pre["categories"], dict)
+
+
+def test_gallery_lists_projects_folders_and_broken_files(srv):
+    port, work = srv
+    (work / "gallery" / "bad").mkdir(parents=True)
+    (work / "gallery" / "bad" / "broken.treegen.json").write_text("{not json", encoding="utf-8")
+    (work / "out" / "hidden").mkdir(parents=True)
+    (work / "out" / "hidden" / "x.treegen.json").write_text("{}", encoding="utf-8")
+    st, res = call(port, "POST", "/api/fs", {"op": "mkdir", "path": "gallery/empty"})
+    assert st == 200 and res == {"ok": True, "path": "gallery/empty", "created": True}
+    st, g = call(port, "GET", "/api/gallery")
+    assert st == 200 and g["root"] == str(work.resolve())
+    cards = {p["path"]: p for p in g["projects"]}
+    card = cards[PROJ]
+    assert card["name"] == "Broadleaf textured" and card["file"] == "broadleaf_textured.treegen.json"
+    assert card["folder"] == "samples" and card["nodes"] > 3 and card["bytes"] > 1000
+    assert isinstance(card["modified"], float) and isinstance(card["species"], str) and "error" not in card
+    broken = cards["gallery/bad/broken.treegen.json"]
+    assert broken["error"] and broken["folder"] == "gallery/bad"
+    assert not any(p.startswith("out/") for p in cards)
+    assert {"samples", "gallery", "gallery/bad", "gallery/empty"} <= set(g["folders"])
+    assert "samples/textures" not in g["folders"] and g["folders"] == sorted(g["folders"])
+
+
+def test_thumbnail_is_a_png_of_the_asked_size_and_comes_from_the_disk_cache(srv):
+    port, work = srv
+    url = f"/api/thumb?path={PROJ}&size=128"
+    st, h, png = req(port, "GET", url)
+    assert st == 200 and h["content-type"] == "image/png" and h["cache-control"] == "private, max-age=3600"
+    assert png_size(png) == (128, 128, 6)  # RGBA
+    cached = list((work / ".cache" / "thumbs").glob("*.png"))
+    assert len(cached) >= 1
+    target = next(p for p in cached if p.read_bytes() == png)
+    marker = png + b"cached"  # a marked copy proves the second answer comes from the cache file
+    target.write_bytes(marker)
+    st, h, again = req(port, "GET", url)
+    assert st == 200 and again == marker
+    target.write_bytes(png)
+    st, h, p64 = req(port, "GET", "/api/thumb?preset=conifer&size=64")
+    assert st == 200 and png_size(p64)[:2] == (64, 64)
+    st, h, _ = req(port, "GET", "/api/thumb?preset=nope")
+    assert st == 404
+    st, h, _ = req(port, "GET", "/api/thumb?path=../outside.treegen.json")
+    assert st == 403
+
+
+def test_thumbnail_time_budget(srv):
+    port, work = srv
+    for p in (work / ".cache" / "thumbs").glob("*.png"):
+        p.unlink()
+    t0 = time.perf_counter()
+    st, h, png = req(port, "GET", f"/api/thumb?path={PROJ}&size=256")
+    assert time.perf_counter() - t0 < 3.0
+    assert st == 200 and png_size(png)[:2] == (256, 256)
+
+
+def test_thumbnail_of_a_broken_project_is_a_blank_png_with_the_error(srv):
+    port, work = srv
+    (work / "thumbbad").mkdir(exist_ok=True)
+    (work / "thumbbad" / "b.treegen.json").write_text('{"format": "nope"}', encoding="utf-8")
+    st, h, png = req(port, "GET", "/api/thumb?path=thumbbad/b.treegen.json")
+    assert st == 200 and png_size(png)[:2] == (1, 1) and h["x-treegen-error"]
+    h["x-treegen-error"].encode("ascii")
+
+
+def test_upload_texture_mesh_and_manifest(srv):
+    port, work = srv
+    png = (work / "samples/textures/leaves/leaf_atlas_Normal.png").read_bytes()
+    st, _, res = req(port, "POST", f"/api/upload?name=my%20leaf.png&project={PROJ}&kind=texture", png)
+    assert st == 200 and res == {"path": "textures/my_leaf.png", "root_path": "samples/textures/my_leaf.png",
+                                 "bytes": len(png), "reused": False}
+    assert (work / "samples/textures/my_leaf.png").read_bytes() == png
+    st, _, res = req(port, "POST", f"/api/upload?name=my%20leaf.png&project={PROJ}&kind=texture", png)
+    assert res["reused"] and res["path"] == "textures/my_leaf.png"
+    other = (work / "samples/textures/leaves/leaf_atlas_BaseColor.png").read_bytes()
+    st, _, res = req(port, "POST", f"/api/upload?name=my%20leaf.png&project={PROJ}&kind=texture", other)
+    assert st == 200 and res["path"] == "textures/my_leaf_2.png" and not res["reused"]
+    st, _, res = req(port, "POST", "/api/upload?name=..%2F..%2F.evil.obj&project=&kind=mesh", b"v 0 0 0\n")
+    assert st == 200 and res["root_path"] == "uploads/meshes/evil.obj" and res["path"] == "uploads/meshes/evil.obj"
+    st, _, res = req(port, "POST", "/api/upload?name=bark_manifest.json&kind=manifest", b"{}")
+    assert st == 200 and res["root_path"] == "uploads/textures/bark_manifest.json"
+    st, _, err = req(port, "POST", "/api/upload?name=fake.png&kind=texture", b"GIF89a....")
+    assert st == 400 and "PNG" in err["error"]
+    st, _, err = req(port, "POST", "/api/upload?name=leaf.jpg&kind=texture", png)
+    assert st == 400
+    st, _, err = req(port, "POST", "/api/upload?name=x.png&kind=mesh", png)
+    assert st == 400
+    st, _, err = req(port, "POST", "/api/upload?name=x.png&project=../../evil.treegen.json&kind=texture", png)
+    assert st == 403
+    assert not (work.parent / "textures" / "x.png").exists()
+    long = "a" * 150 + ".png"
+    st, _, res = req(port, "POST", f"/api/upload?name={long}&kind=texture", png)
+    assert st == 200 and len(res["path"].rsplit("/", 1)[-1]) == 100 and res["path"].endswith(".png")
+
+
+def test_file_route_resolves_against_the_project_folder(srv):
+    port, _ = srv
+    st, png = call(port, "GET", f"/api/file?path=textures/leaves/leaf_atlas_BaseColor.png&project={PROJ}")
+    assert st == 200 and png[:4] == b"\x89PNG"
+    st, _ = call(port, "GET", f"/api/file?path=../../../secret.txt&project={PROJ}")
+    assert st == 403
+    st, _ = call(port, "GET", "/api/file?path=x.png&project=../../p.treegen.json")
+    assert st == 403
+
+
+def _texture_paths(doc):
+    out = []
+    for n in doc["graph"]["nodes"]:
+        for k, v in (n.get("params") or {}).items():
+            if isinstance(v, dict) and isinstance(v.get("path"), str):
+                out.append(v["path"])
+            elif k in ("pbrgen_manifest", "path") and isinstance(v, str) and v:
+                out.append(v)
+    return out
+
+
+def test_fs_move_duplicate_rename_rewrite_texture_paths(srv):
+    port, work = srv
+    st, res = call(port, "POST", "/api/fs", {"op": "duplicate", "path": PROJ, "to": "fs/dup/tree.treegen.json"})
+    assert st == 200 and res["ok"] and res["path"] == "fs/dup/tree.treegen.json" and res["rewritten_paths"] > 0
+    assert (work / PROJ).is_file()
+    _, opened = call(port, "GET", "/api/project?path=fs/dup/tree.treegen.json")
+    paths = _texture_paths(opened["doc"])
+    assert paths and all(p.startswith("../../samples/textures/") for p in paths)
+    st, info = call(port, "POST", "/api/build", {"doc": opened["doc"], "path": opened["path"], "lod": 2})
+    assert info["ok"] and not [w for w in info["warnings"] if "not found" in w["message"]]
+    st, res = call(port, "POST", "/api/fs", {"op": "move", "path": "fs/dup/tree.treegen.json",
+                                             "to": "fs/moved/deeper/tree2.treegen.json"})
+    assert st == 200 and res["path"] == "fs/moved/deeper/tree2.treegen.json"
+    assert not (work / "fs/dup/tree.treegen.json").exists()
+    _, opened = call(port, "GET", "/api/project?path=fs/moved/deeper/tree2.treegen.json")
+    assert all(p.startswith("../../../samples/textures/") for p in _texture_paths(opened["doc"]))
+    before = (work / "fs/moved/deeper/tree2.treegen.json").read_bytes()
+    st, res = call(port, "POST", "/api/fs", {"op": "rename", "path": "fs/moved/deeper/tree2.treegen.json",
+                                             "to": "fs/moved/deeper/tree3.treegen.json"})
+    assert st == 200 and res["rewritten_paths"] == 0
+    assert (work / "fs/moved/deeper/tree3.treegen.json").read_bytes() == before
+    # back next to the textures: paths return to their original form
+    st, res = call(port, "POST", "/api/fs", {"op": "move", "path": "fs/moved/deeper/tree3.treegen.json",
+                                             "to": "samples/back.treegen.json"})
+    _, opened = call(port, "GET", "/api/project?path=samples/back.treegen.json")
+    _, orig = call(port, "GET", f"/api/project?path={PROJ}")
+    assert _texture_paths(opened["doc"]) == _texture_paths(orig["doc"])
+
+
+def test_fs_refusals_and_trash(srv):
+    port, work = srv
+    call(port, "POST", "/api/fs", {"op": "duplicate", "path": PROJ, "to": "fs2/a.treegen.json"})
+    st, _ = call(port, "POST", "/api/fs", {"op": "duplicate", "path": PROJ, "to": "fs2/a.treegen.json"})
+    assert st == 409
+    st, _ = call(port, "POST", "/api/fs", {"op": "move", "path": "fs2/a.treegen.json", "to": "fs2/a.txt"})
+    assert st == 400
+    st, _ = call(port, "POST", "/api/fs", {"op": "delete", "path": "samples/textures/bark/bark_ropes_manifest.json"})
+    assert st == 400
+    st, _ = call(port, "POST", "/api/fs", {"op": "move", "path": "fs2/a.treegen.json", "to": "../a.treegen.json"})
+    assert st == 403
+    st, _ = call(port, "POST", "/api/fs", {"op": "delete", "path": "../../x.treegen.json"})
+    assert st == 403
+    st, _ = call(port, "POST", "/api/fs", {"op": "mkdir", "path": "../outside"})
+    assert st == 403
+    for bad in (".hidden", "fs2/node_modules", "fs2/.git/x"):
+        st, _ = call(port, "POST", "/api/fs", {"op": "mkdir", "path": bad})
+        assert st == 400, bad
+    st, _ = call(port, "POST", "/api/fs", {"op": "chmod", "path": "fs2/a.treegen.json"})
+    assert st == 400
+    st, res = call(port, "POST", "/api/fs", {"op": "delete", "path": "fs2/a.treegen.json"})
+    assert st == 200 and res["ok"] and res["trashed"].startswith(".trash/") and res["path"] == res["trashed"]
+    assert res["trashed"].endswith("_a.treegen.json")
+    assert not (work / "fs2/a.treegen.json").exists() and (work / res["trashed"]).is_file()
+
+
+def test_export_download_single_file_and_deterministic_zip(srv):
+    port, work = srv
+    _, new = call(port, "POST", "/api/new", {"preset": "bush", "name": "Dl Bush"})
+    st, ex = call(port, "POST", "/api/export", {"doc": new["doc"], "formats": ["glb"], "delivery": "download"})
+    assert st == 200 and ex["delivery"] == "download" and len(ex["files"]) == 1
+    assert ex["filename"] == ex["files"][0] and ex["filename"].endswith(".glb")
+    st, h, glb = req(port, "GET", f"/api/blob/{ex['download']}?name=my%20tree.glb")
+    assert st == 200 and glb[:4] == b"glTF" and len(glb) == ex["bytes"]
+    assert h["content-disposition"] == 'attachment; filename="my_tree.glb"'
+    _, opened = call(port, "GET", f"/api/project?path={PROJ}")
+    blobs = []
+    for _ in range(2):
+        st, ex = call(port, "POST", "/api/export", {"doc": opened["doc"], "path": PROJ, "formats": ["obj", "glb"],
+                                                    "delivery": "download"})
+        assert st == 200 and ex["filename"] == "broadleaf_textured.zip", ex
+        st, h, z = req(port, "GET", f"/api/blob/{ex['download']}")
+        assert st == 200 and len(z) == ex["bytes"] and "content-disposition" not in h
+        blobs.append(z)
+    assert blobs[0] == blobs[1]
+    with zipfile.ZipFile(io.BytesIO(blobs[0])) as zf:
+        names = zf.namelist()
+        assert names == sorted(names) and any(n.endswith("_export.json") for n in names)
+        assert all(i.date_time == (1980, 1, 1, 0, 0, 0) and i.compress_type == zipfile.ZIP_DEFLATED
+                   for i in zf.infolist())
+        assert sorted(ex["files"]) == sorted(names)
+    st, ex = call(port, "POST", "/api/export", {"doc": new["doc"], "formats": ["glb"], "delivery": "download",
+                                                "archive": "zip"})
+    assert ex["filename"] == "dl_bush.zip" and len(ex["files"]) == 2
+    assert any(f.endswith("_export.json") for f in ex["files"]) and any(f.endswith(".glb") for f in ex["files"])
+    assert not [p for p in (work / ".cache" / "tmp").iterdir()]
+    st, _ = call(port, "POST", "/api/export", {"doc": new["doc"], "delivery": "email"})
+    assert st == 400
+
+
+def test_export_without_textures(srv):
+    port, work = srv
+    _, opened = call(port, "GET", f"/api/project?path={PROJ}")
+    doc = opened["doc"]
+    next(n for n in doc["graph"]["nodes"] if n["type"] == "tree_output")["params"]["impostor"]["enabled"] = True
+    st, ex = call(port, "POST", "/api/export", {"doc": doc, "path": PROJ, "formats": ["gltf", "obj", "usda", "fbx"],
+                                                "out_dir": "out/notex", "textures": False})
+    assert st == 200 and ex["delivery"] == "folder" and ex["out_dir"] == "out/notex"
+    files = os.listdir(work / "out" / "notex")
+    assert files and not [f for f in files if f.lower().endswith((".png", ".jpg", ".jpeg"))]
+    gltf = json.loads((work / "out" / "notex" / "broadleaf_textured.gltf").read_text(encoding="utf-8"))
+    assert "images" not in gltf and "textures" not in gltf
+    assert all("Texture" not in json.dumps(m) for m in gltf["materials"])
+    mtl = (work / "out" / "notex" / "broadleaf_textured.mtl").read_text(encoding="utf-8")
+    assert "map_" not in mtl
+    manifest = json.loads((work / "out" / "notex" / "broadleaf_textured_export.json").read_text(encoding="utf-8"))
+    assert manifest["textures"] == [] and all(not m["textures"] for m in manifest["materials"].values())
+    assert "impostor" not in manifest
+    st, ex = call(port, "POST", "/api/export", {"doc": doc, "path": PROJ, "formats": ["glb"], "textures": False,
+                                                "delivery": "download"})
+    assert st == 200 and ex["files"] == ["broadleaf_textured.glb"]
+
+
+def test_open_editor_prefers_an_app_window_and_falls_back(monkeypatch):
+    found = server.find_app_browser()  # whatever this machine has; never installs anything
+    assert found is None or os.path.isfile(found)
+    opened, spawned = [], []
+    monkeypatch.setattr(server.webbrowser, "open", lambda url: opened.append(url))
+    monkeypatch.setattr(server.subprocess, "Popen", lambda args, **kw: spawned.append(args))
+    monkeypatch.setattr(server, "find_app_browser", lambda: "/fake/msedge")
+    assert server.open_editor("http://127.0.0.1:1/", app=True) == "app"
+    assert spawned == [["/fake/msedge", "--app=http://127.0.0.1:1/"]] and not opened
+    monkeypatch.setattr(server, "find_app_browser", lambda: None)
+    assert server.open_editor("http://127.0.0.1:1/", app=True) == "browser" and opened
+
+
+def test_cli_serve_passes_app(monkeypatch):
+    from treegen import cli
+
+    got = {}
+    monkeypatch.setattr(server, "serve", lambda *a, **kw: got.update(args=a, kw=kw))
+    assert cli.main(["serve", "--app", "--port", "0"]) == 0
+    assert got["kw"] == {"app": True}

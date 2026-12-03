@@ -7,6 +7,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+
+- "Save as" into another folder keeps the textures: relative texture, manifest and mesh paths are rewritten.
+  [OKF](knowledge/changes/2026-12-03/desktop-editor-ux/README.md)
+
 ### Changed
 
 - Leaf placement is vectorised per stem and stem frames are cached, so the fuller broadleaf preset still builds
@@ -14,6 +19,24 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- Product name **AskrGarden** ("Plant a graph. Grow a tree.") with the origin of the name in the README and the
+  About dialog, which also shows the creator and the Sims.dev logos; the CLI, package and files keep `treegen`.
+  The logo is the README title, the editor's title bar and About, the favicon and the app icons
+  (`scripts/make_brand_assets.py`, with dark-background versions).
+  [OKF](knowledge/changes/2026-12-03/askrgarden-name/README.md)
+- Species library: 41 ready-made trees, palms and shrubs in six categories (oak, mango, fig, baobab, jacaranda,
+  ipe, willow, spruce, pines, cypress, sequoia, araucaria, coconut and royal palms, mangrove, topiaries, bamboo,
+  dragon tree, banana…) as presets and as textured projects in `samples/library/`, with 15 seamless PBR bark sets
+  and 22 leaf sprigs made with an image model and PBRGenerator.
+  [OKF](knowledge/changes/2026-12-03/species-library/README.md)
+- Desktop-like editor: menu bar, status bar, command palette, themes, shortcuts; a dock layout where every panel
+  can be dragged, split, tabbed, resized and maximised, with several 3D previews (own view, LOD and options) and
+  presets, all remembered in the browser; a thumbnail gallery to open, search and organise projects and start from
+  templates by category; loading feedback during builds; full graph editing (box and multi selection, copy / paste,
+  ELK auto layout, minimap, context menus, texture thumbnails on nodes); texture upload from the computer (browse or
+  drop, stored as PNG beside the project); an inspector with typed, validated fields, image previews and info
+  popovers; export as a download (file or zip) or to a folder, with or without textures (`export --no-textures`).
+  [OKF](knowledge/changes/2026-12-03/desktop-editor-ux/README.md)
 - Presets and user guide (slice 9): presets `birch` and `bush`, a lighter `conifer` and a fuller `broadleaf`, laid
   out in two rows; README user guide (presets, step by step, textures, Unity, CLI reference, known limitations)
   and screenshots; final validation of the first version.

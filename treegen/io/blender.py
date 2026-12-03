@@ -31,7 +31,7 @@ def find_blender() -> str | None:
     return shutil.which("blender")
 
 
-def fbx_via_blender(result, base: str, out_dir: str) -> list[str]:
+def fbx_via_blender(result, base: str, out_dir: str, textures: bool = True) -> list[str]:
     blender = find_blender()
     if blender is None:
         raise RuntimeError("--fbx-via blender needs Blender: set TREEGEN_BLENDER or put blender on the PATH "
@@ -39,7 +39,7 @@ def fbx_via_blender(result, base: str, out_dir: str) -> list[str]:
     from ..textures import TextureExporter
     from .gltf import write_glb
 
-    tex = TextureExporter(prefix=result.name, target="gltf")
+    tex = TextureExporter(prefix=result.name, target="gltf") if textures else None
     with tempfile.TemporaryDirectory() as tmp:
         glb = write_glb(result, os.path.join(tmp, result.name + ".glb"), tex)
         script = os.path.join(tmp, "to_fbx.py")
@@ -50,4 +50,4 @@ def fbx_via_blender(result, base: str, out_dir: str) -> list[str]:
                               capture_output=True, text=True, timeout=600)
         if proc.returncode != 0 or not os.path.isfile(dst):
             raise RuntimeError("Blender FBX export failed:\n" + (proc.stderr or proc.stdout)[-2000:])
-    return [dst] + tex.write(out_dir)
+    return [dst] + (tex.write(out_dir) if tex is not None else [])

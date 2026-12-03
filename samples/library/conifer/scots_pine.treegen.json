@@ -1,0 +1,381 @@
+{
+  "format": "treegen",
+  "schema_version": 1,
+  "generator": "treegen 0.1.0",
+  "name": "Scots pine",
+  "units": "meters",
+  "up_axis": "+Y",
+  "seed": 1202,
+  "graph": {
+    "nodes": [
+      {
+        "id": "trunk",
+        "type": "trunk",
+        "params": {
+          "base_radius": 0.4,
+          "count": 1,
+          "flare": 0.4,
+          "flare_height": 1.2,
+          "lean_angle": 3,
+          "lean_direction": 0.0,
+          "length": 22.5,
+          "seed_offset": 0,
+          "segments": 30,
+          "spread": 0.3,
+          "spread_angle": 12.0,
+          "tip_radius_ratio": 0.05,
+          "wobble": 0.06,
+          "wobble_frequency": 0.25
+        }
+      },
+      {
+        "id": "whorls",
+        "type": "branches",
+        "params": {
+          "angle": {
+            "curve": [
+              [
+                0,
+                80
+              ],
+              [
+                1,
+                55
+              ]
+            ],
+            "domain": "along_parent"
+          },
+          "count": 20,
+          "density": 0.0,
+          "gravity": 12,
+          "length": {
+            "curve": [
+              [
+                0,
+                5.5
+              ],
+              [
+                0.6,
+                4.5
+              ],
+              [
+                1,
+                2.5
+              ]
+            ],
+            "domain": "along_parent"
+          },
+          "length_of_parent": 0,
+          "limit_to_parent_rest": false,
+          "min_radius": 0.0,
+          "per_whorl": 4,
+          "placement": "random",
+          "position_jitter": 0.3,
+          "radius_ratio": 0.35,
+          "range_end": 0.99,
+          "range_start": 0.6,
+          "roll_jitter": 15.0,
+          "seed_offset": 0,
+          "segments": 7,
+          "select": "newest_level",
+          "split_tip": 0.0,
+          "tip_radius_ratio": 0.15,
+          "up_bend": 35,
+          "wobble": 0.25,
+          "wobble_frequency": 0.8
+        }
+      },
+      {
+        "id": "sprigs",
+        "type": "branches",
+        "params": {
+          "angle": 50,
+          "count": 8,
+          "density": 0.0,
+          "gravity": 10.0,
+          "length": 0.0,
+          "length_of_parent": 0.35,
+          "limit_to_parent_rest": true,
+          "min_radius": 0.003,
+          "per_whorl": 3,
+          "placement": "alternate",
+          "position_jitter": 0.3,
+          "radius_ratio": 0.5,
+          "range_end": 0.95,
+          "range_start": 0.35,
+          "roll_jitter": 15.0,
+          "seed_offset": 0,
+          "segments": 3,
+          "select": "newest_level",
+          "split_tip": 0.0,
+          "tip_radius_ratio": 0.15,
+          "up_bend": 30,
+          "wobble": 0.12,
+          "wobble_frequency": 0.8
+        }
+      },
+      {
+        "id": "bark_mat",
+        "type": "pbr_material",
+        "params": {
+          "alpha_cutoff": 0.5,
+          "alpha_mode": "opaque",
+          "atlas": [
+            [
+              0.0,
+              0.0,
+              1.0,
+              1.0
+            ]
+          ],
+          "base_color": null,
+          "base_color_factor": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "double_sided": false,
+          "emissive": null,
+          "height": null,
+          "metallic": null,
+          "metallic_factor": 0.0,
+          "name": "bark",
+          "normal": null,
+          "normal_scale": 1.0,
+          "occlusion": null,
+          "occlusion_strength": 1.0,
+          "opacity": null,
+          "pbrgen_manifest": "../textures/bark_pine/bark_pine_manifest.json",
+          "roughness": null,
+          "roughness_factor": 1.0,
+          "seed_offset": 0,
+          "tile_size_from_manifest": true,
+          "tile_size_m": 1.0,
+          "tint_mask": null,
+          "translucency": null,
+          "translucency_factor": 0.0
+        }
+      },
+      {
+        "id": "bark",
+        "type": "bark_mesher",
+        "params": {
+          "caps": true,
+          "length_resolution": 1.5,
+          "lod_stem_power": 1.0,
+          "mesh_name": "bark",
+          "radial_segments_max": 12,
+          "radial_segments_min": 3,
+          "seed_offset": 0,
+          "uv_offset_jitter": 1.0,
+          "uv_tiles_around": 0
+        }
+      },
+      {
+        "id": "leaves",
+        "type": "leaves",
+        "params": {
+          "angle": 45,
+          "atlas_variants": [
+            1.0
+          ],
+          "count": 3,
+          "density": 0.0,
+          "orientation": "face_up",
+          "placement": "random",
+          "range_end": 1.0,
+          "range_start": 0.5,
+          "seed_offset": 0,
+          "select": "newest_level",
+          "size": {
+            "value": 0.55,
+            "variance": 0.08
+          },
+          "tilt": 25.0,
+          "tip_cluster": 5
+        }
+      },
+      {
+        "id": "leaf_mat",
+        "type": "pbr_material",
+        "params": {
+          "alpha_cutoff": 0.5,
+          "alpha_mode": "mask",
+          "atlas": [
+            [
+              0.0,
+              0.0,
+              1.0,
+              1.0
+            ]
+          ],
+          "base_color": {
+            "channel": "rgba",
+            "color_space": "srgb",
+            "path": "../textures/leaf_pine/leaf_pine_basecolor.png"
+          },
+          "base_color_factor": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "double_sided": true,
+          "emissive": null,
+          "height": null,
+          "metallic": null,
+          "metallic_factor": 0.0,
+          "name": "leaves",
+          "normal": {
+            "channel": "rgb",
+            "color_space": "linear",
+            "normal_convention": "opengl",
+            "path": "../textures/leaf_pine/leaf_pine_normal.png"
+          },
+          "normal_scale": 1.0,
+          "occlusion": null,
+          "occlusion_strength": 1.0,
+          "opacity": null,
+          "pbrgen_manifest": null,
+          "roughness": null,
+          "roughness_factor": 0.6,
+          "seed_offset": 0,
+          "tile_size_from_manifest": true,
+          "tile_size_m": 1.0,
+          "tint_mask": null,
+          "translucency": null,
+          "translucency_factor": 0.35
+        }
+      },
+      {
+        "id": "foliage",
+        "type": "leaf_mesher",
+        "params": {
+          "card": "cross",
+          "cluster_below": 0.15,
+          "crown_amount": 0.6,
+          "mesh_name": "leaves",
+          "normals": "crown",
+          "pivot": "base",
+          "seed_offset": 0
+        }
+      },
+      {
+        "id": "out",
+        "type": "tree_output",
+        "params": {
+          "collision": true,
+          "impostor": {
+            "enabled": false,
+            "extra_maps": false,
+            "frame_px": 256,
+            "grid": 8,
+            "layout": "hemi",
+            "normal_scale": 0.5,
+            "source_lod": 0,
+            "strips": 8
+          },
+          "lod_screen_sizes": [],
+          "lods": [
+            1.0,
+            0.5,
+            0.2
+          ],
+          "merge_by_material": true,
+          "name": "scots_pine",
+          "seed_offset": 0,
+          "shadow_proxy": false,
+          "species": "scots_pine",
+          "wind_data": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trunk.skeleton",
+        "to": "whorls.parent"
+      },
+      {
+        "from": "whorls.skeleton",
+        "to": "sprigs.parent"
+      },
+      {
+        "from": "sprigs.skeleton",
+        "to": "leaves.skeleton"
+      },
+      {
+        "from": "sprigs.skeleton",
+        "to": "bark.skeleton"
+      },
+      {
+        "from": "bark_mat.material",
+        "to": "bark.material"
+      },
+      {
+        "from": "leaves.foliage",
+        "to": "foliage.foliage"
+      },
+      {
+        "from": "leaf_mat.material",
+        "to": "foliage.material"
+      },
+      {
+        "from": "bark.mesh",
+        "to": "out.meshes"
+      },
+      {
+        "from": "foliage.mesh",
+        "to": "out.meshes"
+      }
+    ]
+  },
+  "export": {
+    "default_format": "glb"
+  },
+  "editor": {
+    "positions": {
+      "bark": [
+        205,
+        190
+      ],
+      "bark_mat": [
+        0,
+        190
+      ],
+      "foliage": [
+        615,
+        190
+      ],
+      "leaf_mat": [
+        410,
+        190
+      ],
+      "leaves": [
+        615,
+        0
+      ],
+      "out": [
+        820,
+        190
+      ],
+      "sprigs": [
+        410,
+        0
+      ],
+      "trunk": [
+        0,
+        0
+      ],
+      "whorls": [
+        205,
+        0
+      ]
+    },
+    "viewport": {
+      "x": 40,
+      "y": 60,
+      "zoom": 0.85
+    }
+  }
+}

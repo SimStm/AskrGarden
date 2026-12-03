@@ -17,3 +17,4 @@ tags: [product, index]
 | [`engine-data.md`](./engine-data.md) | wind vertex layout, LOD chain, Unity |
 | [`impostors.md`](./impostors.md) | octahedral impostor bake, atlases, strip card, shaders |
 | [`web-editor.md`](./web-editor.md) | editor layout, stack, server routes |
+| [`species-library.md`](./species-library.md) | 41 species presets, archetypes, library files, texture binding, LOD tuning |

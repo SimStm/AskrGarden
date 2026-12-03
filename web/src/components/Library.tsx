@@ -1,59 +1,65 @@
+import { useDraggable } from "@dnd-kit/core";
+import { Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { category, t, tr } from "../i18n";
-import type { Catalog, Lang } from "../types";
+import type { Catalog, Lang, NodeSpec } from "../types";
 
 const ORDER = ["generators", "modifiers", "foliage", "meshers", "materials", "output"];
 
-export default function Library({
-  catalog,
-  lang,
-  onAdd,
-}: {
-  catalog: Catalog;
-  lang: Lang;
-  onAdd: (type: string) => void;
-}) {
+function Item({ n, lang, onAdd }: { n: NodeSpec; lang: Lang; onAdd: (type: string) => void }) {
+  // dragged with dnd-kit (pointer or keyboard) onto the graph; App places the node where it is dropped
+  const d = useDraggable({ id: `lib:${n.type}`, data: { type: "lib-node", nodeType: n.type, label: tr(lang, n.label), category: n.category } });
+  return (
+    <div
+      ref={d.setNodeRef}
+      className={`lib-item cat-${n.category}${d.isDragging ? " dragging" : ""}`}
+      data-node-type={n.type}
+      title={tr(lang, n.help)}
+      onDoubleClick={() => onAdd(n.type)}
+      {...d.attributes}
+      {...d.listeners}
+    >
+      <span className="lib-dot" />
+      <span className="lib-label">{tr(lang, n.label)}</span>
+      <button
+        type="button"
+        className="icon-btn small"
+        title="+"
+        aria-label={`+ ${tr(lang, n.label)}`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => onAdd(n.type)}
+      >
+        <Plus size={13} />
+      </button>
+    </div>
+  );
+}
+
+export default function Library({ catalog, lang, onAdd }: { catalog: Catalog; lang: Lang; onAdd: (type: string) => void }) {
   const [query, setQuery] = useState("");
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
     const hits = catalog.nodes.filter(
-      (n) =>
-        !q ||
-        n.type.includes(q) ||
-        tr(lang, n.label).toLowerCase().includes(q) ||
-        tr(lang, n.help).toLowerCase().includes(q),
+      (n) => !q || n.type.includes(q) || tr(lang, n.label).toLowerCase().includes(q) || tr(lang, n.help).toLowerCase().includes(q),
     );
     return ORDER.map((c) => [c, hits.filter((n) => n.category === c)] as const).filter(([, l]) => l.length);
   }, [catalog, lang, query]);
 
   return (
-    <aside className="library">
-      <h2>{t(lang, "library")}</h2>
-      <input className="search" placeholder={t(lang, "search")} value={query} onChange={(e) => setQuery(e.target.value)} />
+    <div className="library">
+      <div className="insp-search">
+        <Search size={13} />
+        <input className="search" placeholder={t(lang, "search")} value={query} onChange={(e) => setQuery(e.target.value)} />
+      </div>
       {groups.map(([cat, list]) => (
         <section key={cat}>
           <h3 className={`cat-${cat}`}>{category(lang, cat)}</h3>
           {list.map((n) => (
-            <div
-              key={n.type}
-              className="lib-item"
-              draggable
-              data-node-type={n.type}
-              title={tr(lang, n.help)}
-              onDragStart={(e) => {
-                e.dataTransfer.setData("application/treegen-node", n.type);
-                e.dataTransfer.effectAllowed = "copy";
-              }}
-              onDoubleClick={() => onAdd(n.type)}
-            >
-              <span>{tr(lang, n.label)}</span>
-              <button className="ghost" title="+" onClick={() => onAdd(n.type)}>
-                +
-              </button>
-            </div>
+            <Item key={n.type} n={n} lang={lang} onAdd={onAdd} />
           ))}
         </section>
       ))}
-    </aside>
+      <p className="hint lib-hint">{t(lang, "libraryHint")}</p>
+    </div>
   );
 }

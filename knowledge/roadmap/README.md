@@ -26,6 +26,8 @@ order, one change bundle each. Items without priority are designed for later.
 | [`web-publication`](pending/web-publication/README.md) | pending | — | Public web version (design only). |
 | [`impostor-other-formats`](pending/impostor-other-formats/README.md) | pending | — | Impostor card in FBX, OBJ and USDA exports (GLB has it). |
 | [`unity-wind-shader`](pending/unity-wind-shader/README.md) | pending | — | Reference URP shader for the wind layout and leaves. |
+| [`unreal-materials`](pending/unreal-materials/README.md) | pending | — | Reference Unreal materials for wind, leaves and impostors, with an import guide. |
+| [`godot-shaders`](pending/godot-shaders/README.md) | pending | — | Reference Godot 4 shaders and import script for wind, leaves and impostors. |
 | [`pbrgen-integration`](pending/pbrgen-integration/README.md) | pending | — | Call PBRGenerator from the editor. |
 | [`lsystem-node`](pending/lsystem-node/README.md) | pending | — | L-system generator node. |
 | [`growth-sim-node`](pending/growth-sim-node/README.md) | pending | — | Self-organizing growth node. |
@@ -36,3 +38,4 @@ order, one change bundle each. Items without priority are designed for later.
 | [`assembly-export`](pending/assembly-export/README.md) | pending | — | Export a tree as a base mesh plus instanced twig/leaf-cluster parts. |
 | [`photo-reference`](pending/photo-reference/README.md) | pending | — | Starting graph from tree photos: mark the tree, trace branches, fit crown/trunk/limbs (numpy only). |
 | [`photo-depth-lift`](pending/photo-depth-lift/README.md) | pending | — | Optional CPU depth model (ONNX) that gives traced limbs their 3D direction. |
+| [`stem-fork`](pending/stem-fork/README.md) | pending | — | A node that splits a stem into several co-dominant limbs (figs, oaks, acacias). |

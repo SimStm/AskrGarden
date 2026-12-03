@@ -117,3 +117,83 @@ export function buildKey(doc: TreeDoc): string {
   const { editor: _editor, ...rest } = doc;
   return JSON.stringify(rest);
 }
+
+// ---- clipboard: copy, paste, duplicate ----------------------------------------------------------------------------------
+
+export interface Clip {
+  nodes: DocNode[];
+  edges: DocEdge[];
+  positions: Record<string, [number, number]>;
+}
+
+/** The selected nodes, the edges between them and their positions. */
+export function extractClip(doc: TreeDoc, ids: string[]): Clip {
+  const set = new Set(ids);
+  return structuredClone({
+    nodes: doc.graph.nodes.filter((n) => set.has(n.id)),
+    edges: doc.graph.edges.filter((e) => set.has(splitRef(e.from)[0]) && set.has(splitRef(e.to)[0])),
+    positions: Object.fromEntries(ids.map((id) => [id, doc.editor?.positions?.[id] ?? [0, 0]])),
+  });
+}
+
+/** Paste a clip with new ids. `at` moves its top-left corner there; otherwise it lands a little down-right. */
+export function pasteClip(doc: TreeDoc, catalog: Catalog, clip: Clip, at?: [number, number]): { doc: TreeDoc; ids: string[] } {
+  let out = doc;
+  const rename = new Map<string, string>();
+  const xs = Object.values(clip.positions).map((p) => p[0]);
+  const ys = Object.values(clip.positions).map((p) => p[1]);
+  const dx = at ? at[0] - Math.min(...xs) : 40;
+  const dy = at ? at[1] - Math.min(...ys) : 40;
+  const positions = { ...(doc.editor?.positions ?? {}) };
+  const nodes = [...doc.graph.nodes];
+  for (const n of clip.nodes) {
+    const spec = specOf(catalog, n.type);
+    if (!spec || (spec.unique && nodes.some((x) => x.type === n.type))) continue;
+    const id = newNodeId({ ...out, graph: { nodes, edges: [] } }, n.type);
+    rename.set(n.id, id);
+    nodes.push({ id, type: n.type, params: structuredClone(n.params) });
+    const p = clip.positions[n.id] ?? [0, 0];
+    positions[id] = [Math.round(p[0] + dx), Math.round(p[1] + dy)];
+  }
+  const edges = [...doc.graph.edges];
+  for (const e of clip.edges) {
+    const [fn, fp] = splitRef(e.from);
+    const [tn, tp] = splitRef(e.to);
+    if (rename.has(fn) && rename.has(tn)) edges.push({ from: `${rename.get(fn)}.${fp}`, to: `${rename.get(tn)}.${tp}` });
+  }
+  out = { ...withGraph(doc, nodes, edges), editor: { ...(doc.editor ?? {}), positions } };
+  return { doc: out, ids: [...rename.values()] };
+}
+
+/** Remove every edge that touches one of the nodes. */
+export function disconnect(doc: TreeDoc, ids: string[]): TreeDoc {
+  const set = new Set(ids);
+  return withGraph(
+    doc,
+    doc.graph.nodes,
+    doc.graph.edges.filter((e) => !set.has(splitRef(e.from)[0]) && !set.has(splitRef(e.to)[0])),
+  );
+}
+
+/** Move one end of an edge (drag it to another port). */
+export function reconnect(doc: TreeDoc, catalog: Catalog, oldId: string, from: string, to: string): TreeDoc {
+  return connect(removeEdges(doc, [oldId]), catalog, from, to);
+}
+
+/** Node ids that reach the tree output (the rest is drawn dimmed). */
+export function reachesOutput(doc: TreeDoc): Set<string> {
+  const up = new Map<string, string[]>();
+  for (const e of doc.graph.edges) {
+    const b = splitRef(e.to)[0];
+    up.set(b, [...(up.get(b) ?? []), splitRef(e.from)[0]]);
+  }
+  const seen = new Set<string>();
+  const stack = doc.graph.nodes.filter((n) => n.type === "tree_output").map((n) => n.id);
+  while (stack.length) {
+    const cur = stack.pop()!;
+    if (seen.has(cur)) continue;
+    seen.add(cur);
+    stack.push(...(up.get(cur) ?? []));
+  }
+  return seen;
+}
