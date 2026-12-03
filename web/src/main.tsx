@@ -1,11 +1,17 @@
+import { Tooltip } from "radix-ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@xyflow/react/dist/style.css";
 import "./styles.css";
 import App from "./App";
+import { AskHost, Toaster } from "./ui";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <Tooltip.Provider delayDuration={350} skipDelayDuration={200}>
+      <App />
+      <AskHost />
+      <Toaster />
+    </Tooltip.Provider>
   </StrictMode>,
 );

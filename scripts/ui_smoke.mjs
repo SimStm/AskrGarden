@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // UI smoke test of the editor: drives the system Edge or Chrome headless through the DevTools protocol (Node's
-// built-in WebSocket, no npm package). Flow (knowledge/roadmap/done/web-editor): open a sample, change a param, the
-// viewport rebuilds, save as, reopen gives the same document, export from the editor equals the CLI export.
+// built-in WebSocket, no npm package). Flow: open a sample, change a param (loading bar, rebuild), info popover,
+// save as from the menu, reopen, export to a folder (= CLI bytes) and as a download (file or zip), language, theme,
+// multi selection, auto layout, copy/paste, library drag and drop, dock layouts and tab dragging, command palette,
+// gallery with thumbnails, texture thumbnails and upload, impostor preview.
 //
 //   node scripts/ui_smoke.mjs [--screenshot docs/images/editor.png] [--keep]
 //
@@ -65,6 +67,8 @@ class Cdp {
     this.pending = new Map();
     ws.addEventListener("message", (ev) => {
       const msg = JSON.parse(ev.data);
+      // "leave site?" (unsaved changes) would block a navigation for ever in a headless browser
+      if (msg.method === "Page.javascriptDialogOpening") this.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
       const p = this.pending.get(msg.id);
       if (p) {
         this.pending.delete(msg.id);
@@ -90,19 +94,70 @@ class Cdp {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
     return r.result.value;
   }
-  /** A real mouse click (pressed and released) at the centre of the first element matching `selector`. */
-  async click(selector) {
+  /** Centre of the first element matching `selector` (scrolled into view), or an error. */
+  async point(selector, dy = null) {
     const pt = await this.eval(`(() => {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) return null;
-      el.scrollIntoView({block: "center", inline: "center"});
+      // React Flow undoes any scroll of its own container, so a node is never scrolled: its rectangle would be stale.
+      if (!el.closest(".react-flow")) el.scrollIntoView({block: "center", inline: "center"});
       const r = el.getBoundingClientRect();
-      return [r.x + r.width / 2, r.y + Math.min(r.height / 2, 10)];
+      return [r.x + r.width / 2, r.y + ${dy === null ? "Math.min(r.height / 2, 10)" : dy}];
     })()`);
     if (!pt) throw new Error(`no element ${selector}`);
+    return pt;
+  }
+  /** A real mouse click (pressed and released) on the first element matching `selector`. */
+  async click(selector, opts = {}) {
+    const pt = await this.point(selector);
+    await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt[0], y: pt[1] });
     for (const type of ["mousePressed", "mouseReleased"]) {
-      await this.send("Input.dispatchMouseEvent", { type, x: pt[0], y: pt[1], button: "left", clickCount: 1 });
+      await this.send("Input.dispatchMouseEvent", { type, x: pt[0], y: pt[1], button: opts.button ?? "left", clickCount: opts.count ?? 1 });
     }
+  }
+  /** A real drag with the mouse from one point to another, in small steps (dnd-kit needs to see the movement). */
+  async drag(from, to, modifiers = 0) {
+    const steps = 14;
+    const shift = { key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16 };
+    if (modifiers & 8) await this.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...shift, modifiers: 8 }); // React Flow watches the key
+    await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: from[0], y: from[1], modifiers });
+    await this.send("Input.dispatchMouseEvent", { type: "mousePressed", x: from[0], y: from[1], button: "left", clickCount: 1, modifiers });
+    for (let i = 1; i <= steps; i++) {
+      const x = from[0] + ((to[0] - from[0]) * i) / steps;
+      const y = from[1] + ((to[1] - from[1]) * i) / steps;
+      await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "left", buttons: 1, modifiers });
+      await sleep(25);
+    }
+    await sleep(120);
+    await this.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: to[0], y: to[1], button: "left", clickCount: 1, modifiers });
+    if (modifiers & 8) await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...shift });
+    await sleep(200);
+  }
+  /** A key press; `mods`: 1 alt, 2 ctrl, 4 meta, 8 shift. */
+  async key(key, mods = 0, code = undefined) {
+    const vk = key.length === 1 ? key.toUpperCase().charCodeAt(0) : { Enter: 13, Escape: 27, F1: 112, Delete: 46 }[key];
+    const base = { key, code: code ?? (key.length === 1 ? "Key" + key.toUpperCase() : key), windowsVirtualKeyCode: vk, modifiers: mods };
+    await this.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...base });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+    await sleep(120);
+  }
+  /** Set the value of an input or select the way a user edit does (React sees it). */
+  async setValue(selector, value, enter = false) {
+    const ok = await this.eval(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) return false;
+      const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value").set.call(el, ${JSON.stringify(String(value))});
+      el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", {bubbles: true}));
+      ${enter ? 'el.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));' : ""}
+      return true;
+    })()`);
+    if (!ok) throw new Error(`no element ${selector}`);
+  }
+  async shot(file, clip) {
+    const shot = await this.send("Page.captureScreenshot", { format: "png", ...(clip ? { clip: { ...clip, scale: 1 } } : {}) });
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, Buffer.from(shot.data, "base64"));
   }
   close() {
     this.ws.close();
@@ -168,53 +223,81 @@ async function main() {
     await cdp.send("Page.enable");
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 950, deviceScaleFactor: 1, mobile: false });
 
+    const shots = shotPath ? resolve(ROOT, dirname(shotPath)) : null;
+    const has = (sel) => cdp.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
+    const count = (sel) => cdp.eval(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+    const run = (id) => cdp.eval(`(${state}.run(${JSON.stringify(id)}), true)`);
+    const selectNode = async (id) => {
+      await cdp.eval(`(() => { if (window.__ev) return; window.__ev = []; for (const t of ["pointerdown", "mousedown", "mouseup", "click"]) window.addEventListener(t, (e) => window.__ev.push(t + ":" + (e.target.className || e.target.tagName) + ":" + e.shiftKey + e.ctrlKey + ":" + Math.round(e.clientX) + "," + Math.round(e.clientY)), true); })()`);
+      for (let i = 0; i < 20 && !(await has(`[data-inspector="${id}"]`)); i++) {
+        await cdp.click(`[data-node-id="${id}"] .tnode-head`);
+        await sleep(250);
+      }
+      if (await has(`[data-inspector="${id}"]`)) return;
+      const why = await cdp.eval(`(() => { const el = document.querySelector('[data-node-id="${id}"] .tnode-head'); if (!el) return "no node";
+        const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + 9);
+        return JSON.stringify({rect: [r.x, r.y, r.width, r.height].map(Math.round), top: top ? top.tagName + "." + top.className : null,
+          selection: ${state}.selection, body: document.body.style.pointerEvents, dialogs: [...document.querySelectorAll("[data-dialog]")].map(d => d.dataset.dialog),
+          ev: window.__ev.slice(-8), cls: document.querySelector('.react-flow__node[data-id="${id}"]')?.className, insp: [...document.querySelectorAll("[data-inspector]")].map(d => d.dataset.inspector),
+          panels: ${state}.panels}); })()`);
+      throw new Error(`inspector of ${id}: ${why}`);
+    };
+
     // 1. open a sample: the tree builds and the viewport gets a GLB
     await cdp.send("Page.navigate", { url: `${base}/?project=samples/broadleaf.treegen.json` });
     await cdp.until(ready, 30000, "first build");
     const first = await cdp.eval(`({stems: ${state}.info.stats.stems, tris: ${state}.info.stats.lods[0].triangles, glb: ${state}.info.glb})`);
     check("sample builds", first.stems > 10 && first.tris > 1000, first);
     check("graph shows every node", await cdp.eval(`document.querySelectorAll(".react-flow__node").length === ${state}.doc.graph.nodes.length`));
-    const glbOk = await cdp.eval(`fetch("/api/glb/${first.glb}").then(r => r.arrayBuffer()).then(b => new TextDecoder().decode(new Uint8Array(b, 0, 4)))`);
+    const glbOk = await cdp.eval(`fetch("/api/blob/${first.glb}").then(r => r.arrayBuffer()).then(b => new TextDecoder().decode(new Uint8Array(b, 0, 4)))`);
     check("viewport GLB is served", glbOk === "glTF", glbOk);
+    check("desktop shell: menu bar, dock, status bar", (await has(".menubar")) && (await has(".dock")) && (await has(".statusbar")));
 
-    // 2. select the trunk and change a param through the inspector: the tree rebuilds with more stems
-    for (let i = 0; i < 20 && !(await cdp.eval(`!!document.querySelector('[data-inspector="trunk"]')`)); i++) {
-      await cdp.click('[data-node-id="trunk"] .tnode-head');
-      await sleep(250);
-    }
-    await cdp.until(`!!document.querySelector('[data-inspector="trunk"] [data-param="count"] .num-text')`, 5000, "inspector");
-    await cdp.eval(`(() => {
-      const el = document.querySelector('[data-param="count"] .num-text');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "2");
-      el.dispatchEvent(new Event("input", {bubbles: true}));
-      el.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
-    })()`);
+    // 2. select the trunk and change a param through the inspector: the tree rebuilds, a loading bar shows meanwhile
+    await selectNode("trunk");
+    await cdp.eval(`(() => { window.__sawProgress = false;
+      new MutationObserver(() => { if (document.querySelector(".progress[data-on]")) window.__sawProgress = true; })
+        .observe(document.querySelector(".progress"), {attributes: true}); })()`);
+    await cdp.setValue('[data-inspector="trunk"] [data-param="count"] .num-text', 2, true);
     await cdp.until(`${ready} && ${state}.info.stats.stems > ${first.stems}`, 30000, "rebuild after edit");
-    const edited = await cdp.eval(`({stems: ${state}.info.stats.stems, dirty: ${state}.dirty, count: ${state}.doc.graph.nodes.find(n => n.id === "trunk").params.count})`);
+    const edited = await cdp.eval(`({stems: ${state}.info.stats.stems, dirty: ${state}.dirty, count: ${state}.doc.graph.nodes.find(n => n.id === "trunk").params.count, progress: window.__sawProgress})`);
     check("param edit rebuilds", edited.count === 2 && edited.dirty, edited);
+    check("loading indicator shows while rebuilding", edited.progress === true, edited);
 
-    // 3. save as, then reopen: same document
-    await cdp.eval(`window.prompt = () => "out/ui-smoke/smoke.treegen.json"`);
-    await cdp.eval(`[...document.querySelectorAll(".topbar button")].find(b => /Salvar como|Save as/.test(b.textContent)).click()`);
+    // 2b. the info popover of a parameter (text from the node catalog) and "reset to default"
+    await cdp.click('[data-param="count"] [data-info]');
+    await cdp.until(`document.querySelector(".info-card")?.textContent.length > 20`, 3000, "info popover");
+    check("info popover explains the parameter", /count/.test(await cdp.eval(`document.querySelector(".info-card").textContent`)));
+    await cdp.key("Escape");
+    await cdp.click('[data-reset="count"]');
+    await cdp.until(`${state}.doc.graph.nodes.find(n => n.id === "trunk").params.count === 1`, 3000, "reset to default");
+    await cdp.key("z", 2);
+    await cdp.until(`${state}.doc.graph.nodes.find(n => n.id === "trunk").params.count === 2`, 3000, "undo");
+    check("reset to default and undo", true);
+
+    // 3. save as through the File menu, then reopen: same document
+    await cdp.click('[data-menu="file"]');
+    await cdp.until(`!!document.querySelector('[data-cmd="saveAs"]')`, 3000, "file menu");
+    await cdp.click('[data-cmd="saveAs"]');
+    await cdp.until(`!!document.querySelector('[data-ask="input"]')`, 3000, "save as box");
+    await cdp.setValue('[data-ask="input"]', "out/ui-smoke/smoke.treegen.json");
+    await cdp.click('[data-ask="ok"]');
     await cdp.until(`${state}.path === "out/ui-smoke/smoke.treegen.json" && !${state}.dirty`, 10000, "save");
     const saved = await cdp.eval(`JSON.stringify(${state}.doc)`);
     await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/smoke.treegen.json` });
     await cdp.until(`${ready} && ${state}.path === "out/ui-smoke/smoke.treegen.json"`, 30000, "reopen");
     check("reopen gives the same document", (await cdp.eval(`JSON.stringify(${state}.doc)`)) === saved);
 
-    // 4. export from the editor dialog; the GLB equals the CLI export of the same file
-    await cdp.eval(`[...document.querySelectorAll(".topbar button")].find(b => /Exportar|Export/.test(b.textContent)).click()`);
-    await cdp.until(`!!document.querySelector(".modal input[placeholder]")`, 5000, "export dialog");
-    await cdp.eval(`(() => {
-      const el = document.querySelector(".modal input[placeholder]");
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "out/ui-smoke/editor");
-      el.dispatchEvent(new Event("input", {bubbles: true}));
-    })()`);
-    await cdp.eval(`document.querySelector(".modal .primary").click()`);
-    const files = await cdp.until(`document.querySelector(".export-result") && [...document.querySelectorAll(".export-result li")].map(l => l.textContent)`, 60000, "export");
+    // 4. export to a folder from the dialog; the GLB equals the CLI export of the same file
+    await cdp.click('[data-tb="export"]');
+    await cdp.until(`!!document.querySelector('[data-dialog="export"]')`, 5000, "export dialog");
+    await cdp.eval(`[...document.querySelectorAll('[data-seg="delivery"] button')].find(b => b.dataset.value === "folder" || /pasta|folder/i.test(b.textContent)).click()`);
+    await cdp.until(`!!document.querySelector('[data-export="folder"]')`, 3000, "folder field");
+    await cdp.setValue('[data-export="folder"]', "out/ui-smoke/editor");
+    await cdp.click('[data-export="run"]');
+    const files = await cdp.until(`document.querySelector('[data-export-result="folder"]') && [...document.querySelectorAll(".export-result li")].map(l => l.textContent)`, 60000, "export");
     const glbRel = files.find((f) => f.endsWith(".glb"));
     check("editor export writes a GLB", !!glbRel, files);
-    await cdp.eval(`document.querySelector(".modal-back").click()`);
     const cli = spawnSync(PY, ["-m", "treegen", "export", "out/ui-smoke/smoke.treegen.json", "-f", "glb", "-o", "out/ui-smoke/cli"], {
       cwd: ROOT,
       encoding: "utf-8",
@@ -224,19 +307,194 @@ async function main() {
     const b = readFileSync(join(OUT, "cli", glbRel.split("/").pop()));
     check("editor export bytes = CLI export bytes", a.equals(b), { editor: a.length, cli: b.length });
 
-    // 5. the language switch changes chrome strings
-    const before = await cdp.eval(`document.querySelector(".lang").textContent`);
-    await cdp.eval(`document.querySelector(".lang").click()`);
-    await sleep(200);
-    check("language switch", (await cdp.eval(`document.querySelector(".lang").textContent`)) !== before);
-    await cdp.eval(`document.querySelector(".lang").click()`);
+    // 4b. export as a download: one GLB comes as the file itself, two formats come as a zip
+    await cdp.eval(`[...document.querySelectorAll('[data-seg="delivery"] button')].find(b => b.dataset.value === "download" || /baixar|download/i.test(b.textContent)).click()`);
+    await cdp.eval(`(() => { window.__downloads = []; const c = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () { if (this.download || this.href.includes("/api/blob/")) window.__downloads.push(this.href); else c.call(this); }; })()`);
+    await cdp.click('[data-export="run"]');
+    await cdp.until(`!!document.querySelector('[data-export-result="download"]') && window.__downloads.length > 0`, 60000, "download export");
+    const dl = await cdp.eval(`fetch(window.__downloads[0]).then(async r => ({disp: r.headers.get("content-disposition"), bytes: (await r.arrayBuffer()).byteLength}))`);
+    check("download export gives the GLB itself", /\.glb/.test(dl.disp ?? "") && dl.bytes === a.length, dl);
+    await cdp.click('[data-format="obj"]');
+    await cdp.eval(`window.__downloads = []`);
+    await cdp.click('[data-export="run"]');
+    await cdp.until(`window.__downloads.length > 0`, 60000, "zip export");
+    const zip = await cdp.eval(`fetch(window.__downloads[0]).then(async r => ({disp: r.headers.get("content-disposition"), head: new TextDecoder().decode(new Uint8Array(await r.arrayBuffer(), 0, 2))}))`);
+    check("two formats download as one zip", /\.zip/.test(zip.disp ?? "") && zip.head === "PK", zip);
+    await cdp.click('[data-format="obj"]');
+    await cdp.key("Escape");
+    await cdp.until(`!document.querySelector('[data-dialog="export"]')`, 3000, "export dialog closes");
 
-    // 6. the impostor preview: the server bakes the atlases, the viewport swaps the mesh for the impostor quad
-    await cdp.eval(`(() => {
-      const sel = document.querySelector('select[title="LOD"]');
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(sel, "-1");
-      sel.dispatchEvent(new Event("change", {bubbles: true}));
+    // 5. language and theme: both change the chrome and are remembered in localStorage
+    const before = await cdp.eval(`document.querySelector('[data-tb="lang"]').textContent`);
+    await cdp.click('[data-tb="lang"]');
+    await sleep(200);
+    check("language switch", (await cdp.eval(`document.querySelector('[data-tb="lang"]').textContent`)) !== before);
+    await cdp.click('[data-tb="lang"]');
+    await cdp.click('[data-tb="theme"]');
+    await cdp.until(`document.documentElement.dataset.theme === "light"`, 3000, "light theme");
+    check("theme is saved in the preferences", (await cdp.eval(`JSON.parse(localStorage.getItem("treegen.prefs")).theme`)) === "light");
+    if (shots) {
+      await sleep(600);
+      await cdp.shot(join(shots, "editor-light.png"));
+    }
+    await cdp.click('[data-tb="theme"]');
+    await cdp.until(`document.documentElement.dataset.theme === "dark"`, 3000, "dark theme");
+
+    // 6. the graph: Ctrl+A selects all, a Shift+drag box selects several, dragging one moves all of them
+    await cdp.click(".react-flow__pane");
+    await cdp.key("a", 2);
+    await cdp.until(`${state}.selection.length === ${state}.doc.graph.nodes.length`, 3000, "select all");
+    check("multi selection shows in the inspector", await has('[data-inspector="multi"]'));
+    await cdp.click(".react-flow__pane");
+    await cdp.until(`${state}.selection.length === 0`, 3000, "deselect");
+    const box = await cdp.eval(`(() => { const r = document.querySelector(".react-flow__pane").getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()`);
+    await cdp.drag([box[0] + 6, box[1] + 50], [box[0] + box[2] - 6, box[1] + box[3] - 40], 8);
+    const boxed = await cdp.eval(`${state}.selection.length`);
+    check("Shift + drag selects several nodes", boxed > 1, boxed);
+    const posBefore = await cdp.eval(`JSON.stringify(${state}.doc.editor.positions)`);
+    const head = await cdp.point('[data-node-id="trunk"] .tnode-head');
+    await cdp.drag(head, [head[0] + 60, head[1] + 40]);
+    const movedCount = await cdp.eval(`(() => { const a = ${posBefore}; const b = ${state}.doc.editor.positions;
+      return Object.keys(b).filter(k => a[k] && (a[k][0] !== b[k][0] || a[k][1] !== b[k][1])).length; })()`);
+    check("dragging a selected node moves the whole selection", movedCount === boxed, { movedCount, boxed });
+
+    // 6b. auto layout (ELK) rearranges the nodes; one undo restores the positions
+    const posDragged = await cdp.eval(`JSON.stringify(${state}.doc.editor.positions)`);
+    await cdp.click('[data-graph="layout"]');
+    await cdp.until(`JSON.stringify(${state}.doc.editor.positions) !== ${JSON.stringify(posDragged)}`, 15000, "auto layout");
+    const laid = await cdp.eval(`(() => { const p = ${state}.doc.editor.positions; const e = ${state}.doc.graph.edges;
+      return e.every(x => p[x.from.split(".")[0]][0] < p[x.to.split(".")[0]][0]); })()`);
+    check("auto layout puts every source left of its target", laid);
+
+    // 6c. copy, paste, undo
+    await cdp.click(".react-flow__pane");
+    await selectNode("trunk");
+    const n0 = await cdp.eval(`${state}.doc.graph.nodes.length`);
+    await cdp.click(".react-flow__pane");
+    await cdp.click('[data-node-id="twigs"] .tnode-head');
+    await cdp.until(`${state}.selection.length === 1 && ${state}.selection[0] === "twigs"`, 3000, "select twigs");
+    await cdp.key("c", 2);
+    await cdp.key("v", 2);
+    await cdp.until(`${state}.doc.graph.nodes.length === ${n0 + 1}`, 3000, "paste");
+    check("copy and paste add a node", true);
+    await cdp.key("z", 2);
+    await cdp.until(`${state}.doc.graph.nodes.length === ${n0}`, 3000, "undo paste");
+
+    // 6d. drag a node from the library onto the graph (dnd-kit)
+    const lib = await cdp.point('.lib-item[data-node-type="wobble"] .lib-label');
+    await cdp.drag(lib, [box[0] + box[2] / 2, box[1] + box[3] - 90]);
+    await cdp.until(`${state}.doc.graph.nodes.length === ${n0 + 1} && ${state}.doc.graph.nodes.some(n => n.type === "wobble")`, 4000, "library drop");
+    check("library drag and drop adds a node where it is dropped", true);
+    await cdp.key("z", 2);
+    await cdp.until(`${state}.doc.graph.nodes.length === ${n0}`, 3000, "undo drop");
+
+    // 7. layout: four previews, each with its own camera; a tab dragged to an edge splits the panel; all remembered
+    await cdp.click('[data-menu="view"]');
+    await cdp.until(`!!document.querySelector('[data-cmd="addViewport"]')`, 3000, "view menu");
+    await cdp.key("Escape");
+    await run("layout:quad");
+    await cdp.until(`document.querySelectorAll("[data-viewport]").length === 4 && Object.keys(window.__treegenViews ?? {}).length === 4`, 10000, "four previews");
+    await cdp.until(ready, 30000, "build for four previews");
+    check("four previews with different views", (await cdp.eval(`new Set(["viewport:1","viewport:2","viewport:3","viewport:4"].map(v => ${state}.prefs.viewports[v]?.view ?? "persp")).size`)) === 4);
+    await cdp.setValue('[data-viewport="viewport:2"] [data-vp="lod"]', 1);
+    await cdp.until(`${ready} && !!${state}.builds[1] && !!${state}.builds[0]`, 30000, "second LOD build");
+    const lodTris = await cdp.eval(`[${state}.builds[0].stats.lods[0].triangles, ${state}.builds[1].stats.lods[0].triangles]`);
+    check("each preview can show its own LOD", lodTris[1] < lodTris[0], lodTris);
+    if (shots) {
+      await sleep(1500);
+      await cdp.shot(join(shots, "editor-layout.png"));
+    }
+    await cdp.setValue('[data-viewport="viewport:2"] [data-vp="lod"]', 0);
+    await run("layout:default");
+    await cdp.until(`document.querySelectorAll("[data-viewport]").length === 1`, 5000, "default layout");
+    const groups0 = await count("[data-group]");
+    const tab = await cdp.point('[data-tab="problems"]');
+    const target = await cdp.eval(`(() => { const r = document.querySelector('[data-panel="graph"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height - 30]; })()`);
+    await cdp.drag(tab, target);
+    await cdp.until(`document.querySelectorAll("[data-group]").length === ${groups0 + 1}`, 4000, "tab docked as a new split");
+    check("dragging a tab to a panel edge splits it", true);
+    const gut = await cdp.eval(`(() => { const g = document.querySelector('.dock-split.row > .dock-cell > [data-gutter]'); const r = g.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const w0 = await cdp.eval(`document.querySelector('[data-panel="library"]').getBoundingClientRect().width`);
+    await cdp.drag(gut, [gut[0] + 90, gut[1]]);
+    const w1 = await cdp.eval(`document.querySelector('[data-panel="library"]').getBoundingClientRect().width`);
+    check("dragging a gutter resizes the panels", w1 > w0 + 60, { w0, w1 });
+    const layoutSaved = await cdp.eval(`JSON.stringify(JSON.parse(localStorage.getItem("treegen.prefs")).layout)`);
+    await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/smoke.treegen.json` });
+    await cdp.until(ready, 30000, "reload");
+    check("the layout survives a reload", (await cdp.eval(`JSON.stringify(${state}.layout)`)) === layoutSaved && (await count("[data-group]")) === groups0 + 1);
+    await run("layout:default");
+
+    // 8. command palette (Ctrl+K)
+    await cdp.key("k", 2);
+    await cdp.until(`!!document.querySelector('[data-dialog="palette"] input')`, 3000, "palette");
+    await cdp.eval(`document.querySelector('[data-dialog="palette"] input').focus()`);
+    await cdp.send("Input.insertText", { text: "layout:columns" });
+    await cdp.until(`document.querySelectorAll('[data-dialog="palette"] [cmdk-item]').length === 1`, 3000, "palette filter");
+    await cdp.key("Enter");
+    await cdp.until(`!document.querySelector('[data-dialog="palette"]') && ${state}.layout.kind === "split" && ${state}.layout.children.length === 4`, 4000, "palette runs the command");
+    check("command palette finds and runs a command", true);
+    await run("layout:default");
+
+    // 8b. About: product name, creator links and both company logos (served by the editor build)
+    await run("about");
+    await cdp.until(`[...document.querySelectorAll('[data-about="creator"] img')].filter(i => i.complete && i.naturalWidth > 1).length === 2`, 5000, "about logos");
+    check("about shows the name, the creator and both logos", await cdp.eval(`(() => { const d = document.querySelector('[data-dialog="about"]');
+      return !!d && d.textContent.includes("AskrGarden") && !!d.querySelector('a[href="https://github.com/simstm"]') && !!d.querySelector('a[href="https://sims.dev.br"]'); })()`));
+    await cdp.key("Escape");
+    await cdp.until(`!document.querySelector('[data-dialog="about"]')`, 3000, "about closes");
+
+    // 9. gallery: thumbnails, search, templates, open
+    await cdp.key("o", 2);
+    await cdp.until(`document.querySelectorAll("[data-project]").length >= 5`, 15000, "gallery lists projects");
+    await cdp.until(`[...document.querySelectorAll("[data-project] img")].filter(i => i.complete && i.naturalWidth > 1).length >= 5`, 60000, "gallery thumbnails");
+    check("gallery shows thumbnails", true);
+    if (shots) {
+      await sleep(500);
+      await cdp.shot(join(shots, "gallery.png"));
+    }
+    await cdp.setValue('[data-gallery="search"]', "textured");
+    await cdp.until(`document.querySelectorAll("[data-project]").length === 1`, 3000, "gallery search");
+    check("gallery search filters by name", true);
+    await cdp.setValue('[data-gallery="search"]', "");
+    await cdp.click('[data-gallery-tab="templates"]');
+    await cdp.until(`document.querySelectorAll("[data-template]").length >= 5`, 10000, "templates");
+    await cdp.click('[data-gallery-tab="projects"]');
+    await cdp.until(`!!document.querySelector('[data-project="samples/broadleaf_textured.treegen.json"]')`, 5000, "textured sample card");
+    await cdp.click('[data-project="samples/broadleaf_textured.treegen.json"]', { count: 2 });
+    await cdp.until(`${state}.path === "samples/broadleaf_textured.treegen.json" && ${ready}`, 30000, "open from the gallery");
+    check("gallery opens a project", !(await has('[data-dialog="gallery"]')));
+
+    // 10. textures: the material node shows a thumbnail, the inspector a preview; a file from the computer is uploaded
+    await cdp.until(`[...document.querySelectorAll("img[data-node-thumb]")].some(i => i.complete && i.naturalWidth > 1)`, 60000, "node thumbnail");
+    check("material nodes show their texture", true);
+    const mat = await cdp.eval(`${state}.doc.graph.nodes.find(n => n.type === "pbr_material" && n.params.base_color?.path).id`);
+    await selectNode(mat);
+    await cdp.until(`(() => { const i = document.querySelector('[data-param="base_color"] img[data-tex-preview]'); return !!i && i.complete && i.naturalWidth > 1; })()`, 10000, "texture preview");
+    check("inspector previews the selected image", true);
+    await run("saveAs");
+    await cdp.until(`!!document.querySelector('[data-ask="input"]')`, 3000, "save as box");
+    await cdp.setValue('[data-ask="input"]', "out/ui-smoke/textured.treegen.json");
+    await cdp.click('[data-ask="ok"]');
+    await cdp.until(`${state}.path === "out/ui-smoke/textured.treegen.json"`, 10000, "save textured copy");
+    await selectNode(mat);
+    await cdp.eval(`(async () => {
+      const c = document.createElement("canvas"); c.width = c.height = 32;
+      const g = c.getContext("2d"); g.fillStyle = "#7a5230"; g.fillRect(0, 0, 32, 32); g.fillStyle = "#3d2a18"; g.fillRect(0, 0, 16, 16);
+      const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.9));
+      const dt = new DataTransfer(); dt.items.add(new File([blob], "My Bark.jpg", {type: "image/jpeg"}));
+      const input = document.querySelector('[data-param="base_color"] input[data-tex-input]');
+      input.files = dt.files; input.dispatchEvent(new Event("change", {bubbles: true}));
     })()`);
+    await cdp.until(`(p => p.startsWith("textures/") && p.toLowerCase().endsWith(".png"))(${state}.doc.graph.nodes.find(n => n.id === ${JSON.stringify(mat)}).params.base_color.path)`, 15000, "upload sets the texture");
+    const up = await cdp.eval(`${state}.doc.graph.nodes.find(n => n.id === ${JSON.stringify(mat)}).params.base_color.path`);
+    check("a JPEG from the computer is uploaded as PNG beside the project", existsSync(join(OUT, up)), up);
+    await cdp.until(`${ready} && ${state}.errors.length === 0`, 30000, "build with the uploaded texture");
+
+    // 11. the impostor preview: the server bakes the atlases, the viewport swaps the mesh for the impostor quad
+    await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/smoke.treegen.json` });
+    await cdp.until(ready, 30000, "reload for the impostor");
+    await cdp.setValue('[data-vp="lod"]', -1);
     await cdp.until(`!!window.__treegenView?.quad && !!document.querySelector(".impostor-stats")`, 90000, "impostor bake");
     await sleep(800);
     const imp = await cdp.eval(`(() => {
@@ -256,21 +514,16 @@ async function main() {
     await cdp.eval(`document.querySelector('input[data-imp="compare"]').click()`);
     await sleep(300);
     check("impostor side by side shows the mesh too", await cdp.eval(`window.__treegenView.tree.visible`));
-    if (shotPath) {
-      // docs/images/impostor.png beside the editor screenshot: the viewport with mesh (left) and impostor (right)
+    if (shots) {
+      // docs/images/impostor.png: the viewport with mesh (left) and impostor (right)
       await sleep(1200);
       const r = await cdp.eval(`(() => { const b = document.querySelector(".viewport-canvas").getBoundingClientRect();
         return {x: b.x, y: b.y, width: b.width, height: b.height}; })()`);
-      const shot = await cdp.send("Page.captureScreenshot", { format: "png", clip: { ...r, scale: 1 } });
-      const impPath = resolve(ROOT, dirname(shotPath), "impostor.png");
-      writeFileSync(impPath, Buffer.from(shot.data, "base64"));
-      checks.push({ name: "impostor screenshot", ok: true, detail: impPath });
+      await cdp.shot(join(shots, "impostor.png"), r);
+      checks.push({ name: "impostor screenshot", ok: true });
     }
-    await cdp.eval(`(() => {
-      const sel = document.querySelector('select[title="LOD"]');
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(sel, "0");
-      sel.dispatchEvent(new Event("change", {bubbles: true}));
-    })()`);
+    await cdp.eval(`document.querySelector('input[data-imp="compare"]').click()`);
+    await cdp.setValue('[data-vp="lod"]', 0);
     await cdp.until(`!window.__treegenView.quad && window.__treegenView.tree.visible`, 10000, "back to LOD0");
 
     if (shotPath) {
@@ -279,9 +532,7 @@ async function main() {
       await sleep(800);
       await cdp.click('[data-node-id="boughs"] .tnode-head');
       await sleep(1500);
-      const shot = await cdp.send("Page.captureScreenshot", { format: "png" });
-      mkdirSync(dirname(resolve(ROOT, shotPath)), { recursive: true });
-      writeFileSync(resolve(ROOT, shotPath), Buffer.from(shot.data, "base64"));
+      await cdp.shot(resolve(ROOT, shotPath));
       checks.push({ name: "screenshot", ok: true, detail: shotPath });
     }
     const errorsInConsole = await cdp.eval(`${state}.errors.length`);

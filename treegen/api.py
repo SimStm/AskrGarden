@@ -65,6 +65,13 @@ def presets() -> list[str]:
     return sorted(PRESETS)
 
 
+def preset_categories() -> dict:
+    """Preset name -> category, when ``treegen.presets`` defines ``PRESET_CATEGORIES`` (else empty)."""
+    from . import presets as _presets
+
+    return dict(getattr(_presets, "PRESET_CATEGORIES", {}) or {})
+
+
 def new_project(preset: str = "broadleaf", name: str | None = None) -> dict:
     from .presets import PRESETS
 
@@ -319,8 +326,12 @@ def wind_meaning() -> dict:
 
 
 def export(doc: dict, fmt: str | list[str], out_dir: str, base_dir: str = ".", result: TreeResult | None = None,
-           fbx_via: str = "native") -> dict:
-    """Build (unless ``result`` is given) and write files. Returns ``{"files": [...], "warnings": [...]}``."""
+           fbx_via: str = "native", textures: bool = True) -> dict:
+    """Build (unless ``result`` is given) and write files. Returns ``{"files": [...], "warnings": [...]}``.
+
+    ``textures=False``: no texture files and no texture links in the materials (factors only); the impostor, whose
+    atlases are textures, is left out too.
+    """
     from . import export as ex
 
     fmts = [fmt] if isinstance(fmt, str) else list(fmt)
@@ -328,8 +339,8 @@ def export(doc: dict, fmt: str | list[str], out_dir: str, base_dir: str = ".", r
         if f not in EXPORT_FORMATS:
             raise ValueError(f"unknown format {f!r}; choose from {list(EXPORT_FORMATS)}")
     if result is None:
-        result = build(doc, base_dir=base_dir)
-    return ex.write_all(result, fmts, out_dir, fbx_via=fbx_via)
+        result = build(doc, base_dir=base_dir, impostor=None if textures else False)
+    return ex.write_all(result, fmts, out_dir, fbx_via=fbx_via, textures=textures)
 
 
 def build_preview_glb(doc: dict, base_dir: str = ".", lod: int = 0, cache: graph.Cache | None = _CACHE) -> tuple[bytes, dict]:
@@ -363,6 +374,71 @@ def skeleton_lines(skel: Skeleton, limit: int = 20000) -> list:
             break
         out.append({"level": s.level, "points": pts})
     return out
+
+
+THUMBNAIL_VIEW = (0.62, 0.38, 0.69)  # tree -> camera: three-quarter view, slightly from above
+
+
+def render_thumbnail(doc: dict, base_dir: str = ".", size: int = 256) -> bytes:
+    """A ``size`` x ``size`` RGBA PNG of the tree (transparent background) for galleries.
+
+    Builds the lowest-detail LOD that still has leaves (the document's last LOD first) and renders one shaded frame
+    with the impostor rasteriser (textures and alpha masks respected). Raises ``ValueError`` on a document with
+    blocking errors. Deterministic: same document and textures, same bytes.
+    """
+    from .impostor import render_view
+    from .nodes.base import REGISTRY
+
+    size = int(size)
+    if not 16 <= size <= 2048:
+        raise ValueError("thumbnail size must be 16-2048 px")
+    check = validate(doc)
+    if not check["ok"]:
+        e = check["errors"][0]
+        raise ValueError(f"{e.get('path') or ''}: {e['message']}".lstrip(": "))
+    doc = project.migrate(doc)
+    params = REGISTRY["tree_output"].full_params(_output_node(doc).get("params"))
+    n = len(params["lods"] or [1.0])
+    cache = graph.Cache(limit=256)  # private: a gallery of thumbnails never churns the editor's cache
+    meshes: list = []
+    for i in range(n - 1, -1, -1):
+        result = build(doc, base_dir=base_dir, lods=[i], cache=cache, impostor=False)
+        got = [m for m in (result.lods[0].meshes if result.lods else []) if m.vertex_count]
+        if got and (not meshes or any(m.kind == "leaves" for m in got)):
+            meshes = got
+        if any(m.kind == "leaves" for m in meshes):
+            break
+    return render_view(meshes, THUMBNAIL_VIEW, size)
+
+
+def rebase_paths(doc: dict, old_dir: str, new_dir: str) -> tuple[dict, int]:
+    """A copy of ``doc`` whose relative file references (texture params, ``path`` params such as
+    ``pbrgen_manifest`` and the mesh input file) still point to the same files when the project file moves from
+    ``old_dir`` to ``new_dir``. Returns ``(doc, number of rewritten paths)``.
+    """
+    import copy
+
+    from .bundle import _refs
+
+    doc = copy.deepcopy(doc)
+    changed = 0
+    for params, key, kind in _refs(doc):
+        rel = params[key] if kind == "path" else params[key]["path"]
+        if os.path.isabs(rel) or rel.startswith("/") or (len(rel) > 1 and rel[1] == ":"):
+            continue
+        target = os.path.normpath(os.path.join(old_dir, rel))
+        try:
+            new = os.path.relpath(target, new_dir).replace("\\", "/")
+        except ValueError:  # another drive (Windows): leave it
+            continue
+        if new == rel:
+            continue
+        changed += 1
+        if kind == "path":
+            params[key] = new
+        else:
+            params[key] = {**params[key], "path": new}
+    return doc, changed
 
 
 def import_mesh_info(path: str) -> dict:

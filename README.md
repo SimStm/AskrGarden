@@ -1,7 +1,14 @@
-# TreeGenerator (treegen)
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/askrgarden-logo-dark.png" />
+    <img src="docs/brand/askrgarden-logo.png" alt="AskrGarden" width="720" />
+  </picture>
+</h1>
 
-**Node-based tree generator for game engines and render: a command line and a local web editor with a live 3D
-preview.**
+<p align="center"><strong>Plant a graph. Grow a tree.</strong></p>
+
+A node-based tree generator for game engines and render: a command line and a local web editor with a live 3D
+preview. The command line, the Python package and the project files keep the short name `treegen`.
 
 > Status (2026-12-03): first version. Working: the core, the CLI, the web editor, PBR textures, export to GLB/glTF,
 > FBX, OBJ and USD, import of GLB/glTF/OBJ/FBX meshes, LODs with wind data, octahedral impostors, five presets.
@@ -31,16 +38,38 @@ cd web; npm install; npm run build; cd ..
 
 ![The TreeGenerator editor](docs/images/editor.png)
 
-- **Left:** the node library. Drag a node to the graph, double-click it or press `+`.
-- **Centre:** the graph. Ports are coloured by what they carry; a wrong link is refused. A node that does not reach
-  the output only gets a yellow dashed border, so you can build a new part without breaking the tree.
-- **Right, top:** the live preview. Orbit with the mouse; switch LOD, wireframe, skeleton, or the vertex data view
-  (shows the wind channels the engine reads). Pick **Impostor** in the LOD list to bake and view the impostor
-  (a few seconds), alone or side by side with the mesh.
-- **Right, bottom:** the inspector of the selected node, with help in Portuguese or English (`PT/EN` button).
-  Numbers can be constant, vary randomly (±) or follow a curve along the branch.
-- **Top bar:** open a project or start from a preset, Save (Ctrl+S), Save as, undo/redo (Ctrl+Z / Ctrl+Y), seed and
-  re-roll, Export (GLB, glTF, FBX, OBJ, USD), Copy CLI (the same export as a command).
+It looks and works like a desktop program, inside the browser (`serve --app` opens it in its own window, without
+the browser's bars).
+
+- **Menu bar and shortcuts:** File, Edit, View, Graph, Help. `Ctrl+K` opens the **command palette**: type what you
+  want (a command, a panel, a recent file). `F1` lists every shortcut.
+- **Panels you arrange yourself:** Nodes (library), Graph, Preview, Properties, Problems. Drag a panel's tab to
+  another place to split the screen or stack panels as tabs; drag the borders to resize; double-click a tab to
+  maximise it. The View menu has ready arrangements (default, large preview, three columns, four previews) and
+  **Add preview** opens another 3D view with its own angle, LOD and options. Your arrangement, theme and
+  preferences are remembered in the browser.
+- **Nodes:** drag a node to the graph, double-click it or press `+`.
+- **Graph:** ports are coloured by what they carry; a wrong link is refused. `Shift` + drag selects several nodes,
+  which move, copy (`Ctrl+C` / `Ctrl+V`) and delete together. `L` arranges the graph automatically. A material node
+  shows its texture. A node that does not reach the output only gets a yellow dashed border, so you can build a new
+  part without breaking the tree.
+- **Preview:** orbit with the mouse; switch LOD, view (perspective, front, side, top), wireframe, skeleton, or the
+  vertex data view (the wind channels the engine reads). Pick **Impostor** in the LOD list to bake and view the
+  impostor (a few seconds), alone or side by side with the mesh.
+- **Properties:** the selected node, with a small info button beside each field that explains it, in Portuguese or
+  English. Numbers can be constant, vary randomly (±) or follow a curve along the branch. Wrong values are flagged
+  under the field. Texture fields show the image; **Browse** or drop a file from your computer (JPEG, PNG, WebP…),
+  or pick one already in the project.
+- **Open / New (`Ctrl+O`):** a gallery with a thumbnail of every saved tree, folders on the left, search by name;
+  rename, duplicate, move and delete from there. The **Templates** tab starts a new tree from a preset or from the
+  species library.
+- **Export (`Ctrl+E`):** choose the formats, with or without textures, and whether to **download** (one file, or a
+  zip) or write to a folder. *Copy CLI* gives the same export as a command.
+- A thin bar under the title and a spinner in the status bar show when the tree is being rebuilt.
+
+![Four previews at once](docs/images/editor-layout.png)
+
+![The gallery](docs/images/gallery.png)
 
 The editor and the command line share one pipeline: an export from the editor is byte-for-byte the CLI's.
 
@@ -75,10 +104,10 @@ Plain viewers multiply the base colour by the vertex colours, where the wind dat
 the Tree output node for a render or a viewer. `--fbx-via blender` makes the FBX with Blender instead, when it is
 installed (not needed normally).
 
-## Presets
+## Presets and the species library
 
-`treegen new out\my.treegen.json --preset <name>` (or **New** in the editor) starts from one of our own sample trees;
-`samples\` holds each as a project, plus `broadleaf_textured` with real textures.
+`treegen new out\my.treegen.json --preset <name>` (or the **Templates** tab of the gallery) starts from one of our
+own sample trees; `samples\` holds each as a project, plus `broadleaf_textured` with real textures.
 
 | Preset | What it is | LOD0 triangles |
 | --- | --- | --- |
@@ -88,9 +117,28 @@ installed (not needed normally).
 | `bush` | six stems from the ground, dense small leaves, about 2 m | about 5k |
 | `colonized` | crown grown by space colonization inside an ellipsoid | about 18k |
 
+**Species library.** 41 more trees, each built only from the same nodes you can edit, sized from botanical
+references. As presets they come with plain colours; `samples\library\<category>\` holds the same trees as projects
+with PBR bark and leaf textures (open them from the gallery).
+
+![The species library](docs/images/species.jpg)
+
+| Category | Species (preset ids) |
+| --- | --- |
+| Broadleaf | `english_oak`, `mango`, `strangler_fig`, `baobab`, `jacaranda`, `yellow_ipe`, `acacia_umbrella`, `maple_autumn`, `cherry_blossom`, `weeping_willow`, `lombardy_poplar`, `silver_birch`, `olive`, `beech`, `rubber_tree_kapok`, `embauba`, `jabuticaba`, `eucalyptus` |
+| Conifers | `norway_spruce`, `scots_pine`, `italian_stone_pine`, `italian_cypress`, `giant_sequoia`, `araucaria`, `cedar_of_lebanon`, `larch` |
+| Palms | `coconut_palm`, `royal_palm`, `date_palm_small` |
+| Swamp and dead | `bald_cypress`, `mangrove`, `dead_snag` |
+| Shrubs and topiary | `round_boxwood_ball`, `square_hedge_block`, `cone_topiary`, `spiral_or_cloud_topiary`, `wild_bush`, `bamboo_clump` |
+| Exotic shapes | `dragon_tree`, `banana_plant`, `joshua_tree` |
+
+They range from a 1 m boxwood ball to a 75 m sequoia, 3k to 100k triangles at LOD0. The textures were generated
+with an image model and turned into PBR sets with PBRGenerator (`scripts/make_library_textures.py`). Details and
+the compromises of each species: [`knowledge/product/species-library.md`](knowledge/product/species-library.md).
+
 ## Build a tree, step by step
 
-1. **Start** from a preset (top bar, **New**), or open `samples\broadleaf.treegen.json`.
+1. **Start** from a template (`Ctrl+O`, **Templates** tab), or open `samples\broadleaf.treegen.json`.
 2. **Shape the trunk**: select the *Trunk* node; change length, base radius, lean and wobble. Set *Count* above 1
    for several stems (a bush).
 3. **Add branch levels**: each *Branches* node grows on the stems of the node before it. Count, angle and length
@@ -136,11 +184,12 @@ OpenGL normals) and written beside the model. Details:
 .\treegen.cmd build out\oak.treegen.json                            # build and print stats, writes nothing
 .\treegen.cmd export out\oak.treegen.json -f glb,fbx -o out\oak     # glb, gltf, fbx, obj, usda; --all-formats
 .\treegen.cmd export out\oak.treegen.json --impostor                # also bake the impostor
+.\treegen.cmd export out\oak.treegen.json --no-textures             # geometry and plain materials only
 .\treegen.cmd nodes                                                 # node types (--json: catalog with schemas)
 .\treegen.cmd import bark_manifest.json                             # what a mesh or PBRGenerator manifest holds
 .\treegen.cmd pack out\oak.treegen.json                             # .treegenz with every file it uses
 .\treegen.cmd unpack oak.treegenz -o shared\oak
-.\treegen.cmd serve --open                                          # the editor (--port, --root)
+.\treegen.cmd serve --open                                          # the editor (--port, --root, --app)
 ```
 
 On macOS / Linux use `./treegen.sh` the same way.
@@ -149,8 +198,14 @@ On macOS / Linux use `./treegen.sh` the same way.
 
 - The impostor card is in GLB/glTF only; FBX, OBJ and USD get its atlases but no card yet
   (roadmap `impostor-other-formats`).
-- No Unity shader ships yet for the wind data and the impostor (`unity-wind-shader`).
-- No MCP server, desktop app or public web version yet (`mcp-server`, `desktop-app`, `web-publication`).
+- No engine shader ships yet for the wind data and the impostor: Unity (`unity-wind-shader`), Unreal
+  (`unreal-materials`), Godot (`godot-shaders`).
+- No MCP server or public web version yet (`mcp-server`, `web-publication`). The editor behaves like a desktop app
+  in the browser, but there is no installable program yet (`desktop-app`).
+- A stem cannot fork into several equal limbs yet (`stem-fork`); wide crowns use several branch levels instead.
+- Species library: some shapes are approximations (araucaria, kapok buttresses, mangrove and fig roots, the cloud
+  topiary is stacked pads, not a spiral); the weeping willow is heavy (about 100k triangles) and topiaries take
+  6 to 15 s to build.
 - Generators: no L-system or growth simulation nodes yet (`lsystem-node`, `growth-sim-node`); no bones export
   (`bone-export`), seasons (`seasons`), variant batches (`variants-batch`), ray-tracing proxies
   (`rt-and-shadow-proxies`) or instanced assembly export (`assembly-export`).
@@ -159,6 +214,22 @@ On macOS / Linux use `./treegen.sh` the same way.
 - PBRGenerator is not called from the editor; make the textures there and point a material at the manifest
   (`pbrgen-integration`).
 - `--fbx-via blender` is written but untested (Blender is not installed on the development machine).
+
+## About the name
+
+<img src="docs/brand/askrgarden-icon.png" alt="" width="128" align="right" />
+
+In Norse myth, **Askr** was the first man, shaped by the gods from an ash tree found on the shore. **Garðr**, the
+Old Norse word for an enclosed yard, gave us both *Asgard*, the home of the gods, and the English word *garden*.
+
+AskrGarden is a garden where trees take shape: each species is grown from a graph of nodes, one decision at a time,
+from the trunk to the last leaf.
+
+Created by **Lucas Sims** ([sims.dev.br](https://sims.dev.br) · [github.com/simstm](https://github.com/simstm)).
+
+The logo files live in [`docs/brand/`](docs/brand/): the tree icon, the wordmark and the full logo, each with a
+`-dark` version (a thin light outline) for dark backgrounds. The originals are in `docs/brand/source/`;
+`scripts/make_brand_assets.py` makes every size the editor uses (favicon, app icons, title bar, About).
 
 ## Read more
 
@@ -170,6 +241,7 @@ On macOS / Linux use `./treegen.sh` the same way.
 - Editor and its local server: [`knowledge/product/web-editor.md`](knowledge/product/web-editor.md)
 - Engine data and Unity: [`knowledge/product/engine-data.md`](knowledge/product/engine-data.md)
 - Impostors: [`knowledge/product/impostors.md`](knowledge/product/impostors.md)
+- Species library: [`knowledge/product/species-library.md`](knowledge/product/species-library.md)
 - Research and sources: [`knowledge/research/`](knowledge/research/README.md)
 
 ## For contributors and agents

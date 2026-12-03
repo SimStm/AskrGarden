@@ -25,6 +25,12 @@ export default function Viewport({
   impostor,
   impostorOptions,
   onLoaded,
+  id = "viewport:1",
+  view = "persp",
+  grid = true,
+  shadows = true,
+  background = "dark",
+  turntable = false,
 }: {
   glbUrl: string | null;
   skeleton: BuildInfo["skeleton"];
@@ -36,6 +42,13 @@ export default function Viewport({
   impostor?: ImpostorView | null;
   impostorOptions?: ImpostorOptions;
   onLoaded?: (ok: boolean) => void;
+  /** panel id; the first viewport is also the one scripts read through window.__treegenView */
+  id?: string;
+  view?: "persp" | "front" | "back" | "left" | "right" | "top";
+  grid?: boolean;
+  shadows?: boolean;
+  background?: "dark" | "light" | "sky" | "studio";
+  turntable?: boolean;
 }) {
   const opts = impostorOptions ?? { blend: true, parallax: true, frames: false, compare: false };
   const optsRef = useRef(opts);
@@ -51,6 +64,9 @@ export default function Viewport({
     quad: THREE.Mesh | null;
     framed: boolean;
     render: () => void;
+    grid: THREE.GridHelper;
+    ground: THREE.Mesh;
+    sun: THREE.DirectionalLight;
   } | null>(null);
 
   // set up once
@@ -110,9 +126,11 @@ export default function Viewport({
       requestAnimationFrame(loop);
     };
     loop();
-    ctx.current = { renderer, scene, camera, controls, tree: null, lines: null, quad: null, framed: false, render };
-    // read-only handle for the UI smoke test and debugging in the browser console
-    (window as unknown as { __treegenView: unknown }).__treegenView = ctx.current;
+    ctx.current = { renderer, scene, camera, controls, tree: null, lines: null, quad: null, framed: false, render, grid, ground, sun };
+    // read-only handles for the UI smoke test and debugging in the browser console
+    const w = window as unknown as { __treegenView: unknown; __treegenViews: Record<string, unknown> };
+    w.__treegenViews = { ...(w.__treegenViews ?? {}), [id]: ctx.current };
+    if (id === "viewport:1" || !w.__treegenView) w.__treegenView = ctx.current;
     resize();
     return () => {
       alive = false;
@@ -120,9 +138,33 @@ export default function Viewport({
       controls.dispose();
       renderer.dispose();
       el.removeChild(renderer.domElement);
+      if (w.__treegenViews) delete w.__treegenViews[id];
+      if (w.__treegenView === ctx.current) w.__treegenView = Object.values(w.__treegenViews ?? {})[0];
       ctx.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // scene options
+  useEffect(() => {
+    const c = ctx.current;
+    if (!c) return;
+    c.grid.visible = grid;
+    c.ground.visible = shadows;
+    c.sun.castShadow = shadows;
+    (c.scene.background as THREE.Color).set(BACKGROUNDS[background]);
+    c.controls.autoRotate = turntable;
+    c.controls.autoRotateSpeed = 1.5;
+    c.render();
+  }, [grid, shadows, background, turntable]);
+
+  // camera presets keep the distance and the target
+  useEffect(() => {
+    const c = ctx.current;
+    if (!c) return;
+    setView(c.camera, c.controls, view);
+    c.render();
+  }, [view]);
 
   // load the GLB
   useEffect(() => {
@@ -153,6 +195,7 @@ export default function Viewport({
         setWire(root, wireframe);
         if (!c.framed) {
           frame(c.camera, c.controls, root);
+          setView(c.camera, c.controls, view);
           c.framed = true;
         }
         c.render();
@@ -332,6 +375,42 @@ function setWire(root: THREE.Object3D, on: boolean) {
       (mat as THREE.MeshStandardMaterial).wireframe = on;
     }
   });
+}
+
+const BACKGROUNDS = { dark: 0x1c2026, light: 0xdfe5ec, sky: 0x86b4de, studio: 0x3b3b3f };
+const VIEW_DIRS: Record<string, [number, number, number]> = {
+  persp: [0.6, 0.25, 0.8],
+  front: [0, 0, 1],
+  back: [0, 0, -1],
+  left: [-1, 0, 0],
+  right: [1, 0, 0],
+  top: [0, 1, 0.001],
+};
+
+function setView(camera: THREE.PerspectiveCamera, controls: OrbitControls, view: string) {
+  const dist = camera.position.distanceTo(controls.target);
+  const dir = new THREE.Vector3(...(VIEW_DIRS[view] ?? VIEW_DIRS.persp)).normalize();
+  camera.position.copy(controls.target).addScaledVector(dir, dist);
+  controls.update();
+}
+
+/** Re-frame the tree (used by the "frame" button of a viewport panel). */
+export function frameView(id: string, view: string) {
+  const all = (window as unknown as { __treegenViews?: Record<string, { camera: THREE.PerspectiveCamera; controls: OrbitControls; tree: THREE.Object3D | null; render: () => void }> }).__treegenViews;
+  const c = all?.[id];
+  if (!c?.tree) return;
+  frame(c.camera, c.controls, c.tree);
+  setView(c.camera, c.controls, view);
+  c.render();
+}
+
+/** A PNG data URL of what a viewport shows now (screenshots). */
+export function snapshotView(id: string): string | null {
+  const all = (window as unknown as { __treegenViews?: Record<string, { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera }> }).__treegenViews;
+  const c = all?.[id];
+  if (!c) return null;
+  c.renderer.render(c.scene, c.camera);
+  return c.renderer.domElement.toDataURL("image/png");
 }
 
 function frame(camera: THREE.PerspectiveCamera, controls: OrbitControls, root: THREE.Object3D) {

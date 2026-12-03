@@ -100,3 +100,24 @@ def test_cli_makes_a_tree_and_exports_glb(tmp_path):
     assert main(["validate", str(proj)]) == 0
     assert main(["export", str(proj), "-f", "glb", "-o", str(tmp_path / "out")]) == 0
     assert (tmp_path / "out" / "broadleaf.glb").stat().st_size > 10000
+
+
+def test_cli_export_no_textures(tmp_path):
+    import json
+    import os
+
+    from treegen.cli import main
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    sample = os.path.join(root, "samples", "broadleaf_textured.treegen.json")
+    out = tmp_path / "notex"
+    assert main(["export", sample, "-f", "gltf,glb", "-o", str(out), "--no-textures", "--impostor"]) == 0
+    files = sorted(os.listdir(out))
+    assert not [f for f in files if f.endswith(".png")], files
+    doc = json.loads((out / "broadleaf_textured.gltf").read_text(encoding="utf-8"))
+    assert "images" not in doc and all("baseColorTexture" not in m["pbrMetallicRoughness"] for m in doc["materials"])
+    manifest = json.loads((out / "broadleaf_textured_export.json").read_text(encoding="utf-8"))
+    assert manifest["textures"] == [] and manifest["textures_included"] is False
+    with_tex = tmp_path / "tex"
+    assert main(["export", sample, "-f", "gltf", "-o", str(with_tex)]) == 0
+    assert [f for f in os.listdir(with_tex) if f.endswith(".png")]

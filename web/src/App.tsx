@@ -1,64 +1,173 @@
+// The application shell: title bar with menus, dockable panels, status bar, dialogs and the document state.
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  pointerWithin,
+  rectIntersection,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import { restrictToWindowEdges } from "@dnd-kit/modifiers";
+import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { ReactFlowProvider } from "@xyflow/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Box,
+  Dices,
+  Download,
+  FolderOpen,
+  Languages,
+  LayoutGrid,
+  Moon,
+  Redo2,
+  Save,
+  Search,
+  SlidersHorizontal,
+  Sun,
+  Undo2,
+  Workflow,
+  Shapes,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "./api";
-import Graph from "./components/Graph";
+import { AboutDialog, ExportDialog, PrefsDialog, ShortcutsDialog } from "./components/Dialogs";
+import Dock, { layoutAfterDrop } from "./components/Dock";
+import { invalidateFiles } from "./components/Fields";
+import Gallery from "./components/Gallery";
+import Graph, { type GraphApi } from "./components/Graph";
 import Inspector from "./components/Inspector";
 import Library from "./components/Library";
-import Viewport from "./components/Viewport";
+import { CommandPalette, MenuBar, Problems, StatusBar, type Command, type Menu, type MenuEntry } from "./components/Shell";
 import type { ImpostorView } from "./components/Viewport";
-import type { ImpostorOptions } from "./impostor";
-import { invalidateFiles } from "./components/Fields";
+import ViewportPanel from "./components/ViewportPanel";
 import * as ops from "./docOps";
-import { t } from "./i18n";
-import type { BuildInfo, Catalog, Issue, Lang, TreeDoc } from "./types";
+import { t, type StringKey } from "./i18n";
+import { FIXED_PANELS, PRESETS, addPanel, isViewport, loadLayout, nextViewportId, panelsOf, removePanel, setActive, type LayoutNode } from "./layout";
+import { defaultViewport, getPrefs, pushRecent, setPrefs, usePrefs, type ViewportCfg } from "./prefs";
+import type { BuildInfo, Catalog, Issue, TreeDoc } from "./types";
+import { IconBtn, confirmBox, promptBox, toast } from "./ui";
+import { isImage, uploadTexture } from "./upload";
+import { setValidationLang } from "./validation";
 
-const FORMATS = ["glb", "gltf", "fbx", "obj", "usda"];
 type Status = "idle" | "building" | "ready" | "error";
+type DialogName = "export" | "prefs" | "shortcuts" | "about" | "palette" | "gallery-projects" | "gallery-templates";
+
+const MAX_VIEWPORTS = 6;
+const NO_ISSUES: Issue[] = [];
+const CLIP_KEY = "treegen.clip";
+const QUAD_VIEWS: Record<string, ViewportCfg["view"]> = { "viewport:2": "front", "viewport:3": "right", "viewport:4": "top" };
+
+/** Tabs and zones are found under the pointer; a keyboard drag has no pointer, so it falls back to overlap. */
+const collision: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  return hits.length ? hits : rectIntersection(args);
+};
+
+function readClip(): ops.Clip | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(CLIP_KEY) ?? "null");
+    return c && Array.isArray(c.nodes) ? (c as ops.Clip) : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function App() {
+  const prefs = usePrefs();
+  const lang = prefs.lang;
+  const T = (k: StringKey) => t(lang, k);
+
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [presets, setPresets] = useState<string[]>([]);
-  const [projects, setProjects] = useState<string[]>([]);
+  const [server, setServer] = useState({ version: "", root: "" });
   const [doc, setDoc] = useState<TreeDoc | null>(null);
   const [path, setPath] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem("treegen.lang") as Lang) || "pt");
-  const [selected, setSelected] = useState<string | null>(null);
-  const [lod, setLod] = useState(0); // -1 = impostor
-  const [imp, setImp] = useState<ImpostorView | null>(null);
-  const [impOpts, setImpOpts] = useState<ImpostorOptions>({ blend: true, parallax: true, frames: false, compare: false });
-  const [baking, setBaking] = useState(false);
-  const [wireframe, setWireframe] = useState(false);
-  const [showSkeleton, setShowSkeleton] = useState(false);
-  const [channel, setChannel] = useState("");
+  const [selection, setSelection] = useState<string[]>([]);
+  const [selectRequest, setSelectRequest] = useState<{ ids: string[]; n: number }>({ ids: [], n: 0 });
+  const [builds, setBuilds] = useState<Record<number, BuildInfo>>({});
   const [status, setStatus] = useState<Status>("idle");
-  const [info, setInfo] = useState<BuildInfo | null>(null);
   const [errors, setErrors] = useState<Issue[]>([]);
-  const [toast, setToast] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
+  const [imp, setImp] = useState<ImpostorView | null>(null);
+  const [baking, setBaking] = useState(false);
+  const [busyText, setBusyText] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<DialogName | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
+  const [layout, setLayoutState] = useState<LayoutNode>(() => loadLayout(getPrefs().layout));
+  const [maximized, setMaximized] = useState<string | null>(null);
+  const [clip, setClip] = useState<ops.Clip | null>(readClip);
+  const [drag, setDrag] = useState<{ type: string; label: string } | null>(null);
 
-  const centerRef = useRef<(() => [number, number]) | null>(null);
+  const graphApi = useRef<GraphApi | null>(null);
   const past = useRef<TreeDoc[]>([]);
   const future = useRef<TreeDoc[]>([]);
   const lastEdit = useRef<{ key: string; at: number } | null>(null);
+  const docRef = useRef<TreeDoc | null>(null);
+  docRef.current = doc;
 
-  const say = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast((m) => (m === msg ? null : m)), 3500);
+  const setLayout = useCallback((l: LayoutNode) => {
+    setLayoutState(l);
+    setPrefs({ layout: l });
+  }, []);
+
+  // ---- look: theme, accent, density, language ---------------------------------------------------------------------
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const apply = () => {
+      const root = document.documentElement;
+      root.dataset.theme = prefs.theme === "system" ? (media.matches ? "light" : "dark") : prefs.theme;
+      root.dataset.accent = prefs.accent;
+      root.dataset.density = prefs.density;
+      root.lang = lang === "pt" ? "pt-BR" : "en";
+    };
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [prefs.theme, prefs.accent, prefs.density, lang]);
+  useEffect(() => setValidationLang(lang), [lang]);
+
+  // ---- load ----------------------------------------------------------------------------------------------------------
+  const load = (d: TreeDoc, p: string | null) => {
+    past.current = [];
+    future.current = [];
+    lastEdit.current = null;
+    docRef.current = d;
+    setDoc(d);
+    setPath(p);
+    setDirty(false);
+    setSelection([]);
+    setBuilds({});
+    setErrors([]);
+    const u = new URL(location.href);
+    if (p) u.searchParams.set("project", p);
+    else u.searchParams.delete("project");
+    history.replaceState(null, "", u);
+    if (p) pushRecent(p);
+    invalidateFiles();
+    window.setTimeout(() => graphApi.current?.fit(), 120); // another tree: frame its nodes
   };
 
-  // ---- load ----------------------------------------------------------------------------------------------------
   useEffect(() => {
     (async () => {
       try {
         const [cat, pre] = await Promise.all([api.nodes(), api.presets()]);
         setCatalog(cat);
-        setPresets(pre.presets);
+        setServer({ version: pre.version, root: pre.root });
         const want = new URLSearchParams(location.search).get("project");
-        if (want) await openProject(want);
-        else load((await api.newDoc("broadleaf")).doc, null);
-        api.projects().then((r) => setProjects(r.projects));
+        if (want) {
+          try {
+            const r = await api.open(want);
+            return load(r.doc, r.path);
+          } catch (e) {
+            toast(String((e as Error).message), "error");
+          }
+        }
+        load((await api.newDoc(pre.presets.includes("broadleaf") ? "broadleaf" : pre.presets[0])).doc, null);
       } catch (e) {
         setFatal(String(e));
       }
@@ -66,39 +175,36 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    localStorage.setItem("treegen.lang", lang);
-    document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
-  }, [lang]);
-
-  const load = (d: TreeDoc, p: string | null) => {
-    past.current = [];
-    future.current = [];
-    setDoc(d);
-    setPath(p);
-    setDirty(false);
-    setSelected(null);
-    setLod(0);
-    const u = new URL(location.href);
-    if (p) u.searchParams.set("project", p);
-    else u.searchParams.delete("project");
-    history.replaceState(null, "", u);
+  /** true when it is fine to replace the current document */
+  const guard = async () => {
+    if (!dirty || !getPrefs().confirmUnsaved) return true;
+    return confirmBox({ title: T("unsavedTitle"), message: T("unsavedMessage"), ok: T("discard"), cancel: T("cancel"), danger: true });
   };
 
   const openProject = async (p: string) => {
+    if (!(await guard())) return;
     try {
       const r = await api.open(p);
       load(r.doc, r.path);
-      invalidateFiles();
+      setDialog(null);
     } catch (e) {
-      say(String((e as Error).message));
+      toast(String((e as Error).message), "error");
+      setPrefs((x) => ({ recent: x.recent.filter((r) => r !== p) }));
     }
   };
 
-  // ---- edits with undo ---------------------------------------------------------------------------------------------
+  const newProject = async (preset: string) => {
+    if (!(await guard())) return;
+    try {
+      load((await api.newDoc(preset)).doc, null);
+      setDialog(null);
+    } catch (e) {
+      toast(String((e as Error).message), "error");
+    }
+  };
+
+  // ---- edits with undo -----------------------------------------------------------------------------------------------
   /** Apply an edit. Edits with the same `key` within 800 ms merge into one undo step (typing, dragging a slider). */
-  const docRef = useRef<TreeDoc | null>(null);
-  docRef.current = doc;
   const edit = useCallback((fn: (d: TreeDoc) => TreeDoc, key?: string) => {
     const d = docRef.current;
     if (!d) return;
@@ -119,56 +225,90 @@ export default function App() {
 
   const undo = () => {
     const prev = past.current.pop();
-    if (!prev || !doc) return;
-    future.current.push(doc);
+    const d = docRef.current;
+    if (!prev || !d) return;
+    future.current.push(d);
     lastEdit.current = null;
+    docRef.current = prev;
     setDoc(prev);
     setDirty(true);
   };
   const redo = () => {
     const next = future.current.pop();
-    if (!next || !doc) return;
-    past.current.push(doc);
+    const d = docRef.current;
+    if (!next || !d) return;
+    past.current.push(d);
     lastEdit.current = null;
+    docRef.current = next;
     setDoc(next);
     setDirty(true);
   };
 
-  // ---- build (debounced; only when the tree-relevant part changes) ----------------------------------------------
+  const select = (ids: string[]) => {
+    setSelection(ids);
+    setSelectRequest((r) => ({ ids, n: r.n + 1 }));
+  };
+
+  // ---- viewports -----------------------------------------------------------------------------------------------------
+  const panels = useMemo(() => panelsOf(layout), [layout]);
+  const viewports = useMemo(() => panels.filter(isViewport), [panels]);
+  const cfgOf = (id: string): ViewportCfg => prefs.viewports[id] ?? defaultViewport();
+  const lods = useMemo(() => {
+    const set = new Set<number>(viewports.map((v) => Math.max((prefs.viewports[v] ?? defaultViewport()).lod, 0)));
+    if (!set.size) set.add(0); // statistics and errors still need one build
+    return [...set].sort((a, b) => a - b);
+  }, [viewports, prefs.viewports]);
+  const wantsImpostor = viewports.some((v) => (prefs.viewports[v] ?? defaultViewport()).lod === -1);
+
+  // ---- build (debounced; only when the tree-relevant part changes), one build per LOD a preview shows -------------
   const key = useMemo(() => (doc ? ops.buildKey(doc) : ""), [doc]);
   const abort = useRef<AbortController | null>(null);
+  const built = useRef<{ key: string; lods: Record<number, BuildInfo> }>({ key: "", lods: {} });
+  const lodsKey = lods.join(",");
   useEffect(() => {
     if (!doc) return;
-    const timer = window.setTimeout(async () => {
-      abort.current?.abort();
-      const ac = new AbortController();
-      abort.current = ac;
-      setStatus("building");
-      try {
-        const r = await api.build(doc, path, Math.max(lod, 0), ac.signal);
-        if (ac.signal.aborted) return;
-        if (!r.ok) {
-          setErrors(r.errors ?? []);
+    const id = `${key}|${path ?? ""}`;
+    const have = built.current.key === id ? built.current.lods : {};
+    const missing = lods.filter((l) => !have[l]);
+    if (!missing.length) return;
+    const timer = window.setTimeout(
+      async () => {
+        abort.current?.abort();
+        const ac = new AbortController();
+        abort.current = ac;
+        setStatus("building");
+        const out: Record<number, BuildInfo> = { ...have };
+        try {
+          for (const l of missing) {
+            const r = await api.build(doc, path, l, ac.signal);
+            if (ac.signal.aborted) return;
+            if (!r.ok) {
+              setErrors(r.errors ?? []);
+              setStatus("error");
+              return;
+            }
+            out[l] = r;
+            built.current = { key: id, lods: { ...out } };
+            setBuilds({ ...out });
+          }
+          setErrors([]);
+          setStatus("ready");
+        } catch (e) {
+          if ((e as Error).name === "AbortError") return;
+          setErrors(e instanceof ApiError && e.errors.length ? e.errors : [{ node: null, message: String((e as Error).message) }]);
           setStatus("error");
-          return;
         }
-        setErrors([]);
-        setInfo(r);
-        setStatus("ready");
-      } catch (e) {
-        if ((e as Error).name === "AbortError") return;
-        setErrors(e instanceof ApiError && e.errors.length ? e.errors : [{ node: null, message: String((e as Error).message) }]);
-        setStatus("error");
-      }
-    }, 150);
+      },
+      built.current.key === id ? 0 : prefs.rebuildDelay,
+    );
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, lod, path]);
+  }, [key, lodsKey, path]);
 
-  // ---- impostor preview: baked by the server only while "Impostor" is picked (a bake takes seconds) -------------
+  // ---- impostor: baked by the server only while a preview shows it (a bake takes seconds) -------------------------
   const impAbort = useRef<AbortController | null>(null);
   useEffect(() => {
-    if (!doc || lod !== -1) {
+    if (!doc || !wantsImpostor) {
       setImp(null);
       return;
     }
@@ -180,66 +320,63 @@ export default function App() {
       try {
         const r = await api.impostor(doc, path, ac.signal);
         if (ac.signal.aborted) return;
-        if (r.ok) {
-          setImp({ meta: r.metadata, colorUrl: api.blobUrl(r.base_color), normalDepthUrl: api.blobUrl(r.normal_depth) });
-        } else {
-          setErrors(r.errors ?? []);
-        }
+        if (r.ok) setImp({ meta: r.metadata, colorUrl: api.blobUrl(r.base_color), normalDepthUrl: api.blobUrl(r.normal_depth) });
+        else setErrors(r.errors ?? []);
       } catch (e) {
-        if ((e as Error).name !== "AbortError") say(String((e as Error).message));
+        if ((e as Error).name !== "AbortError") toast(String((e as Error).message), "error");
       } finally {
         if (!ac.signal.aborted) setBaking(false);
       }
     }, 400);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, lod, path]);
+  }, [key, wantsImpostor, path]);
 
-  // ---- files ---------------------------------------------------------------------------------------------------
-  const save = async (as = false) => {
-    if (!doc) return;
+  // ---- files ---------------------------------------------------------------------------------------------------------
+  const save = async (as = false, quiet = false) => {
+    const d = docRef.current;
+    if (!d) return;
     let p = path;
     if (as || !p) {
-      const suggestion = p ?? `projects/${doc.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.treegen.json`;
-      p = window.prompt(t(lang, "projectPath"), suggestion);
+      const suggestion = p ?? `projects/${d.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.treegen.json`;
+      p = await promptBox({ title: T("saveAs"), message: T("projectPath"), value: suggestion, ok: T("save"), cancel: T("cancel") });
       if (!p) return;
       if (!p.endsWith(".treegen.json")) p += ".treegen.json";
     }
+    if (!quiet) setBusyText(T("saving"));
     try {
-      const r = await api.save(p, doc);
+      const r = await api.save(p, d, path);
       setPath(r.path);
-      setDirty(false);
+      if (docRef.current === d) {
+        if (r.doc) {
+          // saved into another folder: the server rewrote the relative texture paths
+          docRef.current = r.doc;
+          setDoc(r.doc);
+        }
+        setDirty(false);
+      }
       const u = new URL(location.href);
       u.searchParams.set("project", r.path);
       history.replaceState(null, "", u);
-      say(`${t(lang, "save")}: ${r.path}`);
-      api.projects().then((x) => setProjects(x.projects));
+      pushRecent(r.path);
+      if (!quiet) toast(`${T("saved")}: ${r.path}`, "ok");
       invalidateFiles();
     } catch (e) {
       const err = e as ApiError;
       if (err.errors?.length) setErrors(err.errors);
-      say(err.message);
+      toast(err.message, "error");
+    } finally {
+      if (!quiet) setBusyText(null);
     }
   };
 
+  // autosave: a little after the last change, only for a project that already has a file
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement)?.closest?.("input, textarea, select");
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        save(e.shiftKey);
-      } else if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        if (e.shiftKey) redo();
-        else undo();
-      } else if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
-        e.preventDefault();
-        redo();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+    if (!prefs.autosave || !dirty || !path) return;
+    const timer = window.setTimeout(() => save(false, true), 1200);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, dirty, path, prefs.autosave]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -249,110 +386,337 @@ export default function App() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  // test hook for scripts/ui_smoke.mjs (read-only view of the state)
-  useEffect(() => {
-    (window as unknown as { __treegen: unknown }).__treegen = { doc, path, status, info, errors, dirty, lod };
-  }, [doc, path, status, info, errors, dirty, lod]);
-
-  if (fatal) return <div className="fatal">TreeGenerator: {fatal}</div>;
-  if (!catalog || !doc) return <div className="loading">TreeGenerator…</div>;
-
-  const out = doc.graph.nodes.find((n) => n.type === "tree_output");
-  const lodCount = Array.isArray(out?.params.lods) ? (out!.params.lods as number[]).length : 1;
-  const lodStats = info?.stats?.lods?.[0];
-  const warnings = info?.warnings ?? [];
-
+  // ---- graph actions -------------------------------------------------------------------------------------------------
   const addNode = (type: string, pos?: [number, number]) => {
+    if (!catalog || !docRef.current) return;
     const spec = ops.specOf(catalog, type);
     if (!spec) return;
-    if (spec.unique && doc.graph.nodes.some((n) => n.type === type)) return say(`${type}: 1`);
-    const at = pos ?? centerRef.current?.() ?? [0, 0];
+    if (spec.unique && docRef.current.graph.nodes.some((n) => n.type === type)) return toast(`${type}: 1`, "info");
+    const at = pos ?? graphApi.current?.center() ?? [0, 0];
     let newId = "";
     edit((d) => {
       const r = ops.addNode(d, spec, at);
       newId = r.id;
       return r.doc;
     });
-    window.setTimeout(() => newId && setSelected(newId), 0);
+    window.setTimeout(() => newId && select([newId]), 0);
   };
 
-  return (
-    <div className="app">
-      <header className="topbar">
-        <span className="brand">🌳 TreeGenerator</span>
-        <input
-          className="docname"
-          value={doc.name}
-          onChange={(e) => {
-            const v = e.target.value;
-            edit((d) => ({ ...d, name: v }), "name");
-          }}
-        />
-        <span className={`path${dirty ? " dirty" : ""}`} title={path ?? ""}>
-          {path ?? t(lang, "unsaved")}
-          {dirty ? " •" : ""}
-        </span>
-        <select
-          className="open"
-          value=""
-          onFocus={() => api.projects().then((r) => setProjects(r.projects))}
-          onChange={(e) => e.target.value && openProject(e.target.value)}
-        >
-          <option value="">{t(lang, "open")}…</option>
-          {projects.map((p) => (
-            <option key={p}>{p}</option>
-          ))}
-        </select>
-        <select
-          className="new"
-          value=""
-          onChange={async (e) => {
-            const preset = e.target.value;
-            if (preset) load((await api.newDoc(preset)).doc, null);
-          }}
-        >
-          <option value="">{t(lang, "new")}…</option>
-          {presets.map((p) => (
-            <option key={p}>{p}</option>
-          ))}
-        </select>
-        <button onClick={() => save(false)}>{t(lang, "save")}</button>
-        <button onClick={() => save(true)}>{t(lang, "saveAs")}</button>
-        <button className="primary" onClick={() => setExporting(true)}>
-          {t(lang, "export")}
-        </button>
-        <label className="seed">
-          {t(lang, "seed")}
-          <input
-            type="number"
-            value={doc.seed}
-            onChange={(e) => {
-              const v = Math.max(0, Math.floor(+e.target.value || 0));
-              edit((d) => ({ ...d, seed: v }), "seed");
-            }}
-          />
-          <button title={t(lang, "reroll")} onClick={() => edit((d) => ({ ...d, seed: Math.floor(Math.random() * 1e6) }))}>
-            🎲
-          </button>
-        </label>
-        <button
-          title="treegen export …"
-          onClick={() => {
-            const cmd = `treegen export ${path ?? "<project>.treegen.json"} -f ${(doc.export?.default_format as string) ?? "glb"} -o out/exports`;
-            navigator.clipboard?.writeText(cmd).then(() => say(`${t(lang, "copied")}: ${cmd}`), () => say(cmd));
-          }}
-        >
-          {t(lang, "copyCli")}
-        </button>
-        <span className="spacer" />
-        <button className="lang" onClick={() => setLang(lang === "pt" ? "en" : "pt")}>
-          {lang === "pt" ? "EN" : "PT"}
-        </button>
-      </header>
+  const removeNodes = (ids: string[]) => {
+    if (!ids.length) return;
+    edit((d) => ops.removeNodes(d, ids));
+    setSelection((s) => s.filter((x) => !ids.includes(x)));
+  };
 
-      <Library catalog={catalog} lang={lang} onAdd={(type) => addNode(type)} />
+  const copy = (ids: string[]) => {
+    const d = docRef.current;
+    if (!d || !ids.length) return;
+    const c = ops.extractClip(d, ids);
+    setClip(c);
+    try {
+      localStorage.setItem(CLIP_KEY, JSON.stringify(c));
+    } catch {
+      /* the clipboard still works for this session */
+    }
+    toast(`${T("copy")}: ${ids.length}`, "info");
+  };
 
-      <main className="center">
+  const paste = (c: ops.Clip | null, at?: [number, number]) => {
+    if (!c || !catalog) return;
+    let ids: string[] = [];
+    edit((d) => {
+      const r = ops.pasteClip(d, catalog, c, at);
+      ids = r.ids;
+      return r.doc;
+    });
+    window.setTimeout(() => ids.length && select(ids), 0);
+  };
+
+  const duplicate = (ids: string[]) => {
+    const d = docRef.current;
+    if (d && ids.length) paste(ops.extractClip(d, ids));
+  };
+
+  const reroll = (id: string) =>
+    edit((d) => {
+      const n = d.graph.nodes.find((x) => x.id === id);
+      return n ? ops.setParam(d, id, "seed_offset", ((n.params.seed_offset as number) ?? 0) + 1) : d;
+    });
+
+  /** A picture dropped on a material node becomes its base colour texture. */
+  const dropFile = async (file: File, nodeId: string | null) => {
+    const d = docRef.current;
+    if (!d || !catalog) return;
+    if (!isImage(file)) return toast(T("notAnImage"), "error");
+    const node = d.graph.nodes.find((n) => n.id === nodeId);
+    const slot = node && ops.specOf(catalog, node.type)?.params.find((p) => p.kind === "texture");
+    if (!node || !slot) return toast(T("dropOnMaterial"), "info");
+    setBusyText(T("uploading"));
+    try {
+      const rel = await uploadTexture(file, file.name, path);
+      const old = node.params[slot.name];
+      edit((x) => ops.setParam(x, node.id, slot.name, { ...(old && typeof old === "object" ? old : {}), path: rel }));
+      invalidateFiles();
+      toast(`${T("textureSet")} ${node.id}`, "ok");
+      select([node.id]);
+    } catch (e) {
+      toast(String((e as Error).message), "error");
+    } finally {
+      setBusyText(null);
+    }
+  };
+
+  // ---- panels --------------------------------------------------------------------------------------------------------
+  const showPanel = (panel: string) => {
+    setMaximized(null);
+    setLayout(addPanel(layout, panel));
+  };
+  const closePanel = (panel: string) => {
+    const next = removePanel(layout, panel);
+    if (!next) return; // the last panel stays
+    if (maximized === panel) setMaximized(null);
+    setLayout(next);
+  };
+  const togglePanel = (panel: string) => (panels.includes(panel) ? closePanel(panel) : showPanel(panel));
+  const addViewport = () => {
+    if (viewports.length >= MAX_VIEWPORTS) return toast(T("maxViewports"), "info");
+    const id = nextViewportId(layout);
+    // a new preview starts as a copy of the last one, so "same tree, another angle" is one click away
+    const last = viewports[viewports.length - 1];
+    setPrefs((p) => ({ viewports: { ...p.viewports, [id]: { ...(last ? (p.viewports[last] ?? defaultViewport()) : defaultViewport()) } } }));
+    showPanel(id);
+  };
+  const applyPreset = (name: string) => {
+    setMaximized(null);
+    if (name === "quad") {
+      setPrefs((p) => {
+        const v = { ...p.viewports };
+        for (const [id, view] of Object.entries(QUAD_VIEWS)) v[id] = { ...(v[id] ?? defaultViewport()), view };
+        return { viewports: v };
+      });
+    }
+    setLayout(PRESETS[name]());
+  };
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const panelTitle = (panel: string) =>
+    isViewport(panel) ? `${T("panel_viewport")}${viewports.length > 1 ? " " + panel.split(":")[1] : ""}` : T(`panel_${panel}` as StringKey);
+
+  const onDragStart = (e: DragStartEvent) => {
+    const d = e.active.data.current as { type?: string; panel?: string; label?: string } | undefined;
+    if (d?.type === "tab" && d.panel) setDrag({ type: "tab", label: panelTitle(d.panel) });
+    else if (d?.type === "lib-node") setDrag({ type: "lib-node", label: d.label ?? "" });
+  };
+  const onDragEnd = (e: DragEndEvent) => {
+    setDrag(null);
+    const d = e.active.data.current as { type?: string; nodeType?: string } | undefined;
+    if (d?.type === "tab") {
+      const next = layoutAfterDrop(layout, e);
+      if (next) setLayout(next);
+      return;
+    }
+    if (d?.type === "lib-node" && d.nodeType && graphApi.current) {
+      const ev = e.activatorEvent as Partial<PointerEvent>;
+      const r = e.active.rect.current.translated;
+      const x = typeof ev.clientX === "number" ? ev.clientX + e.delta.x : r ? r.left + r.width / 2 : -1;
+      const y = typeof ev.clientY === "number" ? ev.clientY + e.delta.y : r ? r.top + r.height / 2 : -1;
+      if (graphApi.current.contains(x, y)) {
+        const [fx, fy] = graphApi.current.screenToFlow(x, y);
+        addNode(d.nodeType, [fx - 85, fy - 20]);
+      }
+    }
+  };
+
+  // ---- commands (menus, palette, shortcuts) ------------------------------------------------------------------------
+  const toggleTheme = () => setPrefs({ theme: document.documentElement.dataset.theme === "light" ? "dark" : "light" });
+  const copyCli = () => {
+    const cmd = `treegen export ${path ?? "<project>.treegen.json"} -f ${(doc?.export?.default_format as string) ?? "glb"} -o out/exports`;
+    navigator.clipboard?.writeText(cmd).then(
+      () => toast(`${T("copied")}: ${cmd}`, "ok"),
+      () => toast(cmd, "info"),
+    );
+  };
+  const G = { file: T("menuFile"), edit: T("menuEdit"), view: T("menuView"), help: T("menuHelp") };
+  const c: Record<string, Command> = {
+    new: { id: "new", group: G.file, label: T("newFromTemplate"), icon: <Shapes size={14} />, run: () => setDialog("gallery-templates") },
+    open: { id: "open", group: G.file, label: T("openProject"), shortcut: "Ctrl+O", icon: <FolderOpen size={14} />, run: () => setDialog("gallery-projects") },
+    save: { id: "save", group: G.file, label: T("save"), shortcut: "Ctrl+S", icon: <Save size={14} />, run: () => save(false) },
+    saveAs: { id: "saveAs", group: G.file, label: T("saveAs") + "…", shortcut: "Ctrl+Shift+S", run: () => save(true) },
+    export: { id: "export", group: G.file, label: T("export") + "…", shortcut: "Ctrl+E", icon: <Download size={14} />, run: () => setDialog("export") },
+    copyCli: { id: "copyCli", group: G.file, label: T("copyCli"), run: copyCli },
+    prefs: { id: "prefs", group: G.file, label: T("preferences") + "…", shortcut: "Ctrl+,", icon: <SlidersHorizontal size={14} />, run: () => setDialog("prefs") },
+    undo: { id: "undo", group: G.edit, label: T("undo"), shortcut: "Ctrl+Z", icon: <Undo2 size={14} />, run: undo, disabled: !past.current.length },
+    redo: { id: "redo", group: G.edit, label: T("redo"), shortcut: "Ctrl+Y", icon: <Redo2 size={14} />, run: redo, disabled: !future.current.length },
+    copy: { id: "copy", group: G.edit, label: T("copy"), shortcut: "Ctrl+C", run: () => copy(selection), disabled: !selection.length },
+    paste: { id: "paste", group: G.edit, label: T("paste"), shortcut: "Ctrl+V", run: () => paste(clip), disabled: !clip },
+    duplicate: { id: "duplicate", group: G.edit, label: T("duplicate"), shortcut: "Ctrl+D", run: () => duplicate(selection), disabled: !selection.length },
+    delete: { id: "delete", group: G.edit, label: T("delete"), shortcut: "Del", run: () => removeNodes(selection), disabled: !selection.length },
+    selectAll: { id: "selectAll", group: G.edit, label: T("selectAll"), shortcut: "Ctrl+A", run: () => graphApi.current?.selectAll() },
+    rerollSeed: {
+      id: "rerollSeed",
+      group: G.edit,
+      label: `${T("reroll")} (${T("seed")})`,
+      shortcut: "R",
+      icon: <Dices size={14} />,
+      run: () => edit((d) => ({ ...d, seed: Math.floor(Math.random() * 1e6) })),
+    },
+    addViewport: { id: "addViewport", group: G.view, label: T("addViewport"), icon: <Box size={14} />, run: addViewport },
+    resetLayout: { id: "resetLayout", group: G.view, label: T("resetLayout"), run: () => applyPreset("default") },
+    autoLayout: { id: "autoLayout", group: G.view, label: `${T("autoLayout")} (${T("graph")})`, shortcut: "L", icon: <LayoutGrid size={14} />, run: () => graphApi.current?.layout() },
+    fitView: { id: "fitView", group: G.view, label: `${T("fitView")} (${T("graph")})`, shortcut: "F", run: () => graphApi.current?.fit() },
+    zoomIn: { id: "zoomIn", group: G.view, label: T("zoomIn"), shortcut: "+", run: () => graphApi.current?.zoom(1) },
+    zoomOut: { id: "zoomOut", group: G.view, label: T("zoomOut"), shortcut: "-", run: () => graphApi.current?.zoom(-1) },
+    theme: { id: "theme", group: G.view, label: T("toggleTheme"), icon: <Moon size={14} />, run: toggleTheme },
+    lang: { id: "lang", group: G.view, label: lang === "pt" ? "English" : "Português", icon: <Languages size={14} />, run: () => setPrefs({ lang: lang === "pt" ? "en" : "pt" }) },
+    palette: { id: "palette", group: G.help, label: T("commandPalette"), shortcut: "Ctrl+K", icon: <Search size={14} />, run: () => setDialog("palette"), menuOnly: true },
+    shortcuts: { id: "shortcuts", group: G.help, label: T("shortcuts"), shortcut: "F1", run: () => setDialog("shortcuts") },
+    about: { id: "about", group: G.help, label: T("about"), run: () => setDialog("about") },
+  };
+  const panelCmds: Command[] = [...FIXED_PANELS, ...viewports].map((p) => ({
+    id: `panel:${p}`,
+    group: T("panels"),
+    label: panelTitle(p),
+    checked: panels.includes(p),
+    run: () => togglePanel(p),
+  }));
+  const layoutCmds: Command[] = Object.keys(PRESETS).map((name) => ({
+    id: `layout:${name}`,
+    group: T("layout"),
+    label: T(`layout_${name}` as StringKey),
+    run: () => applyPreset(name),
+  }));
+  const recentCmds: Command[] = prefs.recent.map((p) => ({ id: `recent:${p}`, group: T("openRecent"), label: p, run: () => openProject(p), menuOnly: true }));
+  const commands: Command[] = [...Object.values(c), ...panelCmds, ...layoutCmds, ...recentCmds];
+  const menus: Menu[] = [
+    {
+      id: "file",
+      label: G.file,
+      items: [c.new, c.open, { label: T("openRecent"), items: recentCmds as MenuEntry[] }, "sep", c.save, c.saveAs, "sep", c.export, c.copyCli, "sep", c.prefs],
+    },
+    { id: "edit", label: G.edit, items: [c.undo, c.redo, "sep", c.copy, c.paste, c.duplicate, c.delete, c.selectAll, "sep", c.rerollSeed] },
+    {
+      id: "view",
+      label: G.view,
+      items: [
+        { label: T("panels"), items: panelCmds },
+        c.addViewport,
+        { label: T("layout"), items: [...layoutCmds] },
+        c.resetLayout,
+        "sep",
+        c.autoLayout,
+        c.fitView,
+        c.zoomIn,
+        c.zoomOut,
+        "sep",
+        c.theme,
+        c.lang,
+      ],
+    },
+    { id: "help", label: G.help, items: [c.palette, c.shortcuts, c.about] },
+  ];
+
+  const live = useRef({ c, dialog });
+  live.current = { c, dialog };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const { c, dialog } = live.current;
+      const el = e.target as HTMLElement | null;
+      const typing = !!el?.closest?.("input, textarea, select, [contenteditable=true]");
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      const run = (cmd: Command) => {
+        e.preventDefault();
+        if (!cmd.disabled) cmd.run();
+      };
+      if (mod && k === "k") return run(c.palette);
+      if (mod && k === "s") return run(e.shiftKey ? c.saveAs : c.save);
+      if (dialog) return; // the rest belongs to the editor behind the dialog
+      if (mod && k === "o") return run(c.open);
+      if (mod && k === "e") return run(c.export);
+      if (mod && k === ",") return run(c.prefs);
+      if (e.key === "F1") return run(c.shortcuts);
+      if (typing) return;
+      if (mod && k === "z") return run(e.shiftKey ? c.redo : c.undo);
+      if (mod && k === "y") return run(c.redo);
+      if (mod && k === "d") return run(c.duplicate);
+      if (mod && k === "a") return run(c.selectAll);
+      if (mod && k === "c") {
+        // leave the browser's own copy alone when the user selected text (a path, an error message)
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || !sel.toString().trim()) run(c.copy);
+        return;
+      }
+      if (mod && k === "v") return run(c.paste);
+      if (mod || e.altKey) return;
+      if (k === "f") return run(c.fitView);
+      if (k === "l") return run(c.autoLayout);
+      if (k === "r") return run(c.rerollSeed);
+      if (k === "+" || k === "=") return run(c.zoomIn);
+      if (k === "-") return run(c.zoomOut);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // ---- test hook for scripts/ui_smoke.mjs --------------------------------------------------------------------------
+  const primaryLod = Math.max(cfgOf(viewports[0] ?? "").lod, 0);
+  const info = builds[primaryLod] ?? builds[lods[0]];
+  useEffect(() => {
+    (window as unknown as { __treegen: unknown }).__treegen = {
+      doc,
+      path,
+      status,
+      info,
+      builds,
+      errors,
+      dirty,
+      lod: cfgOf(viewports[0] ?? "").lod,
+      selection,
+      layout,
+      panels,
+      prefs,
+      run: (id: string) => commands.find((x) => x.id === id)?.run(),
+    };
+  });
+
+  if (fatal) return <div className="fatal">AskrGarden: {fatal}</div>;
+  if (!catalog || !doc) {
+    return (
+      <div className="loading">
+        <img className="loading-logo" src="/brand/askrgarden-icon.png" alt="AskrGarden" draggable={false} />
+        AskrGarden…
+      </div>
+    );
+  }
+
+  const out = doc.graph.nodes.find((n) => n.type === "tree_output");
+  const lodCount = Array.isArray(out?.params.lods) ? (out!.params.lods as number[]).length : 1;
+  const warnings = info?.warnings ?? NO_ISSUES;
+  const building = status === "building";
+  const working = building || baking || !!busyText;
+
+  const icon = (panel: string): ReactNode =>
+    isViewport(panel) ? (
+      <Box size={13} />
+    ) : panel === "graph" ? (
+      <Workflow size={13} />
+    ) : panel === "library" ? (
+      <Shapes size={13} />
+    ) : panel === "inspector" ? (
+      <SlidersHorizontal size={13} />
+    ) : (
+      <AlertTriangle size={13} className={errors.length ? "err" : warnings.length ? "warn" : ""} />
+    );
+
+  const render = (panel: string): ReactNode => {
+    if (panel === "library") return <Library catalog={catalog} lang={lang} onAdd={(type) => addNode(type)} />;
+    if (panel === "graph") {
+      return (
         <ReactFlowProvider>
           <Graph
             doc={doc}
@@ -360,199 +724,214 @@ export default function App() {
             lang={lang}
             errors={errors}
             warnings={warnings}
-            selected={selected}
-            onSelect={setSelected}
+            project={path}
+            busy={building}
+            prefs={prefs.graph}
+            selection={selection}
+            selectRequest={selectRequest}
+            canPaste={!!clip}
+            onSelection={(ids) => setSelection((s) => (s.length === ids.length && s.every((x, i) => x === ids[i]) ? s : ids))}
             onConnect={(a, b) => edit((d) => ops.connect(d, catalog, a, b))}
-            onRemoveNodes={(ids) => {
-              edit((d) => ops.removeNodes(d, ids));
-              if (selected && ids.includes(selected)) setSelected(null);
-            }}
+            onReconnect={(old, a, b) => edit((d) => ops.reconnect(d, catalog, old, a, b))}
+            onRemoveNodes={removeNodes}
             onRemoveEdges={(ids) => edit((d) => ops.removeEdges(d, ids))}
-            onMoved={(moved) => {
-              setDoc((d) => (d ? ops.setPositions(d, moved) : d));
+            onMoved={(moved, undoable) => {
+              if (undoable) return edit((d) => ops.setPositions(d, moved));
+              const d = docRef.current;
+              if (!d) return;
+              docRef.current = ops.setPositions(d, moved);
+              setDoc(docRef.current);
               setDirty(true);
             }}
-            onDropNode={(type, pos) => addNode(type, pos)}
-            onRefused={(why) => say(why)}
-            centerRef={centerRef}
+            onAddNode={addNode}
+            onCopy={copy}
+            onPaste={(at) => paste(clip, at)}
+            onDuplicate={duplicate}
+            onDisconnect={(ids) => edit((d) => ops.disconnect(d, ids))}
+            onReroll={reroll}
+            onDropFile={dropFile}
+            onRefused={(why) => toast(why, "error")}
+            apiRef={graphApi}
           />
         </ReactFlowProvider>
-      </main>
-
-      <aside className="right">
-        <section className="viewport" data-status={status}>
-          <Viewport
-            glbUrl={info?.glb ? api.glbUrl(info.glb) : null}
-            skeleton={info?.skeleton}
-            wireframe={wireframe}
-            showSkeleton={showSkeleton}
-            channel={channel}
-            impostor={lod === -1 ? imp : null}
-            impostorOptions={impOpts}
-          />
-          <div className="vp-bar">
-            <span className={`status ${status}`}>
-              {status === "building"
-                ? t(lang, "building")
-                : status === "error"
-                  ? t(lang, "errors")
-                  : baking
-                    ? t(lang, "baking")
-                    : t(lang, "ready")}
-            </span>
-            <select value={lod} onChange={(e) => setLod(+e.target.value)} title="LOD">
-              {Array.from({ length: lodCount }, (_, i) => (
-                <option key={i} value={i}>
-                  LOD{i}
-                </option>
-              ))}
-              <option value={-1}>{t(lang, "impostor")}</option>
-            </select>
-            {lod === -1 &&
-              (["blend", "parallax", "frames", "compare"] as const).map((k) => (
-                <label key={k}>
-                  <input
-                    type="checkbox"
-                    data-imp={k}
-                    checked={impOpts[k]}
-                    onChange={(e) => setImpOpts({ ...impOpts, [k]: e.target.checked })}
-                  />
-                  {t(lang, ("imp" + k[0].toUpperCase() + k.slice(1)) as "impBlend")}
-                </label>
-              ))}
-            <label>
-              <input type="checkbox" checked={wireframe} onChange={(e) => setWireframe(e.target.checked)} />
-              {t(lang, "wireframe")}
-            </label>
-            <label>
-              <input type="checkbox" checked={showSkeleton} onChange={(e) => setShowSkeleton(e.target.checked)} />
-              {t(lang, "skeleton")}
-            </label>
-            <select value={channel} onChange={(e) => setChannel(e.target.value)} title={t(lang, "vertexData")}>
-              <option value="">{t(lang, "shaded")}</option>
-              <option value="r">R · flutter</option>
-              <option value="g">G · {t(lang, "phase")}</option>
-              <option value="b">B · {t(lang, "bend")}</option>
-              <option value="a">A · AO</option>
-            </select>
-          </div>
-          {lod === -1 && imp && (
-            <div className="stats impostor-stats" data-bake-ms={imp.meta.bake_ms}>
-              {t(lang, "impostor")} {imp.meta.grid}×{imp.meta.grid} · {imp.meta.frame_px} px ·{" "}
-              {imp.meta.card_triangles} {t(lang, "triangles")} (card) · {imp.meta.bake_ms} ms
-            </div>
-          )}
-          {info?.stats && (
-            <div className="stats" data-triangles={lodStats?.triangles ?? 0}>
-              {lodStats?.vertices?.toLocaleString()} {t(lang, "vertices")} · {lodStats?.triangles?.toLocaleString()}{" "}
-              {t(lang, "triangles")} · {info.stats.stems} {t(lang, "stems")} · {String(info.stats.leaf_cards ?? 0)}{" "}
-              {t(lang, "leaves")} · {info.stats.build_ms} ms
-            </div>
-          )}
-          {(errors.length > 0 || warnings.length > 0) && (
-            <div className="issues">
-              {errors.map((e, i) => (
-                <div key={"e" + i} className="error-line" onClick={() => e.node && setSelected(e.node)}>
-                  ✖ {e.node ? <code>{e.node}</code> : null} {e.path ? <code>{e.path}</code> : null} {e.message}
-                </div>
-              ))}
-              {status !== "error" &&
-                warnings.map((w, i) => (
-                  <div key={"w" + i} className="warn-line" onClick={() => w.node && setSelected(w.node)}>
-                    ⚠ {w.node ? <code>{w.node}</code> : null} {w.message}
-                  </div>
-                ))}
-            </div>
-          )}
-        </section>
+      );
+    }
+    if (panel === "inspector") {
+      return (
         <Inspector
           doc={doc}
           catalog={catalog}
           lang={lang}
-          selected={selected}
+          selection={selection}
           project={path}
           errors={errors}
           onParam={(id, name, value) => edit((d) => ops.setParam(d, id, name, value), `${id}.${name}`)}
-          onDelete={(id) => {
-            edit((d) => ops.removeNodes(d, [id]));
-            setSelected(null);
+          onDelete={removeNodes}
+          onDuplicate={duplicate}
+        />
+      );
+    }
+    if (panel === "problems") return <Problems lang={lang} errors={errors} warnings={status === "error" ? [] : warnings} onPick={(id) => select([id])} />;
+    if (isViewport(panel)) {
+      const cfg = cfgOf(panel);
+      const lod = Math.max(cfg.lod, 0);
+      return (
+        <ViewportPanel
+          id={panel}
+          cfg={cfg}
+          onCfg={(patch) => setPrefs((p) => ({ viewports: { ...p.viewports, [panel]: { ...(p.viewports[panel] ?? defaultViewport()), ...patch } } }))}
+          info={builds[lod]}
+          busy={building}
+          failed={status === "error"}
+          impostor={imp}
+          baking={baking}
+          lodCount={lodCount}
+          lang={lang}
+          name={doc.name}
+        />
+      );
+    }
+    return null;
+  };
+
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={collision}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDragCancel={() => setDrag(null)}
+      accessibility={{
+        screenReaderInstructions: { draggable: T("mouseTab") },
+        announcements: {
+          onDragStart: () => (drag ? drag.label : undefined),
+          onDragOver: ({ over }) => (over ? String((over.data.current as { zone?: string; panel?: string } | undefined)?.zone ?? (over.data.current as { panel?: string } | undefined)?.panel ?? "") : undefined),
+          onDragEnd: () => T("ok"),
+          onDragCancel: () => T("cancel"),
+        },
+      }}
+    >
+      <div className="app" data-working={working || undefined}>
+        <header className="titlebar">
+          <span className="brand" title="AskrGarden">
+            <img className="brand-icon" src="/brand/askrgarden-icon.png" alt="" draggable={false} />
+            <img className="brand-word" src="/brand/askrgarden-wordmark.png" alt="AskrGarden" draggable={false} />
+          </span>
+          <MenuBar menus={menus} />
+          <span className="tb-sep" />
+          <IconBtn label={T("undo")} shortcut="Ctrl+Z" disabled={!past.current.length} onClick={undo} data-tb="undo">
+            <Undo2 size={15} />
+          </IconBtn>
+          <IconBtn label={T("redo")} shortcut="Ctrl+Y" disabled={!future.current.length} onClick={redo} data-tb="redo">
+            <Redo2 size={15} />
+          </IconBtn>
+          <IconBtn label={T("openProject")} shortcut="Ctrl+O" onClick={c.open.run} data-tb="open">
+            <FolderOpen size={15} />
+          </IconBtn>
+          <IconBtn label={T("save")} shortcut="Ctrl+S" onClick={() => save(false)} data-tb="save">
+            <Save size={15} />
+          </IconBtn>
+          <span className="tb-doc">
+            <input
+              className="docname"
+              value={doc.name}
+              aria-label="name"
+              onChange={(e) => {
+                const v = e.target.value;
+                edit((d) => ({ ...d, name: v }), "name");
+              }}
+            />
+            <span className={`path${dirty ? " dirty" : ""}`} title={path ?? ""} data-dirty={dirty || undefined}>
+              {path ?? T("unsaved")}
+              {dirty ? " •" : ""}
+            </span>
+          </span>
+          <label className="seed" title={T("seed")}>
+            <span className="seed-label">{T("seed")}</span>
+            <input
+              type="number"
+              value={doc.seed}
+              onChange={(e) => {
+                const v = Math.max(0, Math.floor(+e.target.value || 0));
+                edit((d) => ({ ...d, seed: v }), "seed");
+              }}
+            />
+            <IconBtn label={T("reroll")} shortcut="R" onClick={c.rerollSeed.run} data-tb="reroll">
+              <Dices size={15} />
+            </IconBtn>
+          </label>
+          <button
+            type="button"
+            className="tb-search"
+            onClick={() => setDialog("palette")}
+            data-tb="palette"
+            title={`${T("commandPalette")} (Ctrl+K)`}
+          >
+            <Search size={13} />
+            <span>{T("commandPalette")}</span>
+            <kbd>Ctrl+K</kbd>
+          </button>
+          <IconBtn label={T("toggleTheme")} onClick={toggleTheme} data-tb="theme">
+            {document.documentElement.dataset.theme === "light" ? <Moon size={15} /> : <Sun size={15} />}
+          </IconBtn>
+          <button type="button" className="lang ghost" onClick={c.lang.run} data-tb="lang">
+            {lang === "pt" ? "EN" : "PT"}
+          </button>
+          <button type="button" className="primary tb-export" onClick={() => setDialog("export")} data-tb="export" title={T("export")}>
+            <Download size={14} />
+            <span>{T("export")}</span>
+          </button>
+          <div className="progress" data-on={working || undefined} role="progressbar" aria-hidden={!working} />
+        </header>
+
+        <Dock
+          layout={layout}
+          onLayout={setLayout}
+          render={render}
+          title={panelTitle}
+          icon={icon}
+          onClose={closePanel}
+          maximized={maximized && panels.includes(maximized) ? maximized : null}
+          onMaximize={setMaximized}
+          labels={{ close: T("closePanel"), maximize: T("maximize"), restore: T("restore") }}
+        />
+
+        <StatusBar
+          lang={lang}
+          status={status}
+          baking={baking}
+          busyText={busyText}
+          info={info}
+          errors={errors.length}
+          warnings={status === "error" ? 0 : warnings.length}
+          root={server.root}
+          version={server.version}
+          selection={selection.length}
+          onProblems={() => {
+            showPanel("problems");
+            setLayoutState((l) => setActive(l, "problems"));
           }}
         />
-      </aside>
-
-      {exporting && (
-        <ExportDialog doc={doc} path={path} lang={lang} onClose={() => setExporting(false)} />
-      )}
-      {toast && <div className="toast">{toast}</div>}
-    </div>
-  );
-}
-
-function ExportDialog({ doc, path, lang, onClose }: { doc: TreeDoc; path: string | null; lang: Lang; onClose: () => void }) {
-  const [formats, setFormats] = useState<string[]>([(doc.export?.default_format as string) ?? "glb"]);
-  const [outDir, setOutDir] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ out_dir: string; files: string[]; warnings: Issue[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const run = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      setResult(await api.exportTree(doc, path, formats, outDir));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="modal-back" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>{t(lang, "export")}</h2>
-        <div className="formats">
-          {t(lang, "formats")}:
-          {FORMATS.map((f) => (
-            <label key={f}>
-              <input
-                type="checkbox"
-                checked={formats.includes(f)}
-                onChange={(e) => setFormats(e.target.checked ? [...formats, f] : formats.filter((x) => x !== f))}
-              />
-              {f}
-            </label>
-          ))}
-        </div>
-        <label className="block">
-          {t(lang, "folder")}
-          <input value={outDir} onChange={(e) => setOutDir(e.target.value)} placeholder="out/exports/…" />
-        </label>
-        <div className="modal-actions">
-          <button className="primary" disabled={busy || !formats.length} onClick={run}>
-            {busy ? "…" : t(lang, "export")}
-          </button>
-          <button onClick={onClose}>{t(lang, "close")}</button>
-        </div>
-        {error && <p className="error-line">{error}</p>}
-        {result && (
-          <div className="export-result">
-            <h3>
-              {t(lang, "exported")} ({result.out_dir})
-            </h3>
-            <ul>
-              {result.files.map((f) => (
-                <li key={f}>
-                  <code>{f}</code>
-                </li>
-              ))}
-            </ul>
-            {result.warnings.map((w, i) => (
-              <p key={i} className="warn-line">
-                ⚠ {w.message}
-              </p>
-            ))}
-          </div>
-        )}
       </div>
-    </div>
+
+      <DragOverlay modifiers={[restrictToWindowEdges]} dropAnimation={null}>
+        {drag ? <div className={`drag-chip ${drag.type}`}>{drag.label}</div> : null}
+      </DragOverlay>
+
+      <Gallery
+        open={dialog === "gallery-projects" || dialog === "gallery-templates"}
+        tab={dialog === "gallery-templates" ? "templates" : "projects"}
+        lang={lang}
+        current={path}
+        onClose={() => setDialog(null)}
+        onOpen={openProject}
+        onNew={newProject}
+      />
+      <ExportDialog open={dialog === "export"} doc={doc} path={path} lang={lang} onClose={() => setDialog(null)} onBusy={setBusyText} />
+      <PrefsDialog open={dialog === "prefs"} lang={lang} onClose={() => setDialog(null)} onResetLayout={() => applyPreset("default")} />
+      <ShortcutsDialog open={dialog === "shortcuts"} lang={lang} onClose={() => setDialog(null)} commands={commands} />
+      <AboutDialog open={dialog === "about"} lang={lang} onClose={() => setDialog(null)} version={server.version} root={server.root} />
+      <CommandPalette open={dialog === "palette"} onClose={() => setDialog((d) => (d === "palette" ? null : d))} commands={commands} lang={lang} />
+    </DndContext>
   );
 }

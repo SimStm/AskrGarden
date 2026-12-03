@@ -42,7 +42,7 @@ def broadleaf_textured() -> dict:
 
 
 def main() -> None:
-    docs = {f"{k}.treegen.json": fn() for k, fn in presets.PRESETS.items()}
+    docs = {f"{k}.treegen.json": fn() for k, fn in presets.BASE_PRESETS.items()}  # species: make_library.py
     docs["broadleaf_textured.treegen.json"] = broadleaf_textured()
     for name, doc in docs.items():
         project.save(doc, os.path.join(SAMPLES, name))
