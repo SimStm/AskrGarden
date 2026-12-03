@@ -1,0 +1,98 @@
+// Shapes shared with the Python server (treegen/nodes/base.py catalog, treegen/project.py document).
+
+export type Lang = "pt" | "en";
+export type Text = { en: string; pt: string };
+
+export interface PortSpec {
+  name: string;
+  type: string; // skeleton | foliage | volume | mesh | material
+  multi: boolean;
+  optional: boolean;
+  help: Text;
+}
+
+export interface ParamSpec {
+  name: string;
+  kind: "bool" | "enum" | "float" | "int" | "list" | "object" | "path" | "string" | "texture" | "vec3";
+  default: unknown;
+  min: number | null;
+  max: number | null;
+  step: number | null;
+  options: string[];
+  varying: boolean;
+  group: string;
+  label: Text;
+  help: Text;
+}
+
+export interface NodeSpec {
+  type: string;
+  category: string;
+  label: Text;
+  help: Text;
+  unique: boolean;
+  inputs: PortSpec[];
+  outputs: PortSpec[];
+  params: ParamSpec[];
+}
+
+export interface Catalog {
+  format: string;
+  generator: string;
+  value_types: string[];
+  nodes: NodeSpec[];
+}
+
+export interface DocNode {
+  id: string;
+  type: string;
+  params: Record<string, unknown>;
+}
+
+export interface DocEdge {
+  from: string; // "node.port"
+  to: string;
+}
+
+export interface TreeDoc {
+  format: string;
+  schema_version: number;
+  generator?: string;
+  name: string;
+  units?: string;
+  up_axis?: string;
+  seed: number;
+  graph: { nodes: DocNode[]; edges: DocEdge[] };
+  export?: Record<string, unknown>;
+  editor?: { positions: Record<string, [number, number]>; viewport?: { x: number; y: number; zoom: number } };
+}
+
+export interface Issue {
+  node: string | null;
+  path?: string;
+  message: string;
+}
+
+export interface LodStats {
+  index: number;
+  detail: number;
+  vertices: number;
+  triangles: number;
+}
+
+export interface BuildInfo {
+  ok: boolean;
+  errors?: Issue[];
+  glb?: string;
+  bytes?: number;
+  server_ms?: number;
+  stats?: { stems?: number; leaves?: number; build_ms?: number; lods?: LodStats[]; [k: string]: unknown };
+  warnings?: Issue[];
+  skeleton?: { level: number; points: [number, number, number][] }[];
+}
+
+/** A varying numeric param: a constant, a constant with variance, or a curve. */
+export type Varying =
+  | number
+  | { value: number; variance?: number }
+  | { curve: [number, number][]; domain: string; variance?: number };

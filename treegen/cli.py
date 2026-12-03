@@ -1,0 +1,203 @@
+"""Command line: ``treegen new | validate | nodes | build | export | import | pack | unpack | serve``."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+
+from . import __version__, api, project
+
+
+def _load(path: str) -> dict:
+    try:
+        return project.load(path)
+    except (OSError, project.ProjectError) as e:
+        raise SystemExit(f"error: {path}: {e}")
+
+
+def cmd_new(a) -> int:
+    doc = api.new_project(a.preset, a.name)
+    if a.seed is not None:
+        doc["seed"] = a.seed
+    if os.path.exists(a.path) and not a.force:
+        raise SystemExit(f"error: {a.path} exists (use --force to overwrite)")
+    project.save(doc, a.path)
+    print(f"wrote {a.path} (preset {a.preset})")
+    return 0
+
+
+def cmd_validate(a) -> int:
+    try:
+        text = open(a.path, encoding="utf-8").read()
+        doc = json.loads(text)
+    except (OSError, json.JSONDecodeError) as e:
+        print(f"error: {e}")
+        return 2
+    res = api.validate(doc)
+    if a.json:
+        print(json.dumps(res, indent=2))
+    elif res["ok"]:
+        print(f"{a.path}: ok")
+    else:
+        for e in res["errors"]:
+            where = f"[{e['node']}] " if e.get("node") else ""
+            print(f"{a.path}: {where}{e['path']}: {e['message']}")
+    return 0 if res["ok"] else 1
+
+
+def cmd_nodes(a) -> int:
+    cat = api.describe_nodes()
+    if a.json:
+        print(json.dumps(cat, indent=2, ensure_ascii=False))
+        return 0
+    lang = a.lang
+    for n in cat["nodes"]:
+        ins = ", ".join(f"{p['name']}:{p['type']}" for p in n["inputs"]) or "-"
+        outs = ", ".join(f"{p['name']}:{p['type']}" for p in n["outputs"]) or "-"
+        print(f"{n['type']:<20} [{n['category']}] {n['label'][lang]} — in {ins} → out {outs}")
+        if a.verbose:
+            print(f"    {n['help'][lang]}")
+            for p in n["params"]:
+                print(f"    - {p['name']} ({p['kind']}, default {json.dumps(p['default'])}): {p['help'][lang]}")
+    return 0
+
+
+def cmd_build(a) -> int:
+    doc = _load(a.path)
+    res = api.validate(doc)
+    if not res["ok"]:
+        for e in res["errors"]:
+            print(f"error: {e['path']}: {e['message']}")
+        return 1
+    result = api.build(doc, base_dir=os.path.dirname(os.path.abspath(a.path)))
+    print(json.dumps({"stats": result.stats, "warnings": result.warnings,
+                      "height_m": result.metadata["height_m"]}, indent=2))
+    return 0
+
+
+def cmd_export(a) -> int:
+    doc = _load(a.path)
+    res = api.validate(doc)
+    if not res["ok"]:
+        for e in res["errors"]:
+            print(f"error: {e['path']}: {e['message']}")
+        return 1
+    fmts = [f.strip() for f in a.format.split(",")] if a.format else [doc.get("export", {}).get("default_format", "glb")]
+    if a.all_formats:
+        fmts = list(api.EXPORT_FORMATS)
+    out_dir = a.out or os.path.join("out", "exports", os.path.splitext(os.path.basename(a.path))[0].replace(".treegen", ""))
+    base_dir = os.path.dirname(os.path.abspath(a.path))
+    result = api.build(doc, base_dir=base_dir, impostor=(True if a.impostor else None))
+    info = api.export(doc, fmts, out_dir, base_dir=base_dir, result=result, fbx_via=a.fbx_via)
+    for f in info["files"]:
+        print(f)
+    for w in info["warnings"]:
+        print(f"warning: {('[' + w['node'] + '] ') if w.get('node') else ''}{w['message']}", file=sys.stderr)
+    print(f"{len(info['files'])} files, LOD0 {result.stats['lods'][0]['triangles']} triangles, "
+          f"built in {result.stats['build_ms']} ms")
+    return 0
+
+
+def cmd_import(a) -> int:
+    base = os.path.dirname(os.path.abspath(a.project)) if a.project else os.getcwd()
+    if a.path.endswith("_manifest.json"):
+        print(json.dumps(api.import_manifest_info(os.path.abspath(a.path), base), indent=2))
+    else:
+        print(json.dumps(api.import_mesh_info(a.path), indent=2))
+    return 0
+
+
+def cmd_pack(a) -> int:
+    from .bundle import pack
+
+    out = pack(a.path, a.out)
+    print(out)
+    return 0
+
+
+def cmd_unpack(a) -> int:
+    from .bundle import unpack
+
+    print(unpack(a.path, a.out))
+    return 0
+
+
+def cmd_serve(a) -> int:
+    from .server import serve
+
+    serve(a.host, a.port, a.root, a.open)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    p = argparse.ArgumentParser(prog="treegen", description="Node-based tree generator for game engines and render.")
+    p.add_argument("--version", action="version", version=f"treegen {__version__}")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("new", help="write a sample project")
+    s.add_argument("path")
+    s.add_argument("--preset", default="broadleaf", choices=api.presets())
+    s.add_argument("--name")
+    s.add_argument("--seed", type=int)
+    s.add_argument("--force", action="store_true")
+    s.set_defaults(func=cmd_new)
+
+    s = sub.add_parser("validate", help="check a project file")
+    s.add_argument("path")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_validate)
+
+    s = sub.add_parser("nodes", help="list node types (--json: full catalog with schemas)")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--lang", default="en", choices=("en", "pt"))
+    s.add_argument("-v", "--verbose", action="store_true")
+    s.set_defaults(func=cmd_nodes)
+
+    s = sub.add_parser("build", help="build and print stats")
+    s.add_argument("path")
+    s.set_defaults(func=cmd_build)
+
+    s = sub.add_parser("export", help="build and write files")
+    s.add_argument("path")
+    s.add_argument("-f", "--format", help="glb, gltf, fbx, obj, usda (comma separated)")
+    s.add_argument("--all-formats", action="store_true")
+    s.add_argument("-o", "--out", help="output folder (default out/exports/<name>)")
+    s.add_argument("--impostor", action="store_true", help="bake the impostor even if tree_output has it off")
+    s.add_argument("--fbx-via", default="native", choices=("native", "blender"))
+    s.set_defaults(func=cmd_export)
+
+    s = sub.add_parser("import", help="inspect a mesh or a PBRGenerator manifest")
+    s.add_argument("path")
+    s.add_argument("--project", help="project file the manifest paths are relative to")
+    s.set_defaults(func=cmd_import)
+
+    s = sub.add_parser("pack", help="zip a project and its files into .treegenz")
+    s.add_argument("path")
+    s.add_argument("-o", "--out")
+    s.set_defaults(func=cmd_pack)
+
+    s = sub.add_parser("unpack", help="unzip a .treegenz into a folder")
+    s.add_argument("path")
+    s.add_argument("-o", "--out")
+    s.set_defaults(func=cmd_unpack)
+
+    s = sub.add_parser("serve", help="run the local editor")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8770)
+    s.add_argument("--root", default=".", help="working folder for projects")
+    s.add_argument("--open", action="store_true", help="open the browser")
+    s.set_defaults(func=cmd_serve)
+
+    a = p.parse_args(argv)
+    return int(a.func(a) or 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

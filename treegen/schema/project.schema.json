@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://treegen.local/schema/project.schema.json",
+  "title": "TreeGenerator project (.treegen.json), schema_version 1",
+  "description": "The document shell. Each node's params are checked against the node catalog (treegen nodes --json).",
+  "type": "object",
+  "required": ["format", "schema_version", "graph"],
+  "properties": {
+    "format": {"enum": ["treegen"]},
+    "schema_version": {"type": "integer", "minimum": 1},
+    "generator": {"type": "string"},
+    "name": {"type": "string"},
+    "units": {"enum": ["meters"]},
+    "up_axis": {"enum": ["+Y"]},
+    "seed": {"type": "integer", "minimum": 0},
+    "graph": {
+      "type": "object",
+      "required": ["nodes", "edges"],
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "type"],
+            "properties": {
+              "id": {"type": "string"},
+              "type": {"type": "string"},
+              "params": {"type": "object"}
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "to"],
+            "additionalProperties": false,
+            "properties": {
+              "from": {"type": "string"},
+              "to": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "export": {"type": "object"},
+    "editor": {"type": "object"}
+  }
+}
