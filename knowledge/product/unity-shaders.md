@@ -1,0 +1,121 @@
+---
+type: Concept
+title: Unity package (shaders, wind component, importer)
+description: What ships in engine/unity (com.askrgarden.unity) - vegetation and impostor shaders for URP, Shader Graph versions for URP and HDRP, the AskrWind component and the importer that builds materials and the LOD Group - with its contracts and what was checked.
+tags: [product, unity, shader, wind, impostors, engine, urp, hdrp, shader-graph]
+---
+
+# Unity package (shaders, wind component, importer)
+
+Source: `engine/unity/` (package `com.askrgarden.unity`; user guide: `engine/unity/README.md`). Design:
+`knowledge/research/vegetation-shaders.md` (decisions in section 0, wind formulas B4, impostor brief B5). Data it
+reads: `engine-data.md` (wind layout `treegen_wind_v1`), `impostors.md` (atlases, strips texture, card UV),
+`export-and-import.md` (`<name>_export.json`). Install: `engine-packages.md`.
+
+**Status: in validation.** Checked from the command line on Unity 6000.6.10f1 with URP 17.6 (below); not yet used by
+a person in a real scene, and the HDRP target of the graphs has been compiled (every pass, no messages) but never
+rendered.
+
+## What ships
+
+| File | Role |
+| --- | --- |
+| `Shaders/AskrVegetation.shader` + `AskrVegetationPasses.hlsl` | "AskrGarden/Vegetation", URP. Passes: ForwardLit, ShadowCaster, DepthOnly, DepthNormals, MotionVectors. |
+| `Shaders/AskrImpostor.shader` + `AskrImpostorPasses.hlsl` | "AskrGarden/Impostor", URP. Passes: ForwardLit, ShadowCaster, DepthOnly, DepthNormals. |
+| `Shaders/AskrWind.hlsl` | Wind maths: `AskrSceneWind`, `AskrApplyWind` (flutter, branch bend about the pivot, main sway, distance fade). No pipeline include. |
+| `Shaders/AskrImpostor.hlsl` | Impostor maths: grid encode/decode, 3-frame blend, frame sampling with one parallax step, strip cut of the card. No pipeline include. |
+| `Shaders/Graph/Vegetation.shadergraph`, `Impostor.shadergraph` | "AskrGarden/Graph/Vegetation" and "…/Impostor": URP Lit and HDRP Lit targets in one graph. |
+| `Shaders/AskrVegetationGraph.hlsl`, `AskrImpostorGraph.hlsl` | Custom Function entry points of the graphs. |
+| `Runtime/AskrWind.cs` | Scene wind component. |
+| `Editor/AskrTreeSetup.cs`, `AskrJson.cs` | Importer and its JSON reader. |
+
+The hand-written shaders keep the SRP Batcher (one `UnityPerMaterial` block, the same in every pass; wind values are
+globals) and compile with `DOTS_INSTANCING_ON` for the GPU Resident Drawer. Shared pass code lives in the
+`*Passes.hlsl` files because a ShaderLab `HLSLINCLUDE` block is pasted before a pass's own `#define`s.
+
+## Contracts
+
+- **Axis sign.** Unity's importers mirror X when they bring a right-handed file in. Data that is not a position or
+  normal is not mirrored, so the materials carry `_AxisSign = (-1, 1, 1)`: the shaders multiply the exported pivots
+  (UV1, UV2) and the impostor's tree-space values by it. Checked by render for FBX.
+- **Wind globals** (set by `AskrWind` with `Shader.SetGlobalVector`): `_AskrWindDirection` (xyz direction the wind
+  blows to, w strength 0–1), `_AskrWindGust` (x size m, y speed m/s, z amount, w = 1 when a component is active),
+  `_AskrWindFade` (x start, y end, m). With no component the material's own defaults are used (`_WindDefaultStrength`,
+  `_WindFadeStart`, `_WindFadeEnd`). A Unity `WindZone` is not passed to custom shaders by the engine; the component
+  can copy one (source **Wind Zone**).
+- **Vegetation material properties** (same names in the shader and the graph): `_BaseMap`, `_BaseColor`, `_Cutoff`,
+  `_NormalMap` + `_BumpMap` + `_BumpScale`, `_OrmMapOn` + `_OrmMap` (R occlusion, G roughness, B metallic),
+  `_Smoothness`, `_Metallic`, `_OcclusionStrength`, `_VertexOcclusion`, `_HueVariation`, `_Wind`, `_SwayAmp`,
+  `_SwayFreq`, `_BranchAmp`, `_BranchFreq`, `_FlutterAmp`, `_FlutterFreq`, `_TreeHeight`, `_AxisSign`; `_AlphaClip`
+  and `_Cull` (in the graph these two come from URP's "Allow Material Override"). Shader only: `_Translucency`,
+  `_TranslucencyColor`, `_AlphaToMask`.
+- **Impostor material properties**: `_BaseMap`, `_NormalDepthMap`, `_StripsMap`, `_BaseColor`, `_Cutoff`,
+  `_Smoothness`, `_AskrQuality` (0 high, 1 medium, 2 low), `_Strips` (8, 4, 2, 1), `_StripMargin`, and the bake data
+  `_Centre`, `_Radius`, `_Grid`, `_FramePx`, `_Hemi`, `_MeshStrips`, `_AxisSign`. Shader only: `_Translucency`,
+  `_TranslucencyColor`.
+- **Textures.** Impostor atlases: clamp, no mip maps on the strips texture (point filter, uncompressed); the
+  importer sets this. The strips texture is sampled in the vertex stage.
+
+## Importer (`AskrTreeSetup.SetUp(jsonPath)`)
+
+Runs when an export is imported (EditorPrefs toggle, `Tools > AskrGarden`) or from `Assets > AskrGarden > Set Up
+Tree`. From `<name>_export.json` it:
+
+1. creates `<name>_Materials/<material>.mat` per described material: colour factors, alpha mode and cutoff, double
+   sided, roughness and metallic factors, textures by slot (the model format's own textures first), wind on when the
+   export has wind data, tree height;
+2. packs occlusion, roughness and metallic maps into `<name>_<material>_ORM.png` (linear);
+3. sets texture import options (sRGB or linear, normal map, coverage-preserving mips for cutout leaves);
+4. builds the impostor material, and `<name>_ImpostorCard.asset`: a copy of the card mesh whose bounds are the capture
+   sphere, so the card is not culled when the shader moves it;
+5. builds the LOD Group with the export's screen sizes, the impostor as the last level, cross-fade on;
+6. saves `<name>_Tree.prefab`.
+
+Shader choice: hand-written on URP; the graphs when the project runs HDRP or `Tools > AskrGarden > Use The Shader
+Graph Shaders` is ticked. For HDRP it also sets `_AlphaCutoffEnable` and `_DoubleSidedEnable` and calls
+`HDMaterial.ValidateMaterial` (found by name; the package has no HDRP dependency).
+
+## Shader Graph versions
+
+- One graph per shader, each with a **URP Lit** and an **HDRP Lit** target. In a URP-only project the HDRP target is
+  reported as unavailable and ignored.
+- A graph is: mesh data nodes → one Custom Function for the vertex stage → Position / Normal (/ Tangent) blocks, and
+  one Custom Function for the fragment stage → surface blocks. The functions read material values **by reference
+  name**; Shader Graph declares a graph's properties before its Custom Function includes in both pipelines.
+  Because HLSL checks every function of an included file, each graph has its own include file.
+- World space: the functions convert through `GetAbsolutePositionWS` / `GetCameraRelativePositionWS`, so HDRP's
+  camera-relative rendering and URP share one code path. The wind takes the **Time node** as an input, so the
+  pipelines' motion vector passes can evaluate the previous frame.
+- Impostor: the viewer (camera, or the light in a shadow pass) is derived from the **view matrix** alone
+  (`origin = -Rᵀt`, direction = the view's back axis, parallel when `UNITY_MATRIX_P._m33` is 1), so one function
+  serves lit, depth and shadow passes in both pipelines. The fragment normal space is Object.
+- Not in the graphs: translucency, alpha to coverage, cheaper depth and shadow variants, quality as keywords.
+- The `.shadergraph` files are **generated** by `scripts/unity/graphgen/AskrGraphGen.cs` through Shader Graph's own
+  data model (`GraphData`, `FileUtilities.WriteShaderGraphToDisk`), run with
+  `scripts/unity_shader_check.py --method AskrGraphGen.Run`. The generator's assembly is named after one that
+  Shader Graph, URP and HDRP list as friends (`InternalsVisibleTo`), which gives it their internal types. It is a
+  development tool in `scripts/`, never part of the package; the generated graphs are committed.
+
+## Checks (`scripts/unity_shader_check.py`)
+
+Runs Unity in batch mode on a throw-away project in `.cache/unity-askr-check` that references the package in place.
+
+| Method | What it proves |
+| --- | --- |
+| `AskrCheck.Run` (default) | every pass of every shader in the package compiles with several keyword sets (alpha test, normal map, ORM, wind, quality, cross-fade, shadows, Forward+, DOTS instancing); any compiler message fails the run and names the pass |
+| `AskrCheck.Render --tree <export folder>` | the export imports, the importer builds the prefab, and the mesh LOD0 and the impostor render from 6 views; reports the mean difference |
+| `AskrCheck.RenderGraph --tree …` | the same with the Shader Graph shaders |
+| `AskrCheck.RunHdrp --package com.unity.render-pipelines.high-definition=17.6.0` | the HDRP passes of the two graphs compile (11 passes each: shadow, depth, motion vectors, GBuffer, Forward, ray tracing prepass…); creates an HDRP asset for the run |
+| `AskrGraphGen.Run` | regenerates the graphs (adds HDRP to the project for that run) |
+
+`Shader.globalRenderPipeline` must be set by hand in batch mode, or shaders tagged for URP fall back to nothing.
+For HDRP that is not enough: a real `HDRenderPipelineAsset` must be the active pipeline, or Unity picks a one-pass
+fallback and the check proves nothing (`RunHdrp` fails when it sees fewer than 5 passes).
+
+## Not checked yet
+
+- Wind motion and motion vectors by eye; Forward+ and the GPU Resident Drawer at run time.
+- The GLB route in Unity (needs glTFast), the colour space of vertex colours through each importer.
+- HDRP at run time (materials, shadows, the impostor in an HDRP scene).
+- Known look issue: close to the camera the impostor shows a lighter, soft patch in the crown (blend and lighting
+  differences from the mesh); it is meant for the last LOD.

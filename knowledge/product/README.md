@@ -17,5 +17,11 @@ tags: [product, index]
 | [`export-options.md`](./export-options.md) | texture atlas export (one material, UVs remapped), vegetation cards for grass and foliage |
 | [`engine-data.md`](./engine-data.md) | wind vertex layout, LOD chain, Unity |
 | [`impostors.md`](./impostors.md) | octahedral impostor bake, atlases, strip card, shaders |
+| [`mcp-server.md`](./mcp-server.md) | MCP server for AI agents: start, folders it may touch, tools, client config |
+| [`engine-packages.md`](./engine-packages.md) | install the Unity package, Godot addon and Unreal scripts from the editor's File menu, the CLI or MCP, or save them as a zip |
+| [`unity-shaders.md`](./unity-shaders.md) | Unity package: URP shaders, Shader Graph versions for URP and HDRP, AskrWind component, importer, checks |
+| [`godot-shaders.md`](./godot-shaders.md) | Godot 4 addon: vegetation and impostor shaders, wind node, import helper (not yet run in Godot) |
+| [`unreal-materials.md`](./unreal-materials.md) | Unreal 5 materials built by a Python script from Custom-node HLSL (not yet run in Unreal) |
+| [`pbrokkr-integration.md`](./pbrokkr-integration.md) | make textures with PBrokkR from the editor: how it is found and run, routes, limits |
 | [`web-editor.md`](./web-editor.md) | editor layout, stack, server routes |
 | [`species-library.md`](./species-library.md) | 41 species presets, archetypes, library files, texture binding, LOD tuning |

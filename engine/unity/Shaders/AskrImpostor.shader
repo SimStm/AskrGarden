@@ -1,0 +1,211 @@
+// AskrGarden octahedral impostor for URP (Unity 6). The maths lives in AskrImpostor.hlsl; this file wires it into
+// URP's passes. Draws the card exported as <name>_LOD<n>_Impostor (GLB) / <name>_LOD<n> (FBX).
+Shader "AskrGarden/Impostor"
+{
+    Properties
+    {
+        [MainTexture][NoScaleOffset] _BaseMap("Base Color Atlas (RGB) Coverage (A)", 2D) = "white" {}
+        [NoScaleOffset] _NormalDepthMap("Normal (RGB) Depth (A) Atlas", 2D) = "gray" {}
+        [NoScaleOffset] _StripsMap("Strip Bounds", 2D) = "gray" {}
+        [MainColor] _BaseColor("Tint", Color) = (1, 1, 1, 1)
+        _Cutoff("Alpha Cutoff", Range(0, 1)) = 0.5
+        _Smoothness("Smoothness", Range(0, 1)) = 0.1
+        _Translucency("Translucency", Range(0, 1)) = 0.3
+        _TranslucencyColor("Translucency Color", Color) = (0.8, 1.0, 0.4, 1)
+
+        [Header(Quality)]
+        [KeywordEnum(High, Medium, Low)] _AskrQuality("Quality (High = 3 frames + parallax, Medium = 3 frames, Low = 1 frame)", Float) = 0
+        [Enum(Eight, 8, Four, 4, Two, 2, One, 1)] _Strips("Strips Drawn", Float) = 8
+        _StripMargin("Strip Margin", Range(0, 0.25)) = 0.03125
+
+        [Header(Bake data, set by the importer)]
+        _Centre("Centre (tree space)", Vector) = (0, 0, 0, 0)
+        _Radius("Radius", Float) = 1
+        _Grid("Grid", Float) = 8
+        _FramePx("Frame Size (px)", Float) = 256
+        [Toggle] _Hemi("Hemisphere Layout", Float) = 1
+        _MeshStrips("Strips In The Card Mesh", Float) = 8
+        _AxisSign("Tree To Object Axis Sign", Vector) = (-1, 1, 1, 0)
+    }
+
+    SubShader
+    {
+        Tags
+        {
+            "RenderType" = "TransparentCutout"
+            "Queue" = "AlphaTest"
+            "RenderPipeline" = "UniversalPipeline"
+            "UniversalMaterialType" = "Lit"
+            "IgnoreProjector" = "True"
+            // static and dynamic batching bake the object transform into the vertices; the card needs its own space
+            "DisableBatching" = "True"
+        }
+        LOD 200
+        Cull Off
+
+        HLSLINCLUDE
+        #pragma target 4.5
+        #pragma shader_feature_local _ASKRQUALITY_HIGH _ASKRQUALITY_MEDIUM _ASKRQUALITY_LOW
+        #pragma multi_compile _ LOD_FADE_CROSSFADE
+        #pragma multi_compile_instancing
+        #pragma instancing_options renderinglayer
+
+        ENDHLSL
+
+        Pass
+        {
+            Name "ForwardLit"
+            // ForwardOnly: also drawn (as forward) by the Deferred paths, which have no GBuffer pass here
+            Tags { "LightMode" = "UniversalForwardOnly" }
+            ZWrite On
+
+            HLSLPROGRAM
+            #pragma vertex AskrVertex
+            #pragma fragment Frag
+
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile _ _LIGHT_LAYERS
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+
+            #include "AskrImpostorPasses.hlsl"
+
+            half4 Frag(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                float3 rd;
+                AskrImpostorSurface s = AskrSurface(input, rd);
+
+                // The point on the tree this pixel shows: the card point pushed along the ray by the baked depth,
+                // so shadows and fog land on the crown and not on the flat card.
+                float3 positionTree = input.positionTree + rd * ((s.depth - 0.5) * 2.0 * _Radius);
+                float3 positionWS = AskrTreeToWorld(positionTree);
+                float3 normalWS = normalize(TransformObjectToWorldNormal(s.normal * _AxisSign.xyz));
+
+                InputData inputData = (InputData)0;
+                inputData.positionWS = positionWS;
+                inputData.positionCS = input.positionCS;
+                inputData.normalWS = normalWS;
+                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(positionWS);
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+                #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
+                    inputData.shadowCoord = float4(inputData.normalizedScreenSpaceUV, 0.0, 1.0);
+                #elif defined(MAIN_LIGHT_CALCULATE_SHADOWS)
+                    inputData.shadowCoord = TransformWorldToShadowCoord(positionWS);
+                #else
+                    inputData.shadowCoord = float4(0.0, 0.0, 0.0, 0.0);
+                #endif
+                inputData.fogCoord = InitializeInputDataFog(float4(positionWS, 1.0), input.fogFactor);
+                inputData.bakedGI = SampleSH(normalWS);
+                inputData.shadowMask = half4(1.0, 1.0, 1.0, 1.0);
+
+                SurfaceData surfaceData = (SurfaceData)0;
+                surfaceData.albedo = s.albedo * _BaseColor.rgb;
+                surfaceData.alpha = 1.0;
+                surfaceData.smoothness = _Smoothness;
+                surfaceData.occlusion = 1.0;
+
+                half4 color = UniversalFragmentPBR(inputData, surfaceData);
+
+                // Light through the crown: the main light seen from behind the surface.
+                Light mainLight = GetMainLight(inputData.shadowCoord, positionWS, inputData.shadowMask);
+                half back = saturate(dot(-normalWS, mainLight.direction));
+                color.rgb += surfaceData.albedo * _TranslucencyColor.rgb * mainLight.color
+                    * (back * _Translucency * mainLight.shadowAttenuation * mainLight.distanceAttenuation);
+
+                color.rgb = MixFog(color.rgb, inputData.fogCoord);
+                return half4(color.rgb, 1.0);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+
+            HLSLPROGRAM
+            #define ASKR_SHADOW_PASS
+            #define ASKR_SIMPLE_PASS
+            #pragma vertex AskrVertex
+            #pragma fragment Frag
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+
+            #include "AskrImpostorPasses.hlsl"
+
+            half4 Frag(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                float3 rd;
+                AskrSurface(input, rd);
+                return 0;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ZWrite On
+            ColorMask R
+
+            HLSLPROGRAM
+            #define ASKR_SIMPLE_PASS
+            #pragma vertex AskrVertex
+            #pragma fragment Frag
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+
+            #include "AskrImpostorPasses.hlsl"
+
+            half4 Frag(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                float3 rd;
+                AskrSurface(input, rd);
+                return input.positionCS.z;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormalsOnly" }
+            ZWrite On
+
+            HLSLPROGRAM
+            #define ASKR_SIMPLE_PASS
+            #pragma vertex AskrVertex
+            #pragma fragment Frag
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+
+            #include "AskrImpostorPasses.hlsl"
+
+            half4 Frag(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                float3 rd;
+                AskrImpostorSurface s = AskrSurface(input, rd);
+                float3 normalWS = normalize(TransformObjectToWorldNormal(s.normal * _AxisSign.xyz));
+                return half4(normalWS, 0.0);
+            }
+            ENDHLSL
+        }
+    }
+
+    FallBack "Hidden/Universal Render Pipeline/FallbackError"
+}

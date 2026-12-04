@@ -1,0 +1,12 @@
+{
+    "name": "Unity.AI.Assistant.Bridge.Editor",
+    "rootNamespace": "",
+    "references": [
+        "Unity.ShaderGraph.Editor",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Editor",
+        "Unity.RenderPipelines.HighDefinition.Editor"
+    ],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}

@@ -3,4 +3,4 @@
 The headless core lives here; every front end (CLI, local server, future MCP server) goes through ``treegen.api``.
 """
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

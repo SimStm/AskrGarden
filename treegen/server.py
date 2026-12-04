@@ -33,7 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import api, project, texpack
+from . import api, pbrgen, project, texpack
 
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -54,7 +54,8 @@ CATEGORY_SUGGESTIONS = {
 FILE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".glb", ".gltf", ".bin", ".obj", ".mtl", ".fbx")  # GET /api/file
 MESH_EXTS = (".glb", ".gltf", ".obj", ".fbx")
 APP_NAME = "AskrGarden"
-UPLOAD_EXTS = {"texture": (".png",), "mesh": (".glb", ".gltf", ".obj", ".fbx"), "manifest": (".json",)}
+UPLOAD_EXTS = {"texture": (".png",), "mesh": (".glb", ".gltf", ".obj", ".fbx"), "manifest": (".json",),
+               "photo": pbrgen.PHOTO_EXTS}  # a photo for PBRGenerator: kept in <project>/textures/source/
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -139,6 +140,8 @@ class State:
         self.lock = threading.Lock()  # the graph cache is not thread-safe: one build at a time
         self.thumb_slots = threading.Semaphore(2)  # thumbnails use a private cache; cap parallel renders
         self.blobs: OrderedDict[str, tuple[bytes, str]] = OrderedDict()  # preview GLBs and impostor atlases
+        self.pbrgen_lock = threading.Lock()  # one PBRGenerator run at a time
+        self.pbrgen_job: dict | None = None  # the run in progress: {name, started, lines}
 
     # ---- paths ---------------------------------------------------------------------------------------------------
 
@@ -162,6 +165,26 @@ class State:
             raise ApiError(400, f"cannot create the folder: {e.strerror or e}")
         self.fixed_library = None
         self.settings["library"] = p.as_posix()
+        self.save_settings()
+        return p
+
+    def set_pbrgen(self, path: str) -> None:
+        """Remember where PBRGenerator is ("" = auto-detect again). The folder is checked when it is used."""
+        if not isinstance(path, str):
+            raise ApiError(400, "the PBRGenerator location must be a path")
+        path = path.strip()
+        if path:
+            self.settings["pbrgen"] = Path(path).expanduser().as_posix()
+        else:
+            self.settings.pop("pbrgen", None)
+        self.save_settings()
+
+    @property
+    def pbrgen_path(self) -> str | None:
+        saved = self.settings.get("pbrgen")
+        return saved if isinstance(saved, str) and saved else None
+
+    def save_settings(self) -> None:
         try:
             self.config_dir.mkdir(parents=True, exist_ok=True)
             tmp = self.config_dir / f"settings.{os.getpid()}.tmp"
@@ -169,7 +192,6 @@ class State:
             os.replace(tmp, self.config_dir / "settings.json")
         except OSError as e:
             raise ApiError(500, f"cannot write the settings file: {e.strerror or e}")
-        return p
 
     @property
     def examples(self) -> Path | None:
@@ -257,12 +279,15 @@ def r_settings_get(st, q, body):
     return {"library": st.library.as_posix(), "library_default": (documents_dir() / APP_NAME).as_posix(),
             "library_exists": st.library.is_dir(), "library_fixed": st.fixed_library is not None,
             "root": st.root.as_posix(), "examples": st.examples.as_posix() if st.examples else None,
-            "settings_file": (st.config_dir / "settings.json").as_posix()}
+            "settings_file": (st.config_dir / "settings.json").as_posix(),
+            "pbrgen": st.pbrgen_path or "", "pbrgen_status": pbrgen.status(st.pbrgen_path)}
 
 
 def r_settings_set(st, q, body):
     if "library" in body:
         st.set_library(body["library"] or (documents_dir() / APP_NAME).as_posix())
+    if "pbrgen" in body:
+        st.set_pbrgen(body["pbrgen"] or "")
     return r_settings_get(st, q, body)
 
 
@@ -541,7 +566,7 @@ def safe_name(name: str, limit: int = 100) -> str:
 def r_upload(st, q, data: bytes):
     kind = q.get("kind") or ""
     if kind not in UPLOAD_EXTS:
-        raise ApiError(400, "kind must be texture, mesh or manifest")
+        raise ApiError(400, "kind must be texture, mesh, manifest or photo")
     name = safe_name(q.get("name") or "")
     if not name or not name.lower().endswith(UPLOAD_EXTS[kind]):
         raise ApiError(400, f"a {kind} upload must be a {' / '.join(UPLOAD_EXTS[kind])} file name")
@@ -551,6 +576,8 @@ def r_upload(st, q, data: bytes):
         raise ApiError(400, "empty upload")
     base = st.project_dir(q.get("project")) if q.get("project") else st.root  # "path" is relative to this
     folder = (base if q.get("project") else base / "uploads") / ("meshes" if kind == "mesh" else "textures")
+    if kind == "photo":
+        folder = folder / "source"
     st.resolve(str(folder), must_exist=False)  # confinement check
     stem, ext = os.path.splitext(name)
     n, reused = 1, False
@@ -588,6 +615,80 @@ def r_texpack(st, q, data: bytes):
         raise ApiError(400, str(e))
     out["root_path"] = st.rel(base / out["manifest"])
     return out
+
+
+def r_pbrgen_status(st, q, body):
+    """``GET /api/pbrgen``: is PBRGenerator found (path, where the choice came from, version, why not) and is a run in
+    progress (``busy``; ``job``: its name, elapsed seconds and the last lines it printed, for a progress text)."""
+    out = pbrgen.status(st.pbrgen_path)
+    job = st.pbrgen_job
+    out["busy"] = job is not None
+    out["job"] = ({"name": job["name"], "elapsed": round(time.monotonic() - job["started"], 1),
+                   "tail": "\n".join(job["lines"][-12:])} if job else None)
+    return out
+
+
+def r_pbrgen_options(st, q, body):
+    """``GET /api/pbrgen/options``: the run options with the help PBRGenerator itself prints, and its presets."""
+    return pbrgen.options_help(st.pbrgen_path)
+
+
+def r_pbrgen_run(st, q, body):
+    """``POST /api/pbrgen/run``: make a texture set from an image with PBRGenerator and unpack it into
+    ``<project folder>/textures/<name>/`` (``<root>/uploads/textures`` for a document that is not saved yet, like
+    ``/api/texpack``). Body: ``{project, source, kind, input_kind, name, preset, options}``; ``source`` is a path
+    relative to the project folder or a full path. The request stays open until PBRGenerator finishes (progress:
+    ``GET /api/pbrgen``). Answers ``{manifest, params, files, name, kind, folder, reused, notes, skipped, log,
+    seconds, pbrgen}``: ``manifest`` and ``params`` fill a ``pbr_material`` exactly like ``/api/texpack``."""
+    source = body.get("source")
+    if not isinstance(source, str) or not source:
+        raise ApiError(400, "missing source image")
+    project_path = body.get("project") or None
+    base = st.project_dir(project_path) if project_path else st.root
+    folder = (base if project_path else base / "uploads") / "textures"
+    st.resolve(str(folder), must_exist=False)  # confinement check
+    src = source if _is_abs(source) else os.path.normpath(os.path.join(str(base), source))
+    checkout, _, error = pbrgen.locate(st.pbrgen_path)
+    if checkout is None:
+        raise ApiError(404, error or "PBRGenerator was not found: set its folder in Preferences")
+    if not st.pbrgen_lock.acquire(blocking=False):
+        raise ApiError(409, "a PBRGenerator run is already in progress")
+    job = {"name": str(body.get("name") or Path(source).stem), "started": time.monotonic(), "lines": []}
+    st.pbrgen_job = job
+    try:
+        return pbrgen.run(src, str(folder), str(base), kind=body.get("kind") or "generic",
+                          name=body.get("name") or None, input_kind=body.get("input_kind") or "photo",
+                          preset=body.get("preset") or None, options=body.get("options"), explicit=st.pbrgen_path,
+                          on_line=lambda line: (job["lines"].append(line), job["lines"].__delitem__(slice(0, -200))))
+    except pbrgen.PbrgenError as e:
+        raise ApiError(400 if e.bad_input else 502, str(e), {"log": e.log} if e.log else None)
+    finally:
+        st.pbrgen_job = None
+        st.pbrgen_lock.release()
+
+
+def r_engines(st, q, body):
+    """``GET /api/engines``: the engine support packages (``id``, ``title``, ``available``, ``reason``, where each
+    installs and how its projects are recognised)."""
+    return {"engines": api.list_engines()}
+
+
+def r_engine_package(st, q, body):
+    """``POST /api/engine-package``: install an engine support package. Body: ``{engine, dest, zip}``; ``dest`` is a
+    full path of this computer (the editor runs on it, like the export folder). Answers ``{engine, mode, path, files,
+    detected_project, hint}``."""
+    from . import engines
+
+    dest = body.get("dest")
+    if not isinstance(dest, str) or not dest.strip():
+        raise ApiError(400, "missing destination folder")
+    try:
+        return api.install_engine_package(str(body.get("engine") or ""), st.resolve(dest, must_exist=False).as_posix(),
+                                          as_zip=bool(body.get("zip")))
+    except engines.EngineError as e:
+        raise ApiError(404 if e.kind == "unavailable" else 409 if e.kind == "conflict" else 400, str(e))
+    except OSError as e:
+        raise ApiError(500, f"cannot write there: {e.strerror or e}")
 
 
 def _check_project_path(rel: str, field: str) -> None:
@@ -1210,6 +1311,11 @@ ROUTES = {
     ("GET", "/api/settings"): r_settings_get,
     ("POST", "/api/settings"): r_settings_set,
     ("GET", "/api/browse"): r_browse,
+    ("GET", "/api/pbrgen"): r_pbrgen_status,
+    ("GET", "/api/pbrgen/options"): r_pbrgen_options,
+    ("POST", "/api/pbrgen/run"): r_pbrgen_run,
+    ("GET", "/api/engines"): r_engines,
+    ("POST", "/api/engine-package"): r_engine_package,
     ("POST", "/api/reveal"): r_reveal,
     ("GET", "/api/layouts"): r_layouts_get,
     ("POST", "/api/layouts"): r_layouts_save,

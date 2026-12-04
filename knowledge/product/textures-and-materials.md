@@ -115,8 +115,12 @@ One file instead of a folder: a `.pbrpack` bundles the manifest, the maps and th
 atlas): see "Texture pack" below. The editor imports it from the material's inspector (**Import texture pack…**) or by
 dropping it on the material node.
 
-Later (roadmap `pbrgen-integration`): call PBRGenerator from the editor ("make bark from photo") through its CLI or
-Python API, located with the `TREEGEN_PBRGEN` setting.
+## Make textures with PBRGenerator
+
+The editor can run PBRGenerator (product name PBrokkR) for you: **Make with PBrokkR…** under the material's manifest
+field makes the set from a photo and binds it like an imported pack. It is located by the saved setting, the
+`TREEGEN_PBRGEN` environment variable or a sibling folder, and run as a child process. Details, routes and limits:
+`pbrokkr-integration.md`.
 
 ## Texture pack (`.pbrpack`)
 

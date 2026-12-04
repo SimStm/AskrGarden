@@ -1,0 +1,17 @@
+{
+  "name": "askrgarden-docs",
+  "private": true,
+  "description": "AskrGarden user documentation site (VitePress, en-US / pt-BR).",
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "check": "node scripts/check-locales.mjs",
+    "predocs:build": "npm run check",
+    "docs:dev": "vitepress dev",
+    "docs:build": "vitepress build",
+    "docs:preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}

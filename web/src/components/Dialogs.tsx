@@ -337,6 +337,42 @@ export function PrefsDialog({ open, lang, onClose, onResetLayout, onLibrary }: {
               </button>
             </span>
           </div>
+          <div className="block">
+            <span>
+              {t(lang, "pbkLocation")}. {t(lang, "pbkLocationHelp")}
+            </span>
+            <span className="path-row">
+              <code className="path-box" data-pref="pbrgen" title={cfg?.pbrgen_status.path ?? ""}>
+                {cfg ? cfg.pbrgen || cfg.pbrgen_status.path || "—" : "…"}
+              </code>
+              <button
+                type="button"
+                data-pref="pbrgen-change"
+                disabled={!cfg}
+                onClick={async () => {
+                  const dir = await pickPath({ mode: "folder", title: t(lang, "pbkFolder"), dir: cfg?.pbrgen || cfg?.pbrgen_status.path || undefined });
+                  if (!dir) return;
+                  try {
+                    setCfg(await api.setPbrgen(dir));
+                  } catch (e) {
+                    toast((e as Error).message, "error");
+                  }
+                }}
+              >
+                <FolderOpen size={14} /> {t(lang, "changeFolder")}
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                data-pref="pbrgen-auto"
+                disabled={!cfg?.pbrgen}
+                onClick={() => api.setPbrgen("").then(setCfg, (e) => toast((e as Error).message, "error"))}
+              >
+                {t(lang, "pbkAuto")}
+              </button>
+              {cfg && !cfg.pbrgen_status.found && <span className="error-line">{cfg.pbrgen_status.error ?? t(lang, "pbkNotFound")}</span>}
+            </span>
+          </div>
         </section>
         <section>
           <h4 className="form-title">{t(lang, "prefsGeneral")}</h4>

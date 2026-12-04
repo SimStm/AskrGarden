@@ -1,0 +1,56 @@
+# Modifiers
+
+Modifiers take a skeleton and return it changed. Put them in the chain where they should act: a Bend before the
+next Branches node bends only the stems made so far.
+
+| Node | What it does | Typical use |
+| --- | --- | --- |
+| [Bend](../reference/nodes#bend) | bends stems toward gravity, up, the sun or a direction of your own | weeping whips, a curved palm stem, upturned branch ends |
+| [Prune](../reference/nodes#prune) | removes stems: too thin, too deep, at random, or outside a volume | thinning a crown, topiary |
+| [Radius rule](../reference/nodes#radius_rule) | rebuilds radii from the tips to the root (pipe model) and adds root flare | natural thickness after all branch levels |
+| [Wobble](../reference/nodes#wobble) | seeded noise along stems | less regular branches |
+
+## Bend {#bend}
+
+| Field | Key | What it does |
+| --- | --- | --- |
+| **Toward** | `direction` | `gravity` (down), `up`, `sun` (up and slightly sideways) or `custom` |
+| **Custom direction** | `custom_direction` | the vector used with `custom` |
+| **Strength** | `strength` | bend angle at the tip, degrees; a curve over `along_stem` shapes it |
+| **Stems** | `select` | which stems bend |
+
+`weeping_willow` uses a 120° gravity bend on its last level; `araucaria` uses an along-stem bend that curls branch
+ends up; `coconut_palm` bends the trunk itself.
+
+## Prune {#prune}
+
+| Field | Key | What it does |
+| --- | --- | --- |
+| **Min radius** | `min_radius` | removes stems thinner than this at their base, meters |
+| **Max level** | `max_level` | removes stems deeper than this level (0 = trunk) |
+| **Knock out** | `knockout` | removes this fraction of stems at random |
+| **Inside fraction** | `inside_fraction` | with a volume connected: keeps a stem when at least this share of its points is inside |
+
+Removing a stem removes its children too.
+
+## Radius rule {#radius-rule}
+
+| Field | Key | What it does |
+| --- | --- | --- |
+| **Exponent** | `exponent` | 2 = da Vinci's rule; 2 to 3 in practice; higher makes parents thinner |
+| **Min tip radius** | `min_tip_radius` | the smallest radius at any tip, meters |
+| **Taper** | `taper` | multiplier along each stem (use a curve over `along_stem`) |
+| **Root flare** / **Flare height** | `flare`, `flare_height` | extra radius at the base of trunk stems |
+| **Scale** | `scale` | multiplies every radius at the end |
+
+![Exponent 2.0, 2.3 and 3.0, seen from the side](/images/renders/radius-exponent.png)
+
+## Wobble {#wobble}
+
+| Field | Key | What it does |
+| --- | --- | --- |
+| **Amount** | `amount` | sideways offset as a fraction of the stem length |
+| **Frequency** | `frequency` | waves per meter |
+| **Stems** | `select` | which stems wobble |
+
+The Trunk node has its own wobble; this node adds wobble to any level.

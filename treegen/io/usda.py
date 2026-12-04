@@ -36,7 +36,7 @@ def _ints(arr) -> str:
     return "[" + ", ".join(str(int(v)) for v in np.asarray(arr).ravel()) + "]"
 
 
-def _mesh(m: Mesh, mat_path: str, wind: bool, ind: str) -> list[str]:
+def _mesh(m: Mesh, mat_path: str, wind: bool, ind: str, card: bool = False) -> list[str]:
     st = np.c_[m.uv0[:, 0], 1.0 - m.uv0[:, 1]]
     lo, hi = m.positions.min(axis=0), m.positions.max(axis=0)
     out = [
@@ -65,6 +65,9 @@ def _mesh(m: Mesh, mat_path: str, wind: bool, ind: str) -> list[str]:
                                ("st2", "texCoord2f", m.uv2)):
             out += [f"{ind}    {typ}[] primvars:{name} = {_tuples(arr)} (", f'{ind}        interpolation = "vertex"',
                     f"{ind}    )"]
+    if card:  # impostor card: UV1 is card-local (0-1 over the whole card), no wind data
+        out += [f"{ind}    texCoord2f[] primvars:st1 = {_tuples(m.uv1)} (", f'{ind}        interpolation = "vertex"',
+                f"{ind}    )"]
     out += [f'{ind}    uniform token subdivisionScheme = "none"', f"{ind}}}"]
     return out
 
@@ -139,18 +142,26 @@ def _material(mat, path: str, tex, ind: str) -> list[str]:
 
 
 def usda_text(result, tex, lod) -> str:
-    root = _id(result.name)
     wind = bool(result.settings.get("wind_data", True))
     meshes = [m for m in merge_by_material(lod.meshes) if m.vertex_count]
+    return _stage(result, tex, f"LOD{lod.index}", meshes, wind, False)
+
+
+def usda_card_text(result, tex, imp) -> str:
+    return _stage(result, tex, f"LOD{imp.lod_index}_Impostor", [imp.card_mesh()], False, True)
+
+
+def _stage(result, tex, label: str, meshes: list, wind: bool, card: bool) -> str:
+    root = _id(result.name)
     materials: dict = {}
     for m in meshes:
         materials.setdefault(m.material.name, m.material)
     out = ["#usda 1.0", "(", f'    defaultPrim = "{root}"', "    metersPerUnit = 1", '    upAxis = "Y"',
-           f'    doc = "treegen export, LOD{lod.index}"', ")", "",
+           f'    doc = "treegen export, {label}"', ")", "",
            f'def Xform "{root}" (', '    kind = "component"', ")", "{",
-           f'    def Xform "LOD{lod.index}"', "    {"]
+           f'    def Xform "{label}"', "    {"]
     for m in meshes:
-        out += _mesh(m, f"/{root}/Materials/{_id(m.material.name)}", wind, " " * 8)
+        out += _mesh(m, f"/{root}/Materials/{_id(m.material.name)}", wind, " " * 8, card)
     out += ["    }", '    def Scope "Materials"', "    {"]
     for name, mat in materials.items():
         out += _material(mat, f"/{root}/Materials/{_id(name)}", tex, " " * 8)
@@ -159,11 +170,16 @@ def usda_text(result, tex, lod) -> str:
 
 
 def write_usda(result, base: str, tex) -> list[str]:
-    """Write ``<base>.usda`` (LOD0) and ``<base>_LOD<n>.usda``; returns the paths."""
+    """Write ``<base>.usda`` (LOD0), ``<base>_LOD<n>.usda`` and the impostor card ``<base>_LOD<n>_Impostor.usda``."""
     Path(base).parent.mkdir(parents=True, exist_ok=True)
     files = []
     for lod in result.lods:
         path = base + (".usda" if lod.index == 0 else f"_LOD{lod.index}.usda")
         Path(path).write_text(usda_text(result, tex, lod), encoding="utf-8", newline="\n")
+        files.append(path)
+    imp = getattr(result, "impostor", None)
+    if imp is not None:
+        path = base + f"_LOD{imp.lod_index}_Impostor.usda"
+        Path(path).write_text(usda_card_text(result, tex, imp), encoding="utf-8", newline="\n")
         files.append(path)
     return files

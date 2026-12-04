@@ -1,4 +1,4 @@
-"""Command line: ``treegen new | validate | nodes | build | export | import | pack-textures | pack | unpack | serve``."""
+"""Command line: ``treegen new | validate | nodes | build | export | import | pack-textures | pack | unpack | serve | mcp``."""
 
 from __future__ import annotations
 
@@ -114,6 +114,27 @@ def cmd_export(a) -> int:
     return 0
 
 
+def cmd_engine_package(a) -> int:
+    """Install the Unity / Godot / Unreal support package into a project or folder, or write it as a zip."""
+    from . import engines
+
+    if a.list or not a.engine:
+        for e in api.list_engines():
+            state = "available" if e["available"] else "missing (" + e["reason"] + ")"
+            print(f"{e['id']:<8}{e['title']:<8}{state:<12} installs as {e['project_path']} in {e['detects']}")
+        return 0 if a.list else 2
+    if not a.dest:
+        print("error: missing destination folder", file=sys.stderr)
+        return 2
+    try:
+        res = api.install_engine_package(a.engine, a.dest, as_zip=a.zip)
+    except engines.EngineError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(json.dumps(res, indent=2))
+    return 0
+
+
 def cmd_import(a) -> int:
     base = os.path.dirname(os.path.abspath(a.project)) if a.project else os.getcwd()
     if a.path.lower().endswith(texpack.EXTENSIONS):
@@ -148,6 +169,35 @@ def cmd_pack_textures(a) -> int:
     return 0
 
 
+def cmd_pbrgen(a) -> int:
+    from . import pbrgen
+
+    info = pbrgen.status(a.pbrgen)
+    print(json.dumps(info, indent=2))
+    return 0 if info["found"] else 1
+
+
+def cmd_make_textures(a) -> int:
+    """Make a texture set from an image with PBRGenerator, unpacked into <project folder>/textures/<name>/ (or into
+    ``-o DIR/<name>``); prints the answer of the editor's route (manifest + params), PBRGenerator's log goes to stderr."""
+    from . import pbrgen
+
+    base = os.path.dirname(os.path.abspath(a.project)) if a.project else os.path.abspath(a.out or ".")
+    textures = os.path.abspath(a.out) if a.out else os.path.join(base, "textures")
+    options = {"resize": a.size, "tile_size_m": a.tile_size, "seam_mode": a.seam_mode,
+               "normal_strength": a.normal_strength}
+    try:
+        res = pbrgen.run(os.path.abspath(a.image), textures, base, kind=a.kind, name=a.name, input_kind=a.input_kind,
+                         preset=a.preset, options={k: v for k, v in options.items() if v is not None},
+                         explicit=a.pbrgen, timeout=a.timeout, on_line=lambda ln: print(ln, file=sys.stderr))
+    except pbrgen.PbrgenError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    res.pop("log", None)
+    print(json.dumps(res, indent=2))
+    return 0
+
+
 def cmd_pack(a) -> int:
     from .bundle import pack
 
@@ -168,6 +218,12 @@ def cmd_serve(a) -> int:
 
     serve(a.host, a.port, a.root, a.open, app=a.app, library=a.library)
     return 0
+
+
+def cmd_mcp(a) -> int:
+    from .mcp_server import run
+
+    return run(a.root, a.library, a.allow)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -224,6 +280,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--cards-only", action="store_true", help="write only the card files and the manifest")
     s.set_defaults(func=cmd_export)
 
+    s = sub.add_parser("engine-package", help="install the Unity / Godot / Unreal support package into a project or "
+                       "folder, or save it as a zip")
+    s.add_argument("engine", nargs="?", choices=("unity", "godot", "unreal"))
+    s.add_argument("dest", nargs="?", help="engine project folder (the package goes where the engine looks for it), "
+                   "any other folder, or with --zip the folder for the zip")
+    s.add_argument("--zip", action="store_true", help="write AskrGarden-<Engine>-<version>.zip instead of copying")
+    s.add_argument("--list", action="store_true", help="list the engines and whether each is present in this build")
+    s.set_defaults(func=cmd_engine_package)
+
     s = sub.add_parser("import", help="inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip)")
     s.add_argument("path")
     s.add_argument("--project", help="project file the manifest paths are relative to")
@@ -241,6 +306,26 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--alpha-cutoff", type=float)
     s.add_argument("--double-sided", choices=("yes", "no"))
     s.set_defaults(func=cmd_pack_textures)
+
+    s = sub.add_parser("pbrgen", help="show where PBRGenerator (PBrokkR) is found and its version (exit 1: not found)")
+    s.add_argument("--pbrgen", metavar="DIR", help="PBRGenerator folder (default: $TREEGEN_PBRGEN, else ../PBRGenerator)")
+    s.set_defaults(func=cmd_pbrgen)
+
+    s = sub.add_parser("make-textures", help="make a PBR texture set from an image with PBRGenerator")
+    s.add_argument("image", help="photo (or height / normal map)")
+    s.add_argument("--kind", default="generic", choices=texpack.KINDS, help="what the set is for (material defaults)")
+    s.add_argument("--name", help="material and folder name (default: the image name)")
+    s.add_argument("--project", help="project file: the set goes to <its folder>/textures/<name>/ (default: ./textures)")
+    s.add_argument("-o", "--out", help="textures folder (the set goes to OUT/<name>/); overrides --project's folder")
+    s.add_argument("--input-kind", default="photo", choices=("photo", "height", "normal"))
+    s.add_argument("--preset", help="a PBRGenerator preset name")
+    s.add_argument("--size", type=int, help="work at this square size in pixels")
+    s.add_argument("--tile-size", type=float, help="physical size of one tile in meters")
+    s.add_argument("--seam-mode", help="how the photo is made to tile (default: periodic for bark and ground)")
+    s.add_argument("--normal-strength", type=float)
+    s.add_argument("--timeout", type=float, default=300.0, help="seconds before the run is stopped")
+    s.add_argument("--pbrgen", metavar="DIR", help="PBRGenerator folder (default: $TREEGEN_PBRGEN, else ../PBRGenerator)")
+    s.set_defaults(func=cmd_make_textures)
 
     s = sub.add_parser("pack", help="zip a project and its files into .treegenz")
     s.add_argument("path")
@@ -262,6 +347,14 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--app", action="store_true",
                    help="open the editor in an app window (Edge or Chrome --app); falls back to the browser")
     s.set_defaults(func=cmd_serve)
+
+    s = sub.add_parser("mcp", help="run the MCP server on stdio (for AI agents; see knowledge/product/mcp-server.md)")
+    s.add_argument("--root", default=".", help="workspace folder: relative paths start here (default: the current one)")
+    s.add_argument("--library", default=None,
+                   help="user library folder (default: the saved setting, else Documents/AskrGarden)")
+    s.add_argument("--allow", action="append", default=[], metavar="DIR",
+                   help="one more folder tools may read and write (repeatable)")
+    s.set_defaults(func=cmd_mcp)
 
     a = p.parse_args(argv)
     return int(a.func(a) or 0)

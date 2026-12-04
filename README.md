@@ -196,17 +196,58 @@ OpenGL normals) and written beside the model. Details:
 field is filled. `treegen pack-textures <manifest>` makes one from an existing set; PBRGenerator will export them
 directly (planned there).
 
-## Unity
+**Make textures from the editor.** When PBrokkR (the PBRGenerator checkout) is on this machine, the PBR material
+node has **Make with PBrokkR…**: pick a photo, height map or normal map, and the set is generated and bound to the
+node. The location comes from Preferences > Files, the `TREEGEN_PBRGEN` variable or a sibling `PBRGenerator`
+folder. Details: [`knowledge/product/pbrokkr-integration.md`](knowledge/product/pbrokkr-integration.md).
 
-- **FBX** (default importer): file scale 1, an LOD Group from the `_LOD<n>` names, bark and leaves as two
-  submeshes, base colour and normal maps linked. Switch the leaf material to **Cutout** (alpha cutoff = the leaf
-  `alpha_cutoff`) or use a foliage shader; assign roughness/AO yourself.
-- **GLB** with glTFast: the same LODs as children, full PBR, wind data in `color`, `uv1`, `uv2`.
-- Leaf atlas texture: enable **Mip Maps Preserve Coverage** with the alpha cutoff, so leaves do not thin out far
-  away.
-- Wind data needs a shader that reads it (reference URP shader planned, roadmap `unity-wind-shader`); the impostor
-  atlases need an impostor shader (same item).
-- More: [`knowledge/product/engine-data.md`](knowledge/product/engine-data.md).
+## Engines: Unity, Godot, Unreal
+
+AskrGarden ships a support package per engine in [`engine/`](engine/): shaders that read the exported wind data and
+show the octahedral impostor, a scene wind control, and an importer that sets an exported tree up. Install one with
+**File > Install engine support…** in the editor, or `treegen engine-package <unity|godot|unreal> <folder>`
+(`--zip` saves a zip instead). Details: [`knowledge/product/engine-packages.md`](knowledge/product/engine-packages.md).
+
+### Unity
+
+- Package `com.askrgarden.unity` ([`engine/unity`](engine/unity/README.md)), Unity 6 or newer:
+  - **URP**: hand-written shaders "AskrGarden/Vegetation" (wind, cutout leaves, translucency, ORM map) and
+    "AskrGarden/Impostor" (3 views blended with parallax, card cut to the silhouette, shadows);
+  - **URP and HDRP**: Shader Graph versions of both ("AskrGarden/Graph/…"); HDRP is compiled but not yet looked at
+    in a scene;
+  - the **AskrWind** component (`GameObject > AskrGarden > Wind`): direction, strength, gusts, or a Wind Zone;
+  - the importer: copy an export folder (model, `<name>_export.json`, textures) into `Assets/` and you get
+    materials, the LOD Group with the impostor as the last level, and `<name>_Tree.prefab`.
+- Export for Unity with **FBX** and the impostor: `treegen export oak.treegen.json -f fbx -o out\oak --impostor`.
+  GLB also works with glTFast (less checked).
+- Without the package: FBX still imports with an LOD Group and base colour / normal maps; switch the leaf material
+  to **Cutout**, enable **Mip Maps Preserve Coverage** on the leaf atlas, and the wind data waits for a shader.
+- More: [`knowledge/product/unity-shaders.md`](knowledge/product/unity-shaders.md),
+  [`knowledge/product/engine-data.md`](knowledge/product/engine-data.md).
+
+### Godot 4 and Unreal 5
+
+- Godot: addon [`engine/godot/addons/askrgarden`](engine/godot/README.md) (shaders, `AskrWind` node, GLB import
+  script). Unreal: [`engine/unreal`](engine/unreal/README.md), a Python script that builds the materials from
+  Custom-node HLSL.
+- Both were written from the engines' documentation and **have not been run in the engines yet**; each README lists
+  what to check.
+
+## AI agents (MCP)
+
+`treegen mcp` starts a Model Context Protocol server on stdio, so an AI agent (Claude, Codex, Cursor, OpenCode,
+Antigravity…) can do what the CLI and the editor do: create and edit graphs, validate, build, export, bake
+impostors, manage the library, install engine packages. It only touches the folders you allow (`--root`,
+`--library`, `--allow`). Client set-up for each harness is in the documentation site; the tools are described in
+[`knowledge/product/mcp-server.md`](knowledge/product/mcp-server.md).
+
+## Documentation site
+
+The full manual (English and Portuguese, with pictures) is a VitePress site in [`docs/site`](docs/site/README.md):
+
+```powershell
+cd docs/site; npm install --cache ../../.cache/npm; npm run docs:dev
+```
 
 ## Command line
 
@@ -227,22 +268,25 @@ directly (planned there).
 .\treegen.cmd pack out\oak.treegen.json                             # .treegenz with every file it uses
 .\treegen.cmd unpack oak.treegenz -o shared\oak
 .\treegen.cmd serve --open                                          # the editor (--port, --root, --app, --library)
+.\treegen.cmd engine-package unity D:\MyGame                        # install the Unity package (godot, unreal; --zip, --list)
+.\treegen.cmd mcp --root D:\trees                                   # MCP server for AI agents (--library, --allow)
 ```
 
 On macOS / Linux use `./treegen.sh` the same way.
 
 ## Known limitations
 
-- The impostor card is in GLB/glTF only; FBX, OBJ and USD get its atlases but no card yet
-  (roadmap `impostor-other-formats`).
-- No engine shader ships yet for the wind data and the impostor, so an exported impostor shows only its first
-  view in an engine: Unity (`unity-impostor-shader`, `unity-wind-shader`, after `vegetation-shader-research`),
-  Unreal (`unreal-materials`), Godot (`godot-shaders`).
+- Engine packages: the Unity package is checked by automated compile and render runs on Unity 6000.6 / URP 17.6,
+  not yet in a real project; its HDRP target is only compiled, the GLB route and the wind motion are unchecked
+  (`unity-impostor-shader`, `unity-wind-shader`). The Godot addon and the Unreal scripts have never been run in
+  those engines (`godot-shaders`, `unreal-materials`). No grass mode in the vegetation shader yet.
+- The impostor card in FBX, OBJ and USD is checked in Unity through FBX only (`impostor-other-formats`).
 - The impostor is exported only when **Export the impostor** is on in the tree output node or **Include
   impostor** is on in the export dialog (`--impostor` on the command line); the export says so when it is left
   out.
-- No MCP server or public web version yet (`mcp-server`, `web-publication`). The editor behaves like a desktop app
-  in the browser, but there is no installable program yet (`desktop-app`).
+- The MCP server passes its own tests but has not been driven by each AI client yet (`mcp-server`). There is no
+  public web version (`web-publication`). The editor behaves like a desktop app in the browser, but there is no
+  installable program yet (`desktop-app`).
 - A stem cannot fork into several equal limbs yet (`stem-fork`); wide crowns use several branch levels instead.
 - A branch cannot be reshaped by dragging it in the 3D preview yet (`stem-hand-edit`); shape comes from the nodes.
 - Atlas export: mip levels above 2 mix neighbouring regions; the impostor stays a separate texture.
@@ -254,7 +298,7 @@ On macOS / Linux use `./treegen.sh` the same way.
   (`rt-and-shadow-proxies`) or instanced assembly export (`assembly-export`).
 - No photo reference yet: building a starting graph from tree photos and traced branches (`photo-reference`), with
   an optional CPU depth model for 3D limb directions (`photo-depth-lift`).
-- PBRGenerator is not called from the editor; make the textures there and point a material at the manifest
+- Making textures with PBrokkR from the editor is tested with a stand-in program, not yet with the real PBrokkR
   (`pbrgen-integration`).
 - `--fbx-via blender` is written but untested (Blender is not installed on the development machine).
 
@@ -283,6 +327,11 @@ The logo files live in [`docs/brand/`](docs/brand/): the tree icon, the wordmark
 - Export and import: [`knowledge/product/export-and-import.md`](knowledge/product/export-and-import.md)
 - Editor and its local server: [`knowledge/product/web-editor.md`](knowledge/product/web-editor.md)
 - Engine data and Unity: [`knowledge/product/engine-data.md`](knowledge/product/engine-data.md)
+- Engine packages: [`unity-shaders.md`](knowledge/product/unity-shaders.md),
+  [`godot-shaders.md`](knowledge/product/godot-shaders.md),
+  [`unreal-materials.md`](knowledge/product/unreal-materials.md),
+  [`engine-packages.md`](knowledge/product/engine-packages.md)
+- MCP server: [`knowledge/product/mcp-server.md`](knowledge/product/mcp-server.md)
 - Impostors: [`knowledge/product/impostors.md`](knowledge/product/impostors.md)
 - Species library: [`knowledge/product/species-library.md`](knowledge/product/species-library.md)
 - Research and sources: [`knowledge/research/`](knowledge/research/README.md)

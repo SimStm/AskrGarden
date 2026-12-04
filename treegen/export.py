@@ -110,10 +110,15 @@ def write_all(result, fmts: list[str], out_dir: str, fbx_via: str = "native", te
     imp = getattr(result, "impostor", None)
     if imp is not None:
         files += imp.write(out_dir)
-        no_card = [f for f in fmts_tree if f not in ("glb", "gltf")]
-        if no_card:
-            warnings.append({"node": None, "message": "impostor: " + ", ".join(no_card) + " get the atlases and the "
-                             "metadata but no card mesh yet (GLB and glTF have it)"})
+        if "fbx" in fmts_tree and fbx_via == "blender":
+            warnings.append({"node": None, "message": "impostor: the FBX written through Blender has no card mesh "
+                             "(use the built-in FBX writer for it); the atlases and the metadata are written"})
+        names = imp.format_mesh_names()
+        if "impostor" in result.metadata:
+            result = dataclasses.replace(result, metadata={**result.metadata, "impostor": {
+                **result.metadata["impostor"],
+                "format_meshes": {f: names[_target(f) if f in ("glb", "gltf") else f] for f in sorted(fmts_tree)
+                                  if f in names and not (f == "fbx" and fbx_via == "blender")}}})
     files += card_files
     write_manifest = manifest
     manifest = {

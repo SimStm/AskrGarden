@@ -3,7 +3,7 @@
 // built-in WebSocket, no npm package). Flow: open a sample, change a param (loading bar, rebuild), info popover,
 // save as from the menu, reopen, export to a folder (= CLI bytes) and as a download (file or zip), language, theme,
 // multi selection, auto layout, copy/paste, library drag and drop, dock layouts and tab dragging, command palette,
-// gallery with thumbnails, texture thumbnails and upload, impostor preview.
+// gallery with thumbnails, texture thumbnails and upload, impostor preview, engine package install, PBrokkR dialog.
 //
 //   node scripts/ui_smoke.mjs [--screenshot docs/images/editor.png] [--keep]
 //
@@ -456,6 +456,20 @@ async function main() {
     await cdp.key("Escape");
     await cdp.until(`!document.querySelector('[data-dialog="about"]')`, 3000, "about closes");
 
+    // 8c. File > Install engine support: the Unity package is copied into a folder
+    await run("engines");
+    await cdp.until(`!!document.querySelector('[data-engine="unity"][data-available="true"]')`, 8000, "engine list");
+    await cdp.click('[data-engine="unity"]');
+    await cdp.setValue('[data-engines="dest"]', ABS("out/ui-smoke"));
+    await cdp.until(`!!document.querySelector('[data-engines="run"]:not(:disabled)')`, 3000, "engine install button");
+    await cdp.click('[data-engines="run"]');
+    await cdp.until(`!!document.querySelector('[data-engines-result], [data-engines="error"]')`, 20000, "engine install result");
+    const enginePkg = join(OUT, "com.askrgarden.unity");
+    check("install engine support copies the Unity package", existsSync(join(enginePkg, "package.json")) && existsSync(join(enginePkg, "Shaders", "AskrVegetation.shader")),
+      await cdp.eval(`document.querySelector('[data-engines="error"]')?.textContent ?? document.querySelector('[data-engines-result]')?.dataset.enginesResult`));
+    await cdp.key("Escape");
+    await cdp.until(`!document.querySelector('[data-engines="run"]')`, 3000, "engine dialog closed");
+
     // 9. gallery: thumbnails, search, templates, open
     await cdp.key("o", 2);
     await cdp.until(`!!document.querySelector('[data-gallery-folder="@examples"]')`, 15000, "gallery opens");
@@ -486,6 +500,15 @@ async function main() {
     await selectNode(mat);
     await cdp.until(`(() => { const i = document.querySelector('[data-param="base_color"] img[data-tex-preview]'); return !!i && i.complete && i.naturalWidth > 1; })()`, 10000, "texture preview");
     check("inspector previews the selected image", true);
+
+    // 10a. Make with PBrokkR: the dialog opens from the material node and says whether PBrokkR is on this machine
+    await cdp.until(`!!document.querySelector('[data-path="make-pbrokkr"]')`, 5000, "PBrokkR button");
+    await cdp.click('[data-path="make-pbrokkr"]');
+    await cdp.until(`!!document.querySelector('[data-pbrgen="found"], [data-pbrgen="missing"]')`, 15000, "PBrokkR dialog");
+    const pbk = await cdp.eval(`({ found: !!document.querySelector('[data-pbrgen="found"]'), run: !!document.querySelector('[data-pbrgen="run"]:disabled') })`);
+    check("PBrokkR dialog opens and reports whether PBrokkR was found", pbk.run, pbk); // no picture chosen yet: Run is off
+    await cdp.click('[data-pbrgen="cancel"]');
+    await cdp.until(`!document.querySelector('[data-pbrgen="run"]')`, 3000, "PBrokkR dialog closed");
     await run("saveAs");
     await cdp.until(`!!document.querySelector('[data-save="name"]')`, 8000, "save tree dialog"); // the dialog grows when the library loads: wait, or the click misses
     await cdp.click('[data-save="other"]'); // "Other folder…": the free file dialog, where a full path can be typed

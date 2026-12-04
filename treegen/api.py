@@ -484,5 +484,20 @@ def import_manifest_info(path: str, base_dir: str) -> dict:
             "notes": notes}
 
 
+def list_engines() -> list[dict]:
+    """The engine support folders (unity, godot, unreal) and whether each is present in this build."""
+    from . import engines
+
+    return engines.list_engines()
+
+
+def install_engine_package(engine: str, dest: str, as_zip: bool = False, overwrite: bool = True) -> dict:
+    """Install the engine support package into a project or folder, or write it as a zip (``treegen.engines``).
+    Raises ``treegen.engines.EngineError``."""
+    from . import engines
+
+    return engines.install_engine_package(engine, dest, as_zip=as_zip, overwrite=overwrite)
+
+
 def version() -> str:
     return __version__
