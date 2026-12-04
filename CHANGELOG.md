@@ -7,6 +7,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.1.1] - 2026-12-04
+
 OKF: [`knowledge/changes/2026-12-04/cli-name-path-and-download-readme`](knowledge/changes/2026-12-04/cli-name-path-and-download-readme/README.md).
 
 ### Added
