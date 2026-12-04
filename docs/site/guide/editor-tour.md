@@ -1,7 +1,7 @@
 # Tour of the editor
 
 The editor works like a desktop program inside the browser: a menu bar, panels you arrange, shortcuts and dialogs.
-`treegen serve --app` opens it in its own window. It is available in **Portuguese** and **English** (the language
+`askrgarden-cli serve --app` opens it in its own window. It is available in **Portuguese** and **English** (the language
 button in the title bar).
 
 ![The editor, dark theme](/images/editor.png)
@@ -123,5 +123,5 @@ the browser; the default folder is stored for your user account.
 **Help > Leave your feedback** sends a note to the author: your name and e-mail, the kind (general, bug report,
 feature idea, other suggestion, complaint, other), 1 to 5 stars and your comments, plus optional "what you liked"
 and "what you did not like". It is the only time AskrGarden talks to the internet, and only when you press
-**Send**; the dialog lists exactly what is sent. Your name and e-mail are remembered on this computer for the next
+**Send**. Your name and e-mail are remembered on this computer for the next
 time. If there is no connection, the text stays in the form and you can try again.

@@ -61,7 +61,7 @@ treegen/
 
 - **One pipeline.** The CLI, the editor preview, the editor export and the Python API all call `treegen.api`. The
   editor never generates geometry in JavaScript: the server returns GLB, and the viewport loads it. An editor export
-  and `treegen export` with the same file write the same bytes (tested).
+  and `askrgarden-cli export` with the same file write the same bytes (tested).
 - **Deterministic.** No randomness without the graph seed; per-node streams come from `hash(seed, node_id)`, so
   editing one node does not re-roll the others. No dependence on cache state.
 - **Headless first.** Every feature is reachable from `treegen.api` with JSON input and JSON output (plus file

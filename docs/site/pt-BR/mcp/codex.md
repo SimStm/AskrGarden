@@ -9,24 +9,23 @@ estão explicados em [O comando para dar ao seu agente](./#command).
 Por um terminal:
 
 ```sh
-codex mcp add treegen -- /path/to/TreeGenerator/treegen.sh mcp --root /home/you/trees
+codex mcp add askrgarden -- /Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli mcp --root /Users/you/trees
 ```
 
 Ou escreva você mesmo a entrada no `config.toml`:
 
 ```toml
-[mcp_servers.treegen]
-command = "/path/to/TreeGenerator/treegen.sh"
-args = ["mcp", "--root", "/home/you/trees"]
+[mcp_servers.askrgarden]
+command = "/Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli"
+args = ["mcp", "--root", "/Users/you/trees"]
 ```
 
 No Windows (aspas simples mantêm as barras invertidas como estão):
 
 ```toml
-[mcp_servers.treegen]
-command = 'C:\path\to\TreeGenerator\.venv\Scripts\python.exe'
-args = ["-m", "treegen", "mcp", "--root", 'C:\Users\you\Trees']
-env = { PYTHONPATH = 'C:\path\to\TreeGenerator' }
+[mcp_servers.askrgarden]
+command = 'C:\Users\you\AppData\Local\Programs\AskrGarden\askrgarden-cli.exe'
+args = ["mcp", "--root", 'C:\Users\you\Trees']
 ```
 
 Outras chaves que você pode precisar: `cwd`, `startup_timeout_sec` (padrão 10) e `tool_timeout_sec` (padrão 60). Uma

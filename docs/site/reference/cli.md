@@ -5,10 +5,10 @@ title: Command line
 # Command line
 
 ::: info
-This page is generated from the CLI's own parser by `scripts/docs_cli.py`. `treegen <command> --help` prints the same text.
+This page is generated from the CLI's own parser by `scripts/docs_cli.py`. `askrgarden-cli <command> --help` prints the same text.
 :::
 
-On Windows run `.\treegen.cmd` from the repository folder; on macOS and Linux run `./treegen.sh`. The examples below write `treegen` for short. Paths may be relative to the current folder.
+The command is `askrgarden-cli` (`askrgarden-cli.exe` on Windows), the command-line program of the [download](../desktop); the installers can put it on the PATH. From a source checkout run `.\askrgarden-cli.cmd` (Windows) or `./askrgarden-cli.sh` (macOS, Linux). Paths may be relative to the current folder.
 
 ## Commands {#commands}
 
@@ -42,7 +42,7 @@ Write a sample project.
 **Usage**
 
 ```text
-treegen new [-h] [--preset {acacia_umbrella,araucaria,bald_cypress,bamboo_clump,banana_plant,baobab,beech,birch,broadleaf,bush,cedar_of_lebanon,cherry_blossom,coconut_palm,colonized,cone_topiary,conifer,date_palm_small,dead_snag,dragon_tree,embauba,english_oak,eucalyptus,giant_sequoia,italian_cypress,italian_stone_pine,jabuticaba,jacaranda,joshua_tree,larch,lombardy_poplar,mango,mangrove,maple_autumn,norway_spruce,olive,round_boxwood_ball,royal_palm,rubber_tree_kapok,scots_pine,silver_birch,spiral_or_cloud_topiary,square_hedge_block,strangler_fig,weeping_willow,wild_bush,yellow_ipe}] [--name NAME] [--seed SEED] [--force] path
+askrgarden-cli new [-h] [--preset {acacia_umbrella,araucaria,bald_cypress,bamboo_clump,banana_plant,baobab,beech,birch,broadleaf,bush,cedar_of_lebanon,cherry_blossom,coconut_palm,colonized,cone_topiary,conifer,date_palm_small,dead_snag,dragon_tree,embauba,english_oak,eucalyptus,giant_sequoia,italian_cypress,italian_stone_pine,jabuticaba,jacaranda,joshua_tree,larch,lombardy_poplar,mango,mangrove,maple_autumn,norway_spruce,olive,round_boxwood_ball,royal_palm,rubber_tree_kapok,scots_pine,silver_birch,spiral_or_cloud_topiary,square_hedge_block,strangler_fig,weeping_willow,wild_bush,yellow_ipe}] [--name NAME] [--seed SEED] [--force] path
 ```
 
 | Argument | Default | Choices | What it does |
@@ -56,8 +56,8 @@ treegen new [-h] [--preset {acacia_umbrella,araucaria,bald_cypress,bamboo_clump,
 **Examples**
 
 ```sh
-treegen new out/oak.treegen.json --preset broadleaf --seed 7
-treegen new out/spruce.treegen.json --preset norway_spruce
+askrgarden-cli new out/oak.treegen.json --preset broadleaf --seed 7
+askrgarden-cli new out/spruce.treegen.json --preset norway_spruce
 ```
 
 ## `validate` {#validate}
@@ -67,7 +67,7 @@ Check a project file.
 **Usage**
 
 ```text
-treegen validate [-h] [--json] path
+askrgarden-cli validate [-h] [--json] path
 ```
 
 | Argument | Default | Choices | What it does |
@@ -78,8 +78,8 @@ treegen validate [-h] [--json] path
 **Examples**
 
 ```sh
-treegen validate out/oak.treegen.json
-treegen validate out/oak.treegen.json --json
+askrgarden-cli validate out/oak.treegen.json
+askrgarden-cli validate out/oak.treegen.json --json
 ```
 
 ## `nodes` {#nodes}
@@ -89,7 +89,7 @@ List node types (--json: full catalog with schemas).
 **Usage**
 
 ```text
-treegen nodes [-h] [--json] [--lang {en,pt}] [-v]
+askrgarden-cli nodes [-h] [--json] [--lang {en,pt}] [-v]
 ```
 
 | Argument | Default | Choices | What it does |
@@ -101,9 +101,9 @@ treegen nodes [-h] [--json] [--lang {en,pt}] [-v]
 **Examples**
 
 ```sh
-treegen nodes
-treegen nodes -v --lang pt
-treegen nodes --json > catalog.json
+askrgarden-cli nodes
+askrgarden-cli nodes -v --lang pt
+askrgarden-cli nodes --json > catalog.json
 ```
 
 ## `build` {#build}
@@ -113,7 +113,7 @@ Build and print stats.
 **Usage**
 
 ```text
-treegen build [-h] path
+askrgarden-cli build [-h] path
 ```
 
 | Argument | Default | Choices | What it does |
@@ -123,7 +123,7 @@ treegen build [-h] path
 **Examples**
 
 ```sh
-treegen build out/oak.treegen.json
+askrgarden-cli build out/oak.treegen.json
 ```
 
 ## `export` {#export}
@@ -133,7 +133,7 @@ Build and write files.
 **Usage**
 
 ```text
-treegen export [-h] [-f FORMAT] [--all-formats] [-o OUT] [--impostor] [--fbx-via {native,blender}] [--no-textures] [--atlas] [--cards N] [--card-px CARD_PX] [--card-back {mirror,render}] [--cards-only] path
+askrgarden-cli export [-h] [-f FORMAT] [--all-formats] [-o OUT] [--impostor] [--fbx-via {native,blender}] [--no-textures] [--atlas] [--cards N] [--card-px CARD_PX] [--card-back {mirror,render}] [--cards-only] path
 ```
 
 | Argument | Default | Choices | What it does |
@@ -154,10 +154,10 @@ treegen export [-h] [-f FORMAT] [--all-formats] [-o OUT] [--impostor] [--fbx-via
 **Examples**
 
 ```sh
-treegen export out/oak.treegen.json -f glb,fbx -o out/oak
-treegen export out/oak.treegen.json --all-formats --impostor
-treegen export out/oak.treegen.json --atlas
-treegen export out/grass.treegen.json -f glb --cards 2 --card-px 512 --cards-only
+askrgarden-cli export out/oak.treegen.json -f glb,fbx -o out/oak
+askrgarden-cli export out/oak.treegen.json --all-formats --impostor
+askrgarden-cli export out/oak.treegen.json --atlas
+askrgarden-cli export out/grass.treegen.json -f glb --cards 2 --card-px 512 --cards-only
 ```
 
 ## `engine-package` {#engine-package}
@@ -167,7 +167,7 @@ Install the Unity / Godot / Unreal support package into a project or folder, or 
 **Usage**
 
 ```text
-treegen engine-package [-h] [--zip] [--list] [{unity,godot,unreal}] [dest]
+askrgarden-cli engine-package [-h] [--zip] [--list] [{unity,godot,unreal}] [dest]
 ```
 
 | Argument | Default | Choices | What it does |
@@ -180,9 +180,9 @@ treegen engine-package [-h] [--zip] [--list] [{unity,godot,unreal}] [dest]
 **Examples**
 
 ```sh
-treegen engine-package --list
-treegen engine-package unity D:/Projects/MyGame
-treegen engine-package godot out/packages --zip
+askrgarden-cli engine-package --list
+askrgarden-cli engine-package unity D:/Projects/MyGame
+askrgarden-cli engine-package godot out/packages --zip
 ```
 
 ## `import` {#import}
@@ -192,7 +192,7 @@ Inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip).
 **Usage**
 
 ```text
-treegen import [-h] [--project PROJECT] [--extract DIR] path
+askrgarden-cli import [-h] [--project PROJECT] [--extract DIR] path
 ```
 
 | Argument | Default | Choices | What it does |
@@ -204,9 +204,9 @@ treegen import [-h] [--project PROJECT] [--extract DIR] path
 **Examples**
 
 ```sh
-treegen import some_mesh.fbx
-treegen import bark_manifest.json
-treegen import bark.pbrpack --extract textures
+askrgarden-cli import some_mesh.fbx
+askrgarden-cli import bark_manifest.json
+askrgarden-cli import bark.pbrpack --extract textures
 ```
 
 ## `pack-textures` {#pack-textures}
@@ -216,7 +216,7 @@ Write a .pbrpack from a PBRGenerator manifest and the maps it lists.
 **Usage**
 
 ```text
-treegen pack-textures [-h] [-o OUT] [--kind {bark,leaf,ground,generic}] [--name NAME] [--tile-size TILE_SIZE] [--alpha-mode {opaque,mask}] [--alpha-cutoff ALPHA_CUTOFF] [--double-sided {yes,no}] manifest
+askrgarden-cli pack-textures [-h] [-o OUT] [--kind {bark,leaf,ground,generic}] [--name NAME] [--tile-size TILE_SIZE] [--alpha-mode {opaque,mask}] [--alpha-cutoff ALPHA_CUTOFF] [--double-sided {yes,no}] manifest
 ```
 
 | Argument | Default | Choices | What it does |
@@ -233,7 +233,7 @@ treegen pack-textures [-h] [-o OUT] [--kind {bark,leaf,ground,generic}] [--name 
 **Examples**
 
 ```sh
-treegen pack-textures bark_manifest.json --kind bark --tile-size 0.8
+askrgarden-cli pack-textures bark_manifest.json --kind bark --tile-size 0.8
 ```
 
 ## `pbrgen` {#pbrgen}
@@ -243,7 +243,7 @@ Show where PBRGenerator (PBrokkR) is found and its version (exit 1: not found).
 **Usage**
 
 ```text
-treegen pbrgen [-h] [--pbrgen DIR]
+askrgarden-cli pbrgen [-h] [--pbrgen DIR]
 ```
 
 | Argument | Default | Choices | What it does |
@@ -253,8 +253,8 @@ treegen pbrgen [-h] [--pbrgen DIR]
 **Examples**
 
 ```sh
-treegen pbrgen
-treegen pbrgen --pbrgen D:/tools/PBRGenerator
+askrgarden-cli pbrgen
+askrgarden-cli pbrgen --pbrgen D:/tools/PBRGenerator
 ```
 
 ## `make-textures` {#make-textures}
@@ -264,7 +264,7 @@ Make a PBR texture set from an image with PBRGenerator.
 **Usage**
 
 ```text
-treegen make-textures [-h] [--kind {bark,leaf,ground,generic}] [--name NAME] [--project PROJECT] [-o OUT] [--input-kind {photo,height,normal}] [--preset PRESET] [--size SIZE] [--tile-size TILE_SIZE] [--seam-mode SEAM_MODE] [--normal-strength NORMAL_STRENGTH] [--timeout TIMEOUT] [--pbrgen DIR] image
+askrgarden-cli make-textures [-h] [--kind {bark,leaf,ground,generic}] [--name NAME] [--project PROJECT] [-o OUT] [--input-kind {photo,height,normal}] [--preset PRESET] [--size SIZE] [--tile-size TILE_SIZE] [--seam-mode SEAM_MODE] [--normal-strength NORMAL_STRENGTH] [--timeout TIMEOUT] [--pbrgen DIR] image
 ```
 
 | Argument | Default | Choices | What it does |
@@ -286,7 +286,7 @@ treegen make-textures [-h] [--kind {bark,leaf,ground,generic}] [--name NAME] [--
 **Examples**
 
 ```sh
-treegen make-textures photos/oak_bark.jpg --kind bark --project out/oak.treegen.json
+askrgarden-cli make-textures photos/oak_bark.jpg --kind bark --project out/oak.treegen.json
 ```
 
 ## `pack` {#pack}
@@ -296,7 +296,7 @@ Zip a project and its files into .treegenz.
 **Usage**
 
 ```text
-treegen pack [-h] [-o OUT] path
+askrgarden-cli pack [-h] [-o OUT] path
 ```
 
 | Argument | Default | Choices | What it does |
@@ -307,7 +307,7 @@ treegen pack [-h] [-o OUT] path
 **Examples**
 
 ```sh
-treegen pack out/oak.treegen.json
+askrgarden-cli pack out/oak.treegen.json
 ```
 
 ## `unpack` {#unpack}
@@ -317,7 +317,7 @@ Unzip a .treegenz into a folder.
 **Usage**
 
 ```text
-treegen unpack [-h] [-o OUT] path
+askrgarden-cli unpack [-h] [-o OUT] path
 ```
 
 | Argument | Default | Choices | What it does |
@@ -328,7 +328,7 @@ treegen unpack [-h] [-o OUT] path
 **Examples**
 
 ```sh
-treegen unpack oak.treegenz -o shared/oak
+askrgarden-cli unpack oak.treegenz -o shared/oak
 ```
 
 ## `serve` {#serve}
@@ -338,7 +338,7 @@ Run the local editor.
 **Usage**
 
 ```text
-treegen serve [-h] [--host HOST] [--port PORT] [--root ROOT] [--library LIBRARY] [--open] [--app] [--exit-when-closed]
+askrgarden-cli serve [-h] [--host HOST] [--port PORT] [--root ROOT] [--library LIBRARY] [--open] [--app] [--exit-when-closed]
 ```
 
 | Argument | Default | Choices | What it does |
@@ -354,8 +354,8 @@ treegen serve [-h] [--host HOST] [--port PORT] [--root ROOT] [--library LIBRARY]
 **Examples**
 
 ```sh
-treegen serve --open
-treegen serve --app --library D:/Trees
+askrgarden-cli serve --open
+askrgarden-cli serve --app --library D:/Trees
 ```
 
 ## `mcp` {#mcp}
@@ -365,7 +365,7 @@ Run the MCP server on stdio (for AI agents; see knowledge/product/mcp-server.md)
 **Usage**
 
 ```text
-treegen mcp [-h] [--root ROOT] [--library LIBRARY] [--allow DIR]
+askrgarden-cli mcp [-h] [--root ROOT] [--library LIBRARY] [--allow DIR]
 ```
 
 | Argument | Default | Choices | What it does |
@@ -377,5 +377,5 @@ treegen mcp [-h] [--root ROOT] [--library LIBRARY] [--allow DIR]
 **Examples**
 
 ```sh
-treegen mcp --root D:/Projects/MyGame --allow D:/Shared/Textures
+askrgarden-cli mcp --root D:/Projects/MyGame --allow D:/Shared/Textures
 ```

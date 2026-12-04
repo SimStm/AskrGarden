@@ -181,7 +181,7 @@ export default function App() {
   };
 
   // Presence: the desktop program (askrgarden) stops its server once no window has sent a heartbeat for a while, or
-  // shortly after the last window says goodbye (treegen/server.py, Presence). A plain `treegen serve` ignores both.
+  // shortly after the last window says goodbye (treegen/server.py, Presence). A plain `askrgarden-cli serve` ignores both.
   useEffect(() => {
     const beat = () => void fetch("/api/heartbeat", { method: "POST" }).catch(() => {});
     const bye = () => navigator.sendBeacon?.("/api/bye");
@@ -723,7 +723,7 @@ export default function App() {
   // ---- commands (menus, palette, shortcuts) ------------------------------------------------------------------------
   const toggleTheme = () => setPrefs({ theme: document.documentElement.dataset.theme === "light" ? "dark" : "light" });
   const copyCli = () => {
-    const cmd = `treegen export "${path ?? "<project>.treegen.json"}" -f ${(doc?.export?.default_format as string) ?? "glb"} -o exports`;
+    const cmd = `askrgarden-cli export "${path ?? "<project>.treegen.json"}" -f ${(doc?.export?.default_format as string) ?? "glb"} -o exports`;
     navigator.clipboard?.writeText(cmd).then(
       () => toast(`${T("copied")}: ${cmd}`, "ok"),
       () => toast(cmd, "info"),
@@ -1181,7 +1181,7 @@ export default function App() {
         onLibrary={(library) => setServer((x) => ({ ...x, library }))}
       />
       <ShortcutsDialog open={dialog === "shortcuts"} lang={lang} onClose={() => setDialog(null)} commands={commands} />
-      <FeedbackDialog open={dialog === "feedback"} lang={lang} version={server.version} onClose={() => setDialog(null)} />
+      <FeedbackDialog open={dialog === "feedback"} lang={lang} onClose={() => setDialog(null)} />
       <AboutDialog open={dialog === "about"} lang={lang} onClose={() => setDialog(null)} version={server.version} root={server.root} />
       <CommandPalette open={dialog === "palette"} onClose={() => setDialog((d) => (d === "palette" ? null : d))} commands={commands} lang={lang} />
     </DndContext>

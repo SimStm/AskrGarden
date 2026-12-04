@@ -2,7 +2,7 @@
 
 A project is **one JSON document** named `<name>.treegen.json`. It holds the whole graph, the materials and the
 export defaults. Textures stay outside, referenced by relative paths. You can read it, diff it in Git and edit it in
-any text editor; `treegen validate` checks it.
+any text editor; `askrgarden-cli validate` checks it.
 
 ## Why one JSON document {#why}
 
@@ -71,9 +71,9 @@ newer than the program is refused with a clear message.
 ## Checking a file {#validate}
 
 ```powershell
-.\treegen.cmd validate my.treegen.json          # errors with the node id and the field
-.\treegen.cmd validate my.treegen.json --json   # the same, as JSON for tools
-.\treegen.cmd nodes --json                      # the node catalog with a JSON Schema per node
+.\askrgarden-cli.cmd validate my.treegen.json          # errors with the node id and the field
+.\askrgarden-cli.cmd validate my.treegen.json --json   # the same, as JSON for tools
+.\askrgarden-cli.cmd nodes --json                      # the node catalog with a JSON Schema per node
 ```
 
 Problems on nodes that do not reach the Tree output are warnings, not errors ([Detached nodes](../building/graph#detached)).

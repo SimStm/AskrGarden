@@ -1518,7 +1518,7 @@ def make_server(host: str = "127.0.0.1", port: int = 8770, root: str = ".", libr
     """``library``: the folder for saved trees and exports (default: the saved setting, else
     ``<Documents>/AskrGarden``). ``config_dir``: where ``settings.json`` is kept."""
     if host not in ("127.0.0.1", "localhost", "::1"):
-        raise SystemExit("treegen serve binds to 127.0.0.1 only (local, single user)")
+        raise SystemExit("askrgarden-cli serve binds to 127.0.0.1 only (local, single user)")
     state = State(root, library, config_dir)
     srv = ThreadingHTTPServer((host, port), make_handler(state))
     srv.state = state

@@ -41,10 +41,10 @@ PIP_CACHE_DIR="$PWD/.cache/pip" .venv/bin/python -m pip install -r requirements.
 ## Abrir o editor {#open-the-editor}
 
 ```powershell
-.\treegen.cmd serve --open
+.\askrgarden-cli.cmd serve --open
 ```
 
-O editor abre em `http://127.0.0.1:8770`. No macOS e no Linux use `./treegen.sh` do mesmo jeito.
+O editor abre em `http://127.0.0.1:8770`. No macOS e no Linux use `./askrgarden-cli.sh` do mesmo jeito.
 `.\askrgarden.cmd` (`./askrgarden.sh`) abre do jeito do programa pronto: na própria janela, encerrando quando a janela
 fecha.
 
@@ -62,8 +62,8 @@ em uma rede.
 ## Experimente a linha de comando {#try-the-cli}
 
 ```powershell
-.\treegen.cmd new out\oak.treegen.json --preset broadleaf
-.\treegen.cmd export out\oak.treegen.json -f glb -o out\oak
+.\askrgarden-cli.cmd new out\oak.treegen.json --preset broadleaf
+.\askrgarden-cli.cmd export out\oak.treegen.json -f glb -o out\oak
 ```
 
 O primeiro comando grava um projeto a partir de uma predefinição; o segundo o gera e grava `out\oak\oak.glb` com

@@ -88,14 +88,14 @@ Rules:
 ## JSON Schema
 
 - `treegen/schema/project.schema.json` (draft 2020-12) validates the document shell.
-- `treegen nodes --json` / `GET /api/nodes` emits the node catalog with a JSON Schema per node's params, generated
-  from the node registry. `treegen validate file.treegen.json` checks both: shell and every node's params and edges.
+- `askrgarden-cli nodes --json` / `GET /api/nodes` emits the node catalog with a JSON Schema per node's params, generated
+  from the node registry. `askrgarden-cli validate file.treegen.json` checks both: shell and every node's params and edges.
 - These schemas are the contract for AI agents and the future MCP server.
 
 ## Bundle — `.treegenz`
 
 A zip with `project.treegen.json` at the root plus every referenced file under its relative path, and
-`bundle.json` (`{"format": "treegen-bundle", "bundle_version": 1}`). `treegen pack` / `treegen unpack`. Opening a
+`bundle.json` (`{"format": "treegen-bundle", "bundle_version": 1}`). `askrgarden-cli pack` / `askrgarden-cli unpack`. Opening a
 bundle in the editor unpacks it into a folder first.
 
 ## Open questions

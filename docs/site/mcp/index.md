@@ -1,9 +1,9 @@
 # MCP server for AI agents
 
-The **Model Context Protocol** (MCP) lets an AI agent call tools that a program offers. `treegen mcp` is
+The **Model Context Protocol** (MCP) lets an AI agent call tools that a program offers. `askrgarden-cli mcp` is
 AskrGarden's MCP server: an agent such as Claude Code, Claude Desktop, Codex, OpenCode, Cursor or Antigravity can
 create a tree from a preset, change its node graph, look at a preview picture, read the numbers and export it, through
-the same core as the editor and the command line. The same project gives the same bytes as `treegen export`.
+the same core as the editor and the command line. The same project gives the same bytes as `askrgarden-cli export`.
 
 ::: info In validation
 The server is written and tested in the repository (roadmap `mcp-server`, in validation). The client pages below
@@ -13,7 +13,7 @@ follow each client's official documentation as read in December 2026; they have 
 ## Start the server {#start}
 
 ```sh
-treegen mcp --root <workspace folder> [--library <folder>] [--allow <folder>]
+askrgarden-cli mcp --root <workspace folder> [--library <folder>] [--allow <folder>]
 ```
 
 | Option | Meaning |
@@ -30,13 +30,19 @@ closes it.
 
 Every client needs a command and its arguments. Use absolute paths.
 
-| System | Command | Arguments |
-| --- | --- | --- |
-| macOS, Linux | `/path/to/TreeGenerator/treegen.sh` | `mcp --root /home/you/trees` |
-| Windows | `C:\path\to\TreeGenerator\.venv\Scripts\python.exe` | `-m treegen mcp --root C:\Users\you\Trees`, with the environment variable `PYTHONPATH=C:\path\to\TreeGenerator` |
+| How you got AskrGarden | Command |
+| --- | --- |
+| Windows installer | `C:\Users\you\AppData\Local\Programs\AskrGarden\askrgarden-cli.exe` (installed for all users: `C:\Program Files\AskrGarden\askrgarden-cli.exe`) |
+| macOS disk image | `/Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli` |
+| zip (any system) | `askrgarden-cli` (`askrgarden-cli.exe`) inside the unzipped folder |
+| source checkout | `/path/to/TreeGenerator/askrgarden-cli.sh`; on Windows `C:\path\to\TreeGenerator\.venv\Scripts\python.exe` with `-m treegen` before the arguments and `PYTHONPATH=C:\path\to\TreeGenerator` |
 
-On Windows the launcher `treegen.cmd` is a batch file. Some clients start a command without a shell and cannot run a
-batch file, so the Python form above is the safe one: it starts the same server.
+The arguments are `mcp --root <workspace folder>`, for example `mcp --root C:\Users\you\Trees`. When you added
+`askrgarden-cli` to the PATH ([Desktop programs](../desktop#path)), the command can be just `askrgarden-cli`, but a full
+path works even in clients that do not read your shell's PATH.
+
+`askrgarden-cli.exe` is a real program, so every client can start it. From a checkout, the `.cmd` launchers are batch
+files that some clients cannot run without a shell: that is why the Python form is given there.
 
 ## What the agent may touch {#security}
 
@@ -48,7 +54,7 @@ batch file, so the Python form above is the safe one: it starts the same server.
 - No network access, no shell. The only other program it may start is PBrokkR (PBRGenerator), for
   `make_textures`, when you configured it.
 - Exports overwrite files with the same name in the output folder (default `<root>/out/exports/<project name>`).
-- Like `treegen serve`, the server is local and single-user and has no login. Start it only from a client you trust,
+- Like `askrgarden-cli serve`, the server is local and single-user and has no login. Start it only from a client you trust,
   and keep `--allow` narrow.
 
 ## A typical session {#session}

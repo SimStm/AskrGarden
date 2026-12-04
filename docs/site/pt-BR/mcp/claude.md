@@ -7,13 +7,13 @@ O comando e a forma para Windows estão explicados em [O comando para dar ao seu
 Adicione o servidor por um terminal. Tudo depois de `--` é a linha de comando do próprio servidor:
 
 ```sh
-claude mcp add --transport stdio --scope user treegen -- /path/to/TreeGenerator/treegen.sh mcp --root /home/you/trees
+claude mcp add --transport stdio --scope user askrgarden -- /Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli mcp --root /Users/you/trees
 ```
 
-No Windows, com a forma Python:
+No Windows, com o programa instalado:
 
 ```sh
-claude mcp add --transport stdio --scope user --env PYTHONPATH=C:\path\to\TreeGenerator treegen -- C:\path\to\TreeGenerator\.venv\Scripts\python.exe -m treegen mcp --root C:\Users\you\Trees
+claude mcp add --transport stdio --scope user askrgarden -- C:\Users\you\AppData\Local\Programs\AskrGarden\askrgarden-cli.exe mcp --root C:\Users\you\Trees
 ```
 
 O `--scope` decide onde a entrada é guardada:
@@ -24,17 +24,14 @@ O `--scope` decide onde a entrada é guardada:
 | `project` | `.mcp.json` na raiz do projeto | todos que clonarem o projeto |
 | `user` | suas configurações de usuário | você, em todos os projetos |
 
-Ponha o `--env` antes do nome do servidor e deixe outra opção entre eles, como acima: a CLI lê um nome que vem logo
-depois de `--env` como mais uma variável.
-
 O `.mcp.json` de um projeto fica assim:
 
 ```json
 {
   "mcpServers": {
-    "treegen": {
-      "command": "/path/to/TreeGenerator/treegen.sh",
-      "args": ["mcp", "--root", "/home/you/trees"]
+    "askrgarden": {
+      "command": "/Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli",
+      "args": ["mcp", "--root", "/Users/you/trees"]
     }
   }
 }
@@ -61,20 +58,19 @@ Fonte: [Claude Code: MCP](https://code.claude.com/docs/en/mcp).
    ```json
    {
      "mcpServers": {
-       "treegen": {
-         "command": "C:\\path\\to\\TreeGenerator\\.venv\\Scripts\\python.exe",
-         "args": ["-m", "treegen", "mcp", "--root", "C:\\Users\\you\\Trees"],
-         "env": { "PYTHONPATH": "C:\\path\\to\\TreeGenerator" }
+       "askrgarden": {
+         "command": "C:\\Users\\you\\AppData\\Local\\Programs\\AskrGarden\\askrgarden-cli.exe",
+         "args": ["mcp", "--root", "C:\\Users\\you\\Trees"]
        }
      }
    }
    ```
 
-   No macOS, `"command": "/path/to/TreeGenerator/treegen.sh"` e `"args": ["mcp", "--root", "/Users/you/trees"]`.
+   No macOS, `"command": "/Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli"` e `"args": ["mcp", "--root", "/Users/you/trees"]`.
    No JSON, cada `\` de um caminho do Windows se escreve `\\`.
 3. Feche o Claude Desktop por completo e inicie de novo.
 
 **Confira:** numa conversa, abra o menu no canto inferior esquerdo da caixa de mensagem (**Add files, connectors, and
-more**), depois **Connectors**: o `treegen` aparece na lista com as ferramentas dele.
+more**), depois **Connectors**: o `askrgarden` aparece na lista com as ferramentas dele.
 
 Fonte: [MCP: Connect to local MCP servers](https://modelcontextprotocol.io/docs/develop/connect-local-servers).

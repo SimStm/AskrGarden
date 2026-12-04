@@ -6,8 +6,8 @@ and one output. AskrGarden builds the tree from that graph and writes it to the 
 
 ![The editor with a tree, its graph and its properties](/images/editor.png)
 
-The command line, the Python package and the project files keep the short name **treegen**: `treegen export`,
-`oak.treegen.json`. AskrGarden is the name of the product.
+AskrGarden is the name of the product; its command line is `askrgarden-cli` (`askrgarden-cli export`). Project
+files keep the short name **treegen**: `oak.treegen.json`.
 
 ## What you get {#what-you-get}
 
@@ -31,7 +31,7 @@ The command line, the Python package and the project files keep the short name *
 ```
 
 Every front end calls the same core. The editor never builds geometry by itself: it asks the core and shows the
-result. That is why an export from the editor and `treegen export` on the same file give the same bytes.
+result. That is why an export from the editor and `askrgarden-cli export` on the same file give the same bytes.
 
 ## Three ideas to keep in mind {#three-ideas}
 

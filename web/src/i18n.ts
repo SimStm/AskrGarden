@@ -380,10 +380,6 @@ const STRINGS = {
   feedbackMore: { pt: "Quero preencher campos opcionais", en: "I want to fill in optional fields" },
   feedbackLiked: { pt: "Do que você gostou", en: "What you liked" },
   feedbackDisliked: { pt: "Do que você não gostou", en: "What you did not like" },
-  feedbackPrivacy: {
-    pt: "Enviado a api.zapbot.sims.dev.br com o tipo, a nota, os textos, o nome, o e-mail, o sistema, o idioma e a versão {version}. Nada mais sai deste computador.",
-    en: "Sent to api.zapbot.sims.dev.br with the kind, rating, texts, name, e-mail, system, language and version {version}. Nothing else leaves this computer.",
-  },
   feedbackSend: { pt: "Enviar", en: "Send" },
   feedbackSending: { pt: "Enviando…", en: "Sending…" },
   feedbackThanks: { pt: "Feedback enviado. Obrigado!", en: "Feedback sent. Thank you!" },

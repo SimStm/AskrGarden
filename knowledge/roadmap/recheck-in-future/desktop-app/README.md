@@ -16,7 +16,7 @@ Product doc: `knowledge/product/desktop-release.md`. Change bundle:
 
 - Two programs in one PyInstaller one-folder build (`packaging/askrgarden.spec`): `askrgarden` (windowed: server +
   editor window, single instance, stops when the window closes) and `askrgarden-cli` (the CLI under its release
-  name). `treegen` stays as the name from a checkout (`treegen.cmd`, `python -m treegen`).
+  name). From a checkout the CLI is `askrgarden-cli.cmd` / `.sh` (`treegen.cmd` / `.sh` stay as old aliases).
 - Decisions on the open questions below: keep the Edge / Chrome app-mode window (no pywebview); publish on GitHub
   Releases as zips, plus installers for Windows (Inno Setup) and macOS (`.dmg` of an `.app`), asked for by the
   owner on 2026-12-04; no auto-update and no code signing yet; PyInstaller accepted as a build-time
@@ -36,22 +36,23 @@ Product doc: `knowledge/product/desktop-release.md`. Change bundle:
 - Linux and macOS builds are only smoke-tested in CI, never opened on a desktop; the Windows installer and the
   macOS `.app` are checked by the workflow only (silent install, `--version`, export).
 - Unsigned programs: SmartScreen and Gatekeeper warn on first start. A certificate is an owner decision.
-- `.treegenz` file association and a PATH entry from the installer, a Linux package, and an update check.
+- `.treegenz` file association, a Linux package, and an update check. (The PATH entry was delivered in 1.1.1:
+  installer task plus `add-to-path` scripts; `knowledge/product/desktop-release.md`.)
 
 The proposal below is kept as written.
 
 ## Goal
 
 Someone with no Python and no Node installs AskrGarden on Windows, macOS or Linux and gets two things: the editor
-as a program with its own icon and window, and the `treegen` command for the terminal.
+as a program with its own icon and window, and the `askrgarden-cli` command for the terminal.
 
 ## What exists today
 
 - The editor is a static build (`web/dist`) served by the Python server (`treegen/server.py`), which already
   behaves like a desktop app inside the browser (`knowledge/changes/2026-12-03/desktop-editor-ux/`).
-- `treegen serve --app` opens it in a chromeless Edge / Chrome window (`treegen/server.py`, the browser lookup and
+- `askrgarden-cli serve --app` opens it in a chromeless Edge / Chrome window (`treegen/server.py`, the browser lookup and
   `--app=<url>` launch); with no Edge or Chrome it falls back to the default browser.
-- Launchers `treegen.cmd` / `treegen.sh` need a `.venv` in the repository.
+- Launchers `askrgarden-cli.cmd` / `askrgarden-cli.sh` need a `.venv` in the repository.
 - The whole runtime is Python + numpy; everything else is the standard library. `bpy` (Blender) is an optional
   route for FBX, imported only when asked for, and must stay out of the package.
 - Files the program finds by its own location, which a packaged build must still find:
@@ -126,7 +127,7 @@ symlink (macOS, Linux); the zip / tar builds leave it to the user.
 
 - On a clean Windows, macOS and Linux machine (no Python, no Node), the package installs and `AskrGarden` opens
   the editor with the examples listed, builds the broadleaf sample and exports a GLB.
-- From a new terminal on the same machines, `treegen export <sample> -f glb -o <dir>` writes the same bytes as the
+- From a new terminal on the same machines, `askrgarden-cli export <sample> -f glb -o <dir>` writes the same bytes as the
   editor export (the existing smoke-test check), using the installed program.
 - Closing the window leaves no server process behind.
 - The package does not contain `bpy`, the tests or `node_modules`; its size is recorded in the change bundle.

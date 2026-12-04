@@ -32,12 +32,12 @@ pivôs de vento não precisam de conversão. FBX pelo importador da Godot não �
 1. Exporte a árvore como GLB com o impostor:
 
    ```sh
-   treegen export oak.treegen.json -f glb -o out/oak --impostor
+   askrgarden-cli export oak.treegen.json -f glb -o out/oak --impostor
    ```
 
    Deixe o `oak_export.json` e os arquivos `oak_Impostor_*.png` ao lado do `oak.glb`.
 2. Instale o add-on no seu projeto Godot (a pasta com o `project.godot`): no editor, **Arquivo > Instalar suporte
-   para engines…** e escolha Godot, ou `treegen engine-package godot D:/Projects/MyGame`. Ele vai para
+   para engines…** e escolha Godot, ou `askrgarden-cli engine-package godot D:/Projects/MyGame`. Ele vai para
    `res://addons/askrgarden/`. Copiar `engine/godot/addons/askrgarden/` para lá à mão dá o mesmo resultado.
 3. **Project Settings > Plugins**: ative o **AskrGarden**. Ele adiciona os Shader Globals do vento
    ([nomes e padrões](./shaders#wind-globals)) às configurações do projeto.

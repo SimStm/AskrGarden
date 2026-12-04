@@ -6,7 +6,8 @@
 #   build    on Windows, Linux and macOS: writes the version into the app, builds the editor (web/dist), runs the
 #            tests, builds askrgarden and askrgarden-cli with PyInstaller (packaging/askrgarden.spec), smoke-tests the
 #            build, makes the installers (Windows: Inno Setup, packaging/askrgarden.iss; macOS: a .dmg of
-#            AskrGarden.app), installs and checks them, and zips the program folder
+#            AskrGarden.app with the add-to-PATH script), installs and checks them (PATH included), and zips the
+#            program folder with the user README (packaging/README.md) and the add-to-PATH script
 #   release  only when every build passed: commits "Release vX.Y.Z" to main, tags it and publishes the GitHub
 #            release with the zips, the installers, their SHA-256 sums and the CHANGELOG section as notes
 #
@@ -149,9 +150,25 @@ jobs:
           Write-Output "installed: $shown"
           if ($shown -ne "AskrGarden $env:VERSION") { throw "installed version: $shown" }
           if (-not (Test-Path "$dir\askrgarden.exe")) { throw "askrgarden.exe missing" }
+          # The "add to PATH" task is ticked by default: the folder is on the user PATH until the uninstall.
+          function Test-OnPath($d) {
+            ((Get-Item HKCU:\Environment).GetValue('Path', '', 'DoNotExpandEnvironmentNames') -split ';') -contains $d
+          }
+          if (-not (Test-OnPath $dir)) { throw "the installer did not put askrgarden-cli on the PATH" }
           Start-Process "$dir\unins000.exe" -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES"
           for ($i = 0; $i -lt 30 -and (Test-Path "$dir\askrgarden-cli.exe"); $i++) { Start-Sleep 1 }
           if (Test-Path "$dir\askrgarden-cli.exe") { throw "uninstall left the program behind" }
+          if (Test-OnPath $dir) { throw "the uninstaller left askrgarden-cli on the PATH" }
+          Write-Output "installer: PATH entry added and removed"
+          # The zip's add-to-path.cmd, from the program folder (the Zip step copies it again).
+          $env:ASKRGARDEN_NO_PAUSE = "1"
+          $folder = (Resolve-Path dist\askrgarden).Path
+          Copy-Item packaging\add-to-path.cmd $folder
+          & cmd /c "$folder\add-to-path.cmd"
+          if (-not (Test-OnPath $folder)) { throw "add-to-path.cmd did not add the folder" }
+          & cmd /c "$folder\add-to-path.cmd" /remove
+          if (Test-OnPath $folder) { throw "add-to-path.cmd /remove left the folder" }
+          Write-Output "add-to-path.cmd: added and removed"
           Get-ChildItem release
       - name: macOS disk image
         if: runner.os == 'macOS'
@@ -162,6 +179,8 @@ jobs:
           mkdir -p release dmg
           ditto "$app" dmg/AskrGarden.app
           ln -s /Applications dmg/Applications
+          cp packaging/add-to-path.sh "dmg/Add askrgarden-cli to PATH.command"
+          chmod +x "dmg/Add askrgarden-cli to PATH.command"
           for i in 1 2 3; do
             hdiutil create -volname "AskrGarden ${VERSION}" -srcfolder dmg -ov -format UDZO "$dmg" && break
             sleep 5
@@ -176,6 +195,15 @@ jobs:
           "$cli" new smoke/app.treegen.json
           "$cli" export smoke/app.treegen.json -f glb -o smoke/app
           test -f smoke/app/broadleaf.glb
+          # The image's PATH script, with the app copied to a fake ~/Applications.
+          home="$RUNNER_TEMP/dmghome"
+          mkdir -p "$home/Applications"
+          ditto "$mnt/AskrGarden.app" "$home/Applications/AskrGarden.app"
+          HOME="$home" sh "$mnt/Add askrgarden-cli to PATH.command" < /dev/null
+          grep -F "$home/Applications/AskrGarden.app/Contents/MacOS" "$home/.zprofile"
+          test "$(HOME="$home" zsh -lc 'askrgarden-cli --version')" = "AskrGarden $VERSION"
+          HOME="$home" sh "$mnt/Add askrgarden-cli to PATH.command" --remove < /dev/null
+          if grep -q askrgarden "$home/.zprofile"; then echo "::error::--remove left the line"; exit 1; fi
           hdiutil detach "$mnt"
           ls -l release
       - name: Zip
@@ -183,7 +211,23 @@ jobs:
           name="askrgarden-${VERSION}-${{ matrix.platform }}"
           mkdir -p release
           mv dist/askrgarden "dist/${name}"
-          cp README.md CHANGELOG.md LICENSE* "dist/${name}/" 2>/dev/null || true
+          # the user README (packaging/README.md), not the repository's: no source, build or licence notes
+          cp packaging/README.md "dist/${name}/README.md"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp packaging/add-to-path.cmd "dist/${name}/"
+          else
+            cp packaging/add-to-path.sh "dist/${name}/"
+            chmod +x "dist/${name}/add-to-path.sh"
+            # its PATH line, in a fake home
+            home="$RUNNER_TEMP/ziphome"
+            mkdir -p "$home"
+            profile="$home/.profile"
+            if [ "$RUNNER_OS" = "macOS" ]; then profile="$home/.zprofile"; fi
+            HOME="$home" "dist/${name}/add-to-path.sh"
+            grep -F "$PWD/dist/${name}" "$profile"
+            HOME="$home" "dist/${name}/add-to-path.sh" --remove
+            if grep -q askrgarden "$profile"; then echo "::error::--remove left the line"; exit 1; fi
+          fi
           cd dist
           if [ "$RUNNER_OS" = "Windows" ]; then
             7z a -tzip "../release/${name}.zip" "${name}" > /dev/null

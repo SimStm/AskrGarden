@@ -16,11 +16,11 @@ the numbers and export engine-ready files, with every tool documented for the mo
 
 ## What exists today
 
-- `treegen/mcp_server.py` (standard library only, newline-delimited JSON-RPC on stdio) and the `treegen mcp`
+- `treegen/mcp_server.py` (standard library only, newline-delimited JSON-RPC on stdio) and the `askrgarden-cli mcp`
   command (`--root`, `--library`, `--allow`). Thin wrapper over `treegen.api`: no geometry code of its own.
 - 27 tools, 5 resources (guide, node catalog, project schema, sample projects, node template) and 2 prompts.
   Reference: `knowledge/product/mcp-server.md`.
-- Tests: `tests/test_mcp.py` drives a real `treegen mcp` subprocess over its pipes.
+- Tests: `tests/test_mcp.py` drives a real `askrgarden-cli mcp` subprocess over its pipes.
 
 ## Open before it is done
 
@@ -32,5 +32,5 @@ the numbers and export engine-ready files, with every tool documented for the mo
 ## Acceptance
 
 - A client lists the tools, creates a tree from a preset, edits it, sees the preview and exports a GLB that
-  matches `treegen export` byte for byte.
+  matches `askrgarden-cli export` byte for byte.
 - Paths outside the allowed folders are refused.

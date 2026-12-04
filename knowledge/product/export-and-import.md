@@ -62,7 +62,7 @@ How we make sure it works:
 3. A manual Unity import check (recorded in the change bundle): mesh, UVs, normals, vertex colours, material slots,
    texture paths, scale 1 = 1 m, Y up.
 
-**Fallback:** if Unity rejects something our writer cannot fix quickly, `treegen export --fbx-via blender` runs
+**Fallback:** if Unity rejects something our writer cannot fix quickly, `askrgarden-cli export --fbx-via blender` runs
 Blender headless on the GLB (`blender -b --python`), only when Blender is installed. Installing it needs the owner's
 yes.
 
@@ -124,14 +124,14 @@ appears. A baked impostor adds `<name>_LOD<N>_Impostor.usda` (Xform `LOD<N>_Impo
 
 ## Bundles — `.treegenz`
 
-`treegen pack <project>` zips the project and every file it references (texture slots, `mesh_input` files,
+`askrgarden-cli pack <project>` zips the project and every file it references (texture slots, `mesh_input` files,
 PBRGenerator manifests with the maps they list); files outside the project folder go under `external/<n>/` and
-the document is rewritten to point there. `treegen unpack` refuses unsafe paths (`..`, absolute). Layout in
+the document is rewritten to point there. `askrgarden-cli unpack` refuses unsafe paths (`..`, absolute). Layout in
 `file-format.md`.
 
 ## Import
 
-`treegen import <file>` prints what a mesh, a PBRGenerator manifest or a texture pack (`.pbrpack`, `.zip`; `--extract DIR` unpacks it) holds. Readers: `treegen.io.read_mesh`
+`askrgarden-cli import <file>` prints what a mesh, a PBRGenerator manifest or a texture pack (`.pbrpack`, `.zip`; `--extract DIR` unpacks it) holds. Readers: `treegen.io.read_mesh`
 (GLB, glTF, OBJ, FBX), joining all parts into one mesh (only LOD0 of a treegen file).
 
 Imported meshes feed a `mesh_input` node: a custom leaf card, a fruit, a hand-made trunk base, or a reference model

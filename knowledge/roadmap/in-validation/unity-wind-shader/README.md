@@ -90,7 +90,7 @@ An import helper (shared with `unity-impostor-shader`) assigns the materials and
   cost limits.
 - Unity version and pipelines: Unity 6 URP first; built-in and HDRP later or never?
 - Mobile and WebGL: needed in the first version? It caps texture samples and rules out some alpha options.
-- Should treegen export more data for the shader (leaf thickness, a per-plant random value, bounds for gust
+- Should askrgarden-cli export more data for the shader (leaf thickness, a per-plant random value, bounds for gust
   phase), or is the current vertex layout enough? Any change is a format and engine-data change.
 - Interaction (player pushing grass): first version or later?
 

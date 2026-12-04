@@ -15,15 +15,15 @@ vertex data, two-sided leaves, and the octahedral impostor as the last LOD.
 Pick one:
 
 1. **From AskrGarden**: in the editor, `File > Install engine support…`, choose Unity and your project folder. From
-   the command line: `treegen engine-package unity D:\MyGame`. The package lands in `Packages/com.askrgarden.unity`.
-2. **As a zip**: `treegen engine-package unity D:\somewhere --zip` (or the same dialog with "Save as zip"), then
+   the command line: `askrgarden-cli engine-package unity D:\MyGame`. The package lands in `Packages/com.askrgarden.unity`.
+2. **As a zip**: `askrgarden-cli engine-package unity D:\somewhere --zip` (or the same dialog with "Save as zip"), then
    unzip it into your project's `Packages` folder.
 3. **From disk**: Package Manager > `+` > *Install package from disk…* and pick `engine/unity/package.json` of an
    AskrGarden checkout.
 
 ## Use
 
-1. Export a tree with the impostor: `treegen export oak.treegen.json -f fbx -o out/oak --impostor` (or the export
+1. Export a tree with the impostor: `askrgarden-cli export oak.treegen.json -f fbx -o out/oak --impostor` (or the export
    dialog with **Include impostor**).
 2. Copy the whole export folder into `Assets/`: the model, `oak_export.json` and every texture.
 3. The package sets the tree up when it is imported (turn that off in `Tools > AskrGarden > Set Up Trees When They

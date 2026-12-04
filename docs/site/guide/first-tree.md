@@ -71,7 +71,7 @@ Press `Ctrl+E`. Pick **GLB**, keep **Include textures** on and choose **Download
 `<name>.glb` with all LODs, the textures and `<name>_export.json`. **Copy CLI** copies the same export as a command:
 
 ```powershell
-.\treegen.cmd export "C:\Users\me\Documents\AskrGarden\trees\oak\my_oak.treegen.json" -f glb -o out\my_oak
+.\askrgarden-cli.cmd export "C:\Users\me\Documents\AskrGarden\trees\oak\my_oak.treegen.json" -f glb -o out\my_oak
 ```
 
 Next: [Formats compared](../export/) tells you which format to pick for your engine.

@@ -74,5 +74,5 @@ node (a custom leaf card, a fruit, a reference model). An imported tree stays a 
 graph.
 
 ```powershell
-.\treegen.cmd import some_mesh.fbx     # what a mesh holds
+.\askrgarden-cli.cmd import some_mesh.fbx     # what a mesh holds
 ```

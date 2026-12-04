@@ -1,4 +1,4 @@
-"""Optional FBX route through Blender (``treegen export --fbx-via blender``).
+"""Optional FBX route through Blender (``askrgarden-cli export --fbx-via blender``).
 
 Only for when an engine rejects something our own FBX writer cannot fix quickly
 (knowledge/product/export-and-import.md). Blender runs as an external process (never bundled): it imports our GLB

@@ -74,7 +74,7 @@ recebe `<nome>.glb` com todos os LODs, as texturas e `<nome>_export.json`. **Cop
 como um comando:
 
 ```powershell
-.\treegen.cmd export "C:\Users\me\Documents\AskrGarden\trees\oak\my_oak.treegen.json" -f glb -o out\my_oak
+.\askrgarden-cli.cmd export "C:\Users\me\Documents\AskrGarden\trees\oak\my_oak.treegen.json" -f glb -o out\my_oak
 ```
 
 Próximo passo: [Formatos comparados](../export/) diz qual formato escolher para a sua engine.

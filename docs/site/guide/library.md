@@ -20,7 +20,7 @@ copied along.
 ## Templates {#templates}
 
 The **Templates** tab starts a new tree from a preset, grouped by category, each with its own thumbnail. From the
-command line, `treegen new <file> --preset <id>` does the same.
+command line, `askrgarden-cli new <file> --preset <id>` does the same.
 
 ![The five base presets: broadleaf, conifer, birch, bush, colonized](/images/renders/presets.png)
 

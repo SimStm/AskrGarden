@@ -1,8 +1,8 @@
-"""MCP server (stdio): lets AI agents build, edit, preview and export trees. ``treegen mcp``.
+"""MCP server (stdio): lets AI agents build, edit, preview and export trees. ``askrgarden-cli mcp``.
 
 Standard library only (no ``mcp`` SDK). A thin wrapper over ``treegen.api`` and the helpers the CLI uses: it holds no
 geometry code and no state between calls (every tool takes the project file path and reads / writes the file), so the
-same document gives the same bytes as ``treegen export``. Contract and tool reference:
+same document gives the same bytes as ``askrgarden-cli export``. Contract and tool reference:
 ``knowledge/product/mcp-server.md``.
 
 Protocol. Followed: the Model Context Protocol specification, revision **2026-07-28** (read online on 2026-12-04:
@@ -20,7 +20,7 @@ resource template), prompts. Not implemented, by design: subscriptions, progress
 notifications, multi round-trip input (every request is answered at once, one request at a time).
 
 File safety. Tools read and write only inside *allowed roots*: the working folder (``--root``), the user library
-folder (as ``treegen serve`` resolves it, or ``--library``) and every ``--allow DIR``; the ``samples`` folder that
+folder (as ``askrgarden-cli serve`` resolves it, or ``--library``) and every ``--allow DIR``; the ``samples`` folder that
 ships with treegen is readable only. A path outside the roots is refused with an actionable message, and so is a
 project whose texture, manifest or mesh references point outside them. No network access of any kind.
 """
@@ -1178,7 +1178,7 @@ TOOLS: list[Tool] = [
          "generators (trunk, branches, space_colonization) make a skeleton of stems, modifiers (bend, prune, wobble, "
          "radius_rule) reshape it, meshers (bark_mesher, leaf_mesher) turn it into meshes, pbr_material adds "
          "materials and tree_output gathers everything for export. Use describe_node for the parameters of one "
-         "type. Same data as `treegen nodes`. Read-only.",
+         "type. Same data as `askrgarden-cli nodes`. Read-only.",
          _obj({"category": _s("Only this category: generators, modifiers, foliage, meshers, materials, output."),
                "language": LANG}),
          _out({"nodes": _arr(_out({"type": _s("Node type name, used by add_node."), "category": _s("Category."),
@@ -1197,7 +1197,7 @@ TOOLS: list[Tool] = [
          "string, path, list, vec3, texture, object), default, minimum, maximum, enum options, whether it is "
          "'varying' (accepts a number, {value, variance} or {curve, domain}), group, and help text in English "
          "and Portuguese. Read it before set_params or add_node so that values are valid. Lengths are meters, "
-         "angles degrees. Same data as `treegen nodes -v` and the node catalog resource. Read-only.",
+         "angles degrees. Same data as `askrgarden-cli nodes -v` and the node catalog resource. Read-only.",
          _obj({"type": _s("Node type, for example trunk, branches, leaves, bark_mesher, pbr_material, tree_output."),
                "language": LANG}, ("type",)),
          _out({"type": _s("Node type."), "category": _s("Category."), "label": {"type": "object"},
@@ -1225,7 +1225,7 @@ TOOLS: list[Tool] = [
          t_list_presets, read_only=True),
 
     Tool("new_project", "Create a project from a preset",
-         "Writes a new .treegen.json from a preset or species (see list_presets), the same as `treegen new`. The "
+         "Writes a new .treegen.json from a preset or species (see list_presets), the same as `askrgarden-cli new`. The "
          "project is a complete, valid, buildable graph (colour materials, no textures). Refuses to replace an "
          "existing file unless overwrite is true. Next: read_project / set_params to tune it, build_project, "
          "render_preview, export_project.",
@@ -1254,7 +1254,7 @@ TOOLS: list[Tool] = [
          t_read_project, read_only=True),
 
     Tool("validate_project", "Validate a project",
-         "Checks a project file like `treegen validate`: document shell, node types, parameter types and ranges, "
+         "Checks a project file like `askrgarden-cli validate`: document shell, node types, parameter types and ranges, "
          "port names and value types, required inputs, cycles, tree_output presence, absolute paths. Returns "
          "blocking errors (each with node id and param path) and warnings (mostly nodes that do not reach "
          "tree_output). A project with errors cannot be built or exported. Read-only, never fails because the "
@@ -1360,7 +1360,7 @@ TOOLS: list[Tool] = [
          t_apply_patch, destructive=True),
 
     Tool("build_project", "Build and report stats",
-         "Evaluates the graph for every LOD and reports what the tree is, like `treegen build`: height, crown radius "
+         "Evaluates the graph for every LOD and reports what the tree is, like `askrgarden-cli build`: height, crown radius "
          "and trunk radius in meters, bounds, stem count, leaf cards, triangles and vertices per LOD with screen "
          "sizes, material names and build warnings. Writes no files. Use it after edits to check size and budget; "
          "use export_project to get files. Errors if the project has blocking validation errors. The impostor is "
@@ -1399,7 +1399,7 @@ TOOLS: list[Tool] = [
               ("path", "size_px", "bytes")), t_render_preview, read_only=False, destructive=False),
 
     Tool("export_project", "Export model files",
-         "Builds the tree and writes engine-ready files, like `treegen export`: GLB/glTF, FBX (binary 7.4), OBJ+MTL "
+         "Builds the tree and writes engine-ready files, like `askrgarden-cli export`: GLB/glTF, FBX (binary 7.4), OBJ+MTL "
          "and USDA, every LOD, with wind vertex data, PBR textures bound to bark and leaves, and a "
          "<name>_export.json manifest. Options: atlas merges all materials into one material and texture set (one "
          "mesh per LOD); cards adds crossed textured vegetation planes (planes 1 = billboard; cards.only writes just "
@@ -1433,7 +1433,7 @@ TOOLS: list[Tool] = [
               ("path", "out_dir", "files", "warnings")), t_export_project, destructive=True),
 
     Tool("import_info", "Inspect a mesh, manifest or texture pack",
-         "Inspects a file without changing any project, like `treegen import`: a mesh (.glb .gltf .obj .fbx) -> "
+         "Inspects a file without changing any project, like `askrgarden-cli import`: a mesh (.glb .gltf .obj .fbx) -> "
          "vertices, triangles, bounds; a PBRGenerator <prefix>_manifest.json -> the material slots it maps to; a "
          ".pbrpack / .zip texture pack -> name, kind and the pbr_material params it would set. With extract (packs "
          "only) the pack is unpacked into extract/<pack name> and the params to put on a pbr_material node are "
@@ -1448,7 +1448,7 @@ TOOLS: list[Tool] = [
 
     Tool("pack_textures", "Write a .pbrpack texture pack",
          "Bundles a PBRGenerator <prefix>_manifest.json and the maps it lists (they sit beside it) into one "
-         ".pbrpack zip, like `treegen pack-textures`, with an optional material descriptor (tile size in meters, "
+         ".pbrpack zip, like `askrgarden-cli pack-textures`, with an optional material descriptor (tile size in meters, "
          "alpha mode, cutoff, double sided). Deterministic bytes.",
          _obj({"manifest": _s("Path to <prefix>_manifest.json."),
                "out": _s("Output .pbrpack (default beside the manifest)."),
@@ -1463,13 +1463,13 @@ TOOLS: list[Tool] = [
 
     Tool("pack_project", "Bundle a project into .treegenz",
          "Zips a project and every texture, manifest and mesh it references into one .treegenz file you can move "
-         "to another computer, like `treegen pack`. Missing files are skipped with a note on stderr.",
+         "to another computer, like `askrgarden-cli pack`. Missing files are skipped with a note on stderr.",
          _obj({"path": PATH, "out": _s("Output .treegenz (default beside the project).")}, ("path",)),
          _out({"path": _s("Bundle written."), "bytes": _i("Size.")}, ("path", "bytes")), t_pack_project,
          destructive=True),
 
     Tool("unpack_project", "Unpack a .treegenz bundle",
-         "Unzips a .treegenz into a folder and returns the project file inside, like `treegen unpack`. Unsafe paths "
+         "Unzips a .treegenz into a folder and returns the project file inside, like `askrgarden-cli unpack`. Unsafe paths "
          "in the archive are refused.",
          _obj({"path": _s("The .treegenz file."), "out": _s("Folder to unpack into (default: beside the bundle, "
                                                             "named after it).")}, ("path",)),
@@ -1495,7 +1495,7 @@ TOOLS: list[Tool] = [
     Tool("pbrgen_status", "Check for PBRGenerator",
          "Reports whether the sibling tool PBRGenerator (makes PBR texture sets from photos) is installed and "
          "found, its version, the command used, the texture kinds and the defaults each kind implies. Same as "
-         "`treegen pbrgen`. Call it before make_textures; when found is false the message says how to point "
+         "`askrgarden-cli pbrgen`. Call it before make_textures; when found is false the message says how to point "
          "treegen at it (the editor setting or the TREEGEN_PBRGEN environment variable). Read-only.",
          _obj({}),
          _out({"found": _b("PBRGenerator is installed and answers."), "path": {"type": ["string", "null"],
@@ -1508,7 +1508,7 @@ TOOLS: list[Tool] = [
 
     Tool("make_textures", "Make a PBR texture set from an image",
          "Runs PBRGenerator on an image (a photo, or a height or normal map) and unpacks the resulting PBR set "
-         "into <project folder>/textures/<name>/ (or out/<name>/), like `treegen make-textures`. Returns the "
+         "into <project folder>/textures/<name>/ (or out/<name>/), like `askrgarden-cli make-textures`. Returns the "
          "manifest and the pbr_material params that bind the set (feed them to set_params on a pbr_material "
          "node). Slow: seconds to minutes. Needs PBRGenerator (check pbrgen_status). Overwrites a set of the "
          "same name.",
@@ -1575,7 +1575,7 @@ def list_resources() -> list[dict]:
         {"uri": URI_GUIDE, "name": "guide", "title": "treegen MCP guide", "mimeType": "text/markdown",
          "description": "Workflow, conventions and units: read it before the first edit."},
         {"uri": URI_CATALOG, "name": "node_catalog", "title": "Node catalog (JSON)", "mimeType": "application/json",
-         "description": "Every node type with ports, params, defaults, ranges and en/pt help (as `treegen nodes "
+         "description": "Every node type with ports, params, defaults, ranges and en/pt help (as `askrgarden-cli nodes "
                         "--json`). Large; list_nodes and describe_node give slices."},
         {"uri": URI_SCHEMA, "name": "project_schema", "title": "Project JSON Schema",
          "mimeType": "application/schema+json", "description": "JSON Schema of the .treegen.json document shell."},

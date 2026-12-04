@@ -24,12 +24,12 @@ Pick one:
    folder with `Assets` and `Packages`). From the command line:
 
    ```sh
-   treegen engine-package unity D:/Projects/MyGame
+   askrgarden-cli engine-package unity D:/Projects/MyGame
    ```
 
    The package lands in `Packages/com.askrgarden.unity`, where Unity finds it the next time the project gets focus.
    Installing again replaces the old version cleanly.
-2. **As a zip.** `treegen engine-package unity D:/somewhere --zip` (or **Save as a zip file instead** in the same
+2. **As a zip.** `askrgarden-cli engine-package unity D:/somewhere --zip` (or **Save as a zip file instead** in the same
    dialog) writes `AskrGarden-Unity-<version>.zip`. Unzip it into the project's `Packages` folder.
 3. **From disk.** In Unity: **Window > Package Manager**, **+ > Install package from disk…**, and pick
    `engine/unity/package.json` of your AskrGarden folder.
@@ -41,7 +41,7 @@ An AI agent can do the same with the MCP tool [`install_engine_package`](../mcp/
 1. Export the tree with its impostor:
 
    ```sh
-   treegen export oak.treegen.json -f fbx -o out/oak --impostor
+   askrgarden-cli export oak.treegen.json -f fbx -o out/oak --impostor
    ```
 
    or, in the export dialog, **FBX** with **Include impostor**.

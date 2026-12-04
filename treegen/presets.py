@@ -1,4 +1,4 @@
-"""Sample projects (``treegen new --preset``). Our own parameter sets; no other tool's presets were copied."""
+"""Sample projects (``askrgarden-cli new --preset``). Our own parameter sets; no other tool's presets were copied."""
 
 from __future__ import annotations
 

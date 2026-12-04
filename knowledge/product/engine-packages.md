@@ -40,7 +40,7 @@ imports the package the next time the project gets focus, and exported trees are
 
 ## Front ends
 
-- CLI: `treegen engine-package <unity|godot|unreal> <dest> [--zip]`; `treegen engine-package --list` prints each
+- CLI: `askrgarden-cli engine-package <unity|godot|unreal> <dest> [--zip]`; `askrgarden-cli engine-package --list` prints each
   engine and whether its source is present.
 - Server: `GET /api/engines` (`available`, `reason`, install path, how projects are recognised) and
   `POST /api/engine-package` `{engine, dest, zip}`; `dest` is a full path of this computer (the server is local).

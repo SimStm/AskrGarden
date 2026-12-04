@@ -8,7 +8,7 @@
 | **Library** (default `Documents/AskrGarden`) | your trees, textures, exports, layouts | you |
 
 Change the library in **Preferences → Files → Default folder for trees**, or for one run with
-`treegen serve --library <folder>`.
+`askrgarden-cli serve --library <folder>`.
 
 ## Inside the library {#library-layout}
 
@@ -67,8 +67,8 @@ project that already has a file.
 A project references its textures; to send it to someone, bundle it:
 
 ```powershell
-.\treegen.cmd pack my.treegen.json                 # writes my.treegenz: the project + every file it uses
-.\treegen.cmd unpack my.treegenz -o shared\my      # back to a folder
+.\askrgarden-cli.cmd pack my.treegen.json                 # writes my.treegenz: the project + every file it uses
+.\askrgarden-cli.cmd unpack my.treegenz -o shared\my      # back to a folder
 ```
 
 Files from outside the project's folder go under `external/<n>/` inside the bundle, and the document is rewritten

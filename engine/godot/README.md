@@ -24,7 +24,7 @@ engine/godot/addons/askrgarden/
 ## Install
 
 1. Export a tree with the impostor and wind data, as a GLB:
-   `treegen export oak.treegen.json -f glb -o out/oak --impostor`. Keep `oak_export.json` and the
+   `askrgarden-cli export oak.treegen.json -f glb -o out/oak --impostor`. Keep `oak_export.json` and the
    `oak_Impostor_*.png` files next to `oak.glb`.
 2. Copy `engine/godot/addons/askrgarden/` into your project as `res://addons/askrgarden/`.
 3. Project Settings > Plugins: enable **AskrGarden**. It adds the Shader Globals below to the project settings (it

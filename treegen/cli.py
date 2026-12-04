@@ -1,4 +1,4 @@
-"""Command line: ``treegen new | validate | nodes | build | export | import | pack-textures | pack | unpack | serve | mcp``."""
+"""Command line: ``askrgarden-cli new | validate | nodes | build | export | import | pack-textures | pack | unpack | serve | mcp``."""
 
 from __future__ import annotations
 
@@ -227,9 +227,8 @@ def cmd_mcp(a) -> int:
     return run(a.root, a.library, a.allow)
 
 
-def main(argv: list[str] | None = None, prog: str = "treegen") -> int:
-    """The command line. ``prog`` is the name shown in help: ``treegen`` from a checkout, ``askrgarden-cli`` in the
-    released program (``treegen/desktop.py``)."""
+def main(argv: list[str] | None = None, prog: str = "askrgarden-cli") -> int:
+    """The command line, ``askrgarden-cli`` (``treegen/desktop.py``); ``prog`` is the name shown in help."""
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")

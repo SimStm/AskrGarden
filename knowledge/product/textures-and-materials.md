@@ -186,8 +186,8 @@ precedence: kind defaults, then the descriptor's `material` block, then the tile
 `tile_size_from_manifest: false` when the descriptor gave one, else the manifest's value with
 `tile_size_from_manifest: true`). Always set: `name`. Explicit slots already on the node still win over the manifest.
 
-CLI: `treegen import bark.pbrpack` describes a pack without writing (kind, slots, params, files, notes);
-`--extract DIR` unpacks it into `DIR/<pack name>/`; `treegen pack-textures <prefix>_manifest.json [-o f.pbrpack]
+CLI: `askrgarden-cli import bark.pbrpack` describes a pack without writing (kind, slots, params, files, notes);
+`--extract DIR` unpacks it into `DIR/<pack name>/`; `askrgarden-cli pack-textures <prefix>_manifest.json [-o f.pbrpack]
 [--kind bark|leaf|ground] [--name N] [--tile-size M] [--alpha-mode mask] [--alpha-cutoff C] [--double-sided yes]`
 writes one (PBRGenerator will write them itself).
 

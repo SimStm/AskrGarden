@@ -21,8 +21,8 @@ order, one change bundle each. Items without priority are designed for later.
 | [`engine-data-and-lods`](done/engine-data-and-lods/README.md) | done | 7 | Wind vertex data, LOD chain, crown normals and AO. |
 | [`impostor-lod`](done/impostor-lod/README.md) | done | 8 | Billboard / hemi-octahedral impostor final LOD. |
 | [`presets-and-docs`](done/presets-and-docs/README.md) | done | 9 | Sample trees, user guide and README screenshots. |
-| [`mcp-server`](in-validation/mcp-server/README.md) | in-validation | — | MCP server on stdio (`treegen mcp`): 27 tools, resources and prompts implemented; real-client check open. |
-| [`desktop-app`](recheck-in-future/desktop-app/README.md) | recheck-in-future | — | `askrgarden` + `askrgarden-cli` with PyInstaller, released by a manual GitHub Actions workflow as a Windows installer, a macOS `.dmg` and zips: delivered; signing, file association and non-Windows desktop checks left. |
+| [`mcp-server`](in-validation/mcp-server/README.md) | in-validation | — | MCP server on stdio (`askrgarden-cli mcp`): 27 tools, resources and prompts implemented; real-client check open. |
+| [`desktop-app`](recheck-in-future/desktop-app/README.md) | recheck-in-future | — | `askrgarden` + `askrgarden-cli` with PyInstaller, released by a manual GitHub Actions workflow as a Windows installer, a macOS `.dmg` and zips: delivered, with `askrgarden-cli` on the PATH; signing, file association and non-Windows desktop checks left. |
 | [`web-publication`](pending/web-publication/README.md) | pending | — | Public web version (design only). |
 | [`impostor-other-formats`](in-validation/impostor-other-formats/README.md) | in-validation | — | Impostor card in FBX, OBJ and USDA exports: implemented; the FBX card joins the LOD Group in Unity 6000.6 (batch check), OBJ and USD not opened in a DCC yet. |
 | [`vegetation-shader-research`](done/vegetation-shader-research/README.md) | done | — | Study of what the vegetation and impostor shaders need, with a first-version feature cut: `knowledge/research/vegetation-shaders.md`. |

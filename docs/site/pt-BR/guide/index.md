@@ -7,8 +7,8 @@ de jogos leem.
 
 ![O editor com uma árvore, seu grafo e suas propriedades](/images/editor.png)
 
-A linha de comando, o pacote Python e os arquivos de projeto mantêm o nome curto **treegen**: `treegen export`,
-`oak.treegen.json`. AskrGarden é o nome do produto.
+AskrGarden é o nome do produto; a linha de comando dele é o `askrgarden-cli` (`askrgarden-cli export`). Os
+arquivos de projeto mantêm o nome curto **treegen**: `oak.treegen.json`.
 
 ## O que você recebe {#what-you-get}
 
@@ -33,7 +33,7 @@ A linha de comando, o pacote Python e os arquivos de projeto mantêm o nome curt
 ```
 
 Todo front end chama o mesmo núcleo. O editor nunca gera geometria por conta própria: ele pede ao núcleo e mostra o
-resultado. Por isso uma exportação do editor e o `treegen export` no mesmo arquivo dão os mesmos bytes.
+resultado. Por isso uma exportação do editor e o `askrgarden-cli export` no mesmo arquivo dão os mesmos bytes.
 
 ## Três ideias para guardar {#three-ideas}
 

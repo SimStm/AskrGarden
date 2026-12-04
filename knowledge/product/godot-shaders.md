@@ -29,7 +29,7 @@ Source: `engine/godot/` (user guide: `engine/godot/README.md`). Maths: formula s
 ## Install
 
 Copy the folder to `res://addons/askrgarden/`, enable the plugin, set **Import Script** of the GLB to
-`askr_import.gd`, place an `AskrWind` node. Export with `treegen export -f glb --impostor` and keep the sidecar and the
+`askr_import.gd`, place an `AskrWind` node. Export with `askrgarden-cli export -f glb --impostor` and keep the sidecar and the
 impostor PNGs beside the GLB.
 
 ## Contract

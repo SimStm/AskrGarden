@@ -1,6 +1,6 @@
 """Node registry: the single source of ports, params, defaults, ranges and bilingual help.
 
-``treegen nodes --json`` and ``GET /api/nodes`` publish ``catalog()``; the editor builds its panels from it
+``askrgarden-cli nodes --json`` and ``GET /api/nodes`` publish ``catalog()``; the editor builds its panels from it
 (knowledge/rules/node-registry.md).
 """
 

@@ -653,4 +653,3 @@ html[data-theme="light"] .about-logos img { filter: invert(1); }
 .fb-star.on { color: #f2b632; }
 .fb-check { display: flex; align-items: center; gap: 7px; cursor: pointer; color: var(--muted); }
 .fb-check input { width: 15px; height: 15px; min-height: 0; accent-color: var(--accent); }
-.fb-privacy { font-size: 11px; }

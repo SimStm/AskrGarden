@@ -9,24 +9,23 @@ OpenAI's Codex CLI, its IDE extension and its desktop app share one configuratio
 From a terminal:
 
 ```sh
-codex mcp add treegen -- /path/to/TreeGenerator/treegen.sh mcp --root /home/you/trees
+codex mcp add askrgarden -- /Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli mcp --root /Users/you/trees
 ```
 
 Or write the entry in `config.toml` yourself:
 
 ```toml
-[mcp_servers.treegen]
-command = "/path/to/TreeGenerator/treegen.sh"
-args = ["mcp", "--root", "/home/you/trees"]
+[mcp_servers.askrgarden]
+command = "/Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli"
+args = ["mcp", "--root", "/Users/you/trees"]
 ```
 
 On Windows (single quotes keep the backslashes as they are):
 
 ```toml
-[mcp_servers.treegen]
-command = 'C:\path\to\TreeGenerator\.venv\Scripts\python.exe'
-args = ["-m", "treegen", "mcp", "--root", 'C:\Users\you\Trees']
-env = { PYTHONPATH = 'C:\path\to\TreeGenerator' }
+[mcp_servers.askrgarden]
+command = 'C:\Users\you\AppData\Local\Programs\AskrGarden\askrgarden-cli.exe'
+args = ["mcp", "--root", 'C:\Users\you\Trees']
 ```
 
 Other keys you may need: `cwd`, `startup_timeout_sec` (default 10) and `tool_timeout_sec` (default 60). An export

@@ -3,7 +3,7 @@
 ``treegen/layouts.json`` maps a layout key (``preset:<name>``, ``species:<id>``) to ``{node id: [x, y]}``. It is
 written by ``node scripts/layout_samples.mjs``, which runs the editor's own automatic layout (ELK, the options of
 ``web/src/graphLayout.ts``) over the built documents. ``new_document(..., layout=key)`` applies it, so
-``treegen new``, the editor's New-from-preset, ``scripts/make_samples.py`` and ``scripts/make_library.py`` all produce
+``askrgarden-cli new``, the editor's New-from-preset, ``scripts/make_samples.py`` and ``scripts/make_library.py`` all produce
 the same tidy documents and ``samples/`` stays in step with the code. Positions are editor state only: they never
 change geometry. A node missing from the table keeps the position the generator gave it.
 """

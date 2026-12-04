@@ -7,7 +7,25 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-Nothing yet.
+OKF: [`knowledge/changes/2026-12-04/cli-name-path-and-download-readme`](knowledge/changes/2026-12-04/cli-name-path-and-download-readme/README.md).
+
+### Added
+
+- `askrgarden-cli` on the PATH: a ticked-by-default option in the Windows installer (removed again on uninstall),
+  `add-to-path.cmd` in the Windows zip, `add-to-path.sh` in the macOS and Linux zips and *Add askrgarden-cli to
+  PATH.command* in the macOS disk image; each is checked by the release workflow.
+- The downloads carry a short user README (`packaging/README.md`, English and Portuguese).
+
+### Changed
+
+- The command line is called `askrgarden-cli` everywhere: *Copy CLI*, the export dialog, the status bar, help texts,
+  the README, the documentation site and the MCP set-up pages (which now point at the installed program).
+  `treegen.cmd` / `treegen.sh` stay as aliases; project files keep `.treegen.json`.
+- The zips no longer include the repository's README, CHANGELOG and licence.
+
+### Removed
+
+- The feedback dialog's note naming the API host and the fields sent.
 
 ## [1.1.0] - 2026-12-04
 

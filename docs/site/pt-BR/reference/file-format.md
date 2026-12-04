@@ -2,7 +2,7 @@
 
 Um projeto é **um documento JSON** chamado `<name>.treegen.json`. Ele guarda o grafo inteiro, os materiais e os
 padrões de exportação. As texturas ficam de fora, referenciadas por caminhos relativos. Você pode lê-lo, comparar
-versões dele no Git e editá-lo em qualquer editor de texto; `treegen validate` o confere.
+versões dele no Git e editá-lo em qualquer editor de texto; `askrgarden-cli validate` o confere.
 
 ## Por que um documento JSON {#why}
 
@@ -72,9 +72,9 @@ arquivo mais novo que o programa é recusado, com uma mensagem clara.
 ## Conferir um arquivo {#validate}
 
 ```powershell
-.\treegen.cmd validate my.treegen.json          # erros com o id do node e o campo
-.\treegen.cmd validate my.treegen.json --json   # o mesmo, em JSON para ferramentas
-.\treegen.cmd nodes --json                      # o catálogo de nodes com um JSON Schema por node
+.\askrgarden-cli.cmd validate my.treegen.json          # erros com o id do node e o campo
+.\askrgarden-cli.cmd validate my.treegen.json --json   # o mesmo, em JSON para ferramentas
+.\askrgarden-cli.cmd nodes --json                      # o catálogo de nodes com um JSON Schema por node
 ```
 
 Problemas em nodes que não chegam à Saída da árvore são avisos, não erros ([Nodes soltos](../building/graph#detached)).
