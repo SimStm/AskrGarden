@@ -463,7 +463,9 @@ def test_saving_an_example_into_the_library_copies_its_textures_and_keeps_a_thum
         assert not rel.startswith("..") and (lib / "oaks" / rel).is_file()
     # the saved copy builds with its own textures and is not an example
     st, back = call(port, "GET", "/api/project?path=" + dest)
-    assert st == 200 and back["example"] is False and back["doc"] == res["doc"]
+    assert st == 200 and back["example"] is False
+    # saving stamps the running version in "generator"; an example may have been written by an older one
+    assert {**back["doc"], "generator": None} == {**res["doc"], "generator": None}
     st, info = call(port, "POST", "/api/build", {"doc": back["doc"], "path": dest, "lod": 0})
     assert st == 200 and info["ok"] and not [w for w in info["warnings"] if "not found" in w["message"]]
     # saving again in place copies nothing more

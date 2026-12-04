@@ -8,6 +8,7 @@ all species (~60 s more).
 from __future__ import annotations
 
 import os
+import re
 
 import pytest
 
@@ -86,13 +87,16 @@ def test_textures_binding():
 
 
 def test_library_files_match_the_code():
-    """samples/library is written by scripts/make_library.py; rerun it after changing treegen/species.py."""
+    """samples/library is written by scripts/make_library.py; rerun it after changing treegen/species.py.
+    The "generator" line is left out: a release raises the version without rewriting the samples."""
+    stamp = re.compile(r'"generator": "treegen [^"]*"')
     for sid, spec in species.SPECIES.items():
         path = os.path.join(LIBRARY, spec["category"], f"{sid}.treegen.json")
         assert os.path.isfile(path), path
         want = project.dumps(species.species_document(sid, textures_dir="../textures"))
         with open(path, encoding="utf-8") as f:
-            assert f.read() == want, f"{path} is stale: run scripts/make_library.py"
+            got = f.read()
+        assert stamp.sub("", got) == stamp.sub("", want), f"{path} is stale: run scripts/make_library.py"
 
 
 def test_library_project_finds_its_textures():
