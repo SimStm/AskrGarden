@@ -16,6 +16,8 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  BookOpen,
+  HardDrive,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -76,7 +78,13 @@ const S = {
   nodes: { pt: "nós", en: "nodes" },
   nProjects: { pt: "projetos", en: "projects" },
   nFolders: { pt: "pastas", en: "folders" },
-  workdir: { pt: "pasta de trabalho", en: "working folder" },
+  workdir: { pt: "pasta das árvores", en: "trees folder" },
+  examples: { pt: "Exemplos", en: "Examples" },
+  browse: { pt: "Abrir do computador…", en: "Open from the computer…" },
+  emptyLib: {
+    pt: "Nenhuma árvore salva ainda. Comece por um modelo ou por um exemplo e salve: ela aparece aqui.",
+    en: "No saved trees yet. Start from a template or an example and save: it shows up here.",
+  },
   noTpl: { pt: "Nenhum modelo disponível.", en: "No templates available." },
   other: { pt: "Outros", en: "Other" },
   folders: { pt: "Pastas", en: "Folders" },
@@ -85,6 +93,7 @@ const s = (lang: Lang, k: keyof typeof S) => S[k][lang];
 
 const ALL = "*";
 const RECENT = "@recent";
+const EXAMPLES = "@examples";
 const EXT = ".treegen.json";
 
 type Props = {
@@ -95,6 +104,8 @@ type Props = {
   onClose: () => void;
   onOpen: (path: string) => void;
   onNew: (preset: string) => void;
+  /** open a tree from any folder of the computer */
+  onBrowse: () => void;
 };
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -172,14 +183,14 @@ function MenuItems({ M, p, lang, folders, isCurrent, act }: { M: Menu; p: Galler
       <M.Item className="menu-item" onSelect={() => act.open(p)}>
         {s(lang, "open")}
       </M.Item>
-      <M.Item className="menu-item" disabled={isCurrent} onSelect={() => act.rename(p)}>
+      <M.Item className="menu-item" disabled={isCurrent || p.example} onSelect={() => act.rename(p)}>
         {s(lang, "rename")}
       </M.Item>
       <M.Item className="menu-item" onSelect={() => act.duplicate(p)}>
         {s(lang, "duplicate")}
       </M.Item>
       <M.Sub>
-        <M.SubTrigger className="menu-item">
+        <M.SubTrigger className="menu-item" disabled={p.example}>
           {s(lang, "moveTo")}
           <ChevronRight size={12} className="gal-sub-arrow" />
         </M.SubTrigger>
@@ -194,7 +205,7 @@ function MenuItems({ M, p, lang, folders, isCurrent, act }: { M: Menu; p: Galler
         </M.Portal>
       </M.Sub>
       <M.Separator className="menu-sep" />
-      <M.Item className="menu-item danger" disabled={isCurrent} onSelect={() => act.remove(p)}>
+      <M.Item className="menu-item danger" disabled={isCurrent || p.example} onSelect={() => act.remove(p)}>
         {s(lang, "del")}
       </M.Item>
     </>
@@ -303,7 +314,7 @@ function SideRow({ id, drop, active, depth = 0, icon, label, count, toggle, onCl
 
 // ---- the dialog -----------------------------------------------------------------------------------------------------
 
-export default function Gallery({ open, tab: tabProp, lang, current, onClose, onOpen, onNew }: Props) {
+export default function Gallery({ open, tab: tabProp, lang, current, onClose, onOpen, onNew, onBrowse }: Props) {
   const prefs = usePrefs();
   const { view, sort, size } = prefs.gallery;
   const [tab, setTab] = useState(tabProp);
@@ -347,6 +358,9 @@ export default function Gallery({ open, tab: tabProp, lang, current, onClose, on
   }, [open, tabProp, load]);
 
   const projects = data?.projects ?? [];
+  const examples = useMemo(() => data?.examples ?? [], [data]);
+  /** full path of something inside the library (the server takes full paths for files outside the app folder) */
+  const full = (rel: string) => (data ? (rel ? `${data.root.replace(/\/$/, "")}/${rel}` : data.root) : rel);
   const folders = useMemo(() => data?.folders ?? [], [data]);
   const tree = useMemo(() => buildTree(folders), [folders]);
 
@@ -357,6 +371,8 @@ export default function Gallery({ open, tab: tabProp, lang, current, onClose, on
     if (folder === RECENT) {
       const byPath = new Map(projects.map((p) => [p.path, p]));
       list = recentPaths.map((r) => byPath.get(r)).filter((p): p is GalleryProject => !!p);
+    } else if (folder === EXAMPLES) {
+      list = examples;
     } else if (folder !== ALL) {
       list = projects.filter((p) => inFolder(p, folder));
     }
@@ -367,7 +383,7 @@ export default function Gallery({ open, tab: tabProp, lang, current, onClose, on
     else if (sort === "folder") sorted.sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name));
     else sorted.sort((a, b) => a.name.localeCompare(b.name));
     return sorted;
-  }, [projects, folder, query, sort, recentPaths]);
+  }, [projects, examples, folder, query, sort, recentPaths]);
 
   const recentCount = useMemo(() => {
     const set = new Set(projects.map((p) => p.path));
@@ -399,19 +415,20 @@ export default function Gallery({ open, tab: tabProp, lang, current, onClose, on
   const act: Actions = {
     open: (p) => onOpen(p.path),
     rename: async (p) => {
-      if (p.path === current) return;
+      if (p.path === current || p.example) return;
       const file = await askName(s(lang, "newName"), baseName(p.file));
-      if (file && file !== p.file) void run("rename", p.path, joinPath(p.folder, file));
+      if (file && file !== p.file) void run("rename", p.path, full(joinPath(p.folder, file)));
     },
     duplicate: async (p) => {
-      const file = await askName(s(lang, "copyName"), baseName(p.file) + "_copy");
-      if (file) void run("duplicate", p.path, joinPath(p.folder, file));
+      // the copy of an example lands in the user's folder
+      const file = await askName(s(lang, "copyName"), baseName(p.file) + (p.example ? "" : "_copy"));
+      if (file) void run("duplicate", p.path, full(joinPath(p.example ? "" : p.folder, file)));
     },
     move: (p, f) => {
-      if (f !== p.folder) void run("move", p.path, joinPath(f, p.file));
+      if (!p.example && f !== p.folder) void run("move", p.path, full(joinPath(f, p.file)));
     },
     remove: async (p) => {
-      if (p.path === current) return;
+      if (p.path === current || p.example) return;
       const ok = await confirmBox({ title: s(lang, "delTitle"), message: `${p.name}. ${s(lang, "delMsg")}`, ok: s(lang, "del"), cancel: s(lang, "cancel"), danger: true });
       if (ok) void run("delete", p.path);
     },
@@ -421,7 +438,7 @@ export default function Gallery({ open, tab: tabProp, lang, current, onClose, on
     const v = await promptBox({ title: s(lang, "newFolder"), message: s(lang, "folderName"), value: "", ok: s(lang, "ok"), cancel: s(lang, "cancel") });
     const name = v?.trim().replace(/\s+/g, "_").replace(/[^A-Za-z0-9._-]/g, "");
     if (!name) return;
-    void run("mkdir", joinPath(folder === ALL || folder === RECENT ? "" : folder, name));
+    void run("mkdir", full(joinPath(folder.startsWith("@") || folder === ALL ? "" : folder, name)));
   };
 
   const onDragStart = (e: DragStartEvent) => setDragging(projects.find((p) => p.path === e.active.id) ?? null);
@@ -494,6 +511,9 @@ export default function Gallery({ open, tab: tabProp, lang, current, onClose, on
           <aside className="gal-side" role="tree" aria-label={s(lang, "folders")}>
             <SideRow id={ALL} drop="" active={folder === ALL} label={s(lang, "all")} count={projects.length} icon={<TreePine size={14} />} onClick={() => setFolder(ALL)} />
             <SideRow id={RECENT} active={folder === RECENT} label={s(lang, "recent")} count={recentCount} icon={<Clock size={14} />} onClick={() => setFolder(RECENT)} />
+            {examples.length > 0 && (
+              <SideRow id={EXAMPLES} active={folder === EXAMPLES} label={s(lang, "examples")} count={examples.length} icon={<BookOpen size={14} />} onClick={() => setFolder(EXAMPLES)} />
+            )}
             <div className="gal-side-sep" />
             {tree.map((n) => renderNode(n, 0))}
           </aside>
@@ -521,6 +541,9 @@ export default function Gallery({ open, tab: tabProp, lang, current, onClose, on
                   onChange={(e) => setPrefs((p) => ({ gallery: { ...p.gallery, size: Number(e.target.value) } }))} />
               )}
               <span className="gal-grow" />
+              <button type="button" onClick={onBrowse} data-gallery="browse">
+                <HardDrive size={14} /> {s(lang, "browse")}
+              </button>
               <IconBtn label={s(lang, "newFolder")} onClick={() => void newFolder()}>
                 <FolderPlus size={15} />
               </IconBtn>
@@ -541,7 +564,7 @@ export default function Gallery({ open, tab: tabProp, lang, current, onClose, on
               {visible.length === 0 ? (
                 <div className="gal-center">
                   <TreePine size={34} className="gal-ph" />
-                  <span>{s(lang, query ? "noHits" : "empty")}</span>
+                  <span>{s(lang, query ? "noHits" : projects.length || folder === EXAMPLES ? "empty" : "emptyLib")}</span>
                 </div>
               ) : (
                 <div className={view === "grid" ? "gal-grid" : "gal-list"} role="listbox" style={{ "--gal-size": `${size}px` } as React.CSSProperties}>

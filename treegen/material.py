@@ -52,6 +52,7 @@ class Material:
     atlas: tuple = ((0.0, 0.0, 1.0, 1.0),)  # leaf atlas regions (u0, v0, u1, v1), v down as in glTF
     translucency_factor: float = 0.0
     source_manifest: str | None = None
+    wrap: str = ""  # sampler wrap hint for writers: repeat | clamp | "" (auto: clamp for cutouts, repeat otherwise)
 
     def key(self) -> str:
         return self.name
@@ -72,6 +73,7 @@ class Material:
             "atlas": [list(r) for r in self.atlas],
             "translucency_factor": self.translucency_factor,
             **({"pbrgen_manifest": self.source_manifest} if self.source_manifest else {}),
+            **({"wrap": self.wrap} if self.wrap else {}),
         }
 
 

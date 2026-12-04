@@ -15,18 +15,59 @@ def _target(fmt: str) -> str:
     return "gltf" if fmt in ("glb", "gltf") else fmt
 
 
-def write_all(result, fmts: list[str], out_dir: str, fbx_via: str = "native", textures: bool = True) -> dict:
+def write_all(result, fmts: list[str], out_dir: str, fbx_via: str = "native", textures: bool = True,
+              atlas: bool = False, cards: dict | None = None, manifest: bool = True) -> dict:
     """``textures=False``: no texture file is written and materials carry factors only (writers get no
-    ``TextureExporter``); an impostor is left out, since its atlases are textures."""
+    ``TextureExporter``); an impostor is left out, since its atlases are textures.
+
+    ``atlas=True``: merge all materials into one material with one texture set and the meshes of each LOD into one
+    mesh (``treegen.atlas``); the layout goes to ``<name>_export.json`` under ``"atlas"``. ``cards``: vegetation
+    cards ``{"planes": 1-4, "px": 128-2048, "only": bool}`` (``treegen.vegcards``): textured planes written as
+    ``<name>_Card.<ext>`` plus ``<name>_Card_BaseColor.png`` / ``_Normal.png``; ``only`` leaves the tree files out.
+    """
     os.makedirs(out_dir, exist_ok=True)
     files: list[str] = []
     listing: list[dict] = []
     warnings = list(result.warnings)
+    card_cfg = None
+    card_info = None
+    card_files: list[str] = []
+    if cards:
+        from .vegcards import normalize_options
+
+        card_cfg = normalize_options(cards)
+        if not textures:
+            warnings.append({"node": None, "message": "vegetation cards left out: they are textures and textures "
+                                                      "are off"})
+            card_cfg = None
+        else:
+            from .vegcards import write_cards
+
+            card_info, card_files, card_warn = write_cards(result, card_cfg, fmts, out_dir, fbx_via)
+            warnings += card_warn
+    only_cards = bool(card_cfg and card_cfg["only"])
+    atlas_info = None
+    if atlas and not only_cards:
+        if not textures:
+            warnings.append({"node": None, "message": "atlas left out: it merges textures and textures are off"})
+        else:
+            from .atlas import build_atlas
+
+            merged, atlas_info, awarn = build_atlas(result)
+            warnings += awarn
+            if atlas_info is not None:
+                result = merged
+    if only_cards:
+        fmts_tree: list[str] = []
+        result = dataclasses.replace(result, impostor=None,
+                                     metadata={k: v for k, v in result.metadata.items() if k not in ("impostor", "lods")})
+    else:
+        fmts_tree = fmts
     if not textures and getattr(result, "impostor", None) is not None:
         meta = {k: v for k, v in result.metadata.items() if k != "impostor"}
         result = dataclasses.replace(result, impostor=None, metadata=meta)
         warnings.append({"node": None, "message": "impostor left out: its atlases are textures and textures are off"})
-    for fmt in fmts:
+    for fmt in fmts_tree:
         tex = TextureExporter(prefix=result.name, target=_target(fmt)) if textures else None
         base = os.path.join(out_dir, result.name)
         if fmt == "glb":
@@ -69,21 +110,26 @@ def write_all(result, fmts: list[str], out_dir: str, fbx_via: str = "native", te
     imp = getattr(result, "impostor", None)
     if imp is not None:
         files += imp.write(out_dir)
+    files += card_files
+    write_manifest = manifest
     manifest = {
         "format": "treegen-export",
         "generator": f"treegen {__version__}",
         **result.metadata,
         "files": sorted({os.path.basename(f) for f in files}),
-        "materials": {k: _material_json(v, textures) for k, v in sorted(result.materials.items())},
+        "materials": ({} if only_cards else {k: _material_json(v, textures) for k, v in
+                                             sorted(result.materials.items())}),
         "textures": listing,
         "formats": fmts,
         **({} if textures else {"textures_included": False}),
+        **({"cards": card_info} if card_info else {}),
     }
-    mpath = os.path.join(out_dir, f"{result.name}_export.json")
-    with open(mpath, "w", encoding="utf-8", newline="\n") as fh:
-        json.dump(_clean(manifest), fh, indent=2)
-        fh.write("\n")
-    files.append(mpath)
+    if write_manifest:
+        mpath = os.path.join(out_dir, f"{result.name}_export.json")
+        with open(mpath, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(_clean(manifest), fh, indent=2)
+            fh.write("\n")
+        files.append(mpath)
     seen, uniq = set(), []
     for f in files:
         if f not in seen:

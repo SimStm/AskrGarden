@@ -89,7 +89,7 @@ def _texture_shader(name: str, file: str, color_space: str, wrap: str, ind: str,
 
 def _material(mat, path: str, tex, ind: str) -> list[str]:
     leafy = mat.alpha_mode == "mask"
-    wrap = "clamp" if leafy else "repeat"
+    wrap = mat.wrap or ("clamp" if leafy else "repeat")
     shaders: list[str] = []
     inputs: list[str] = []
     r, g, b, a = mat.base_color_factor

@@ -21,6 +21,8 @@ export interface ImpostorOptions {
   frames: boolean;
   /** draw the impostor beside the mesh instead of in its place */
   compare: boolean;
+  /** tint the empty part of the quad, to see the card the engine draws */
+  quad?: boolean;
 }
 
 const VERT = /* glsl */ `
@@ -51,6 +53,7 @@ uniform int hemi;
 uniform int blend;
 uniform int parallax;
 uniform int showFrames;
+uniform int showQuad;
 uniform vec3 lightDir;
 uniform vec3 shift;
 varying vec3 vPos;
@@ -139,7 +142,11 @@ void main() {
   if (w.y <= 0.0) n1 = n0;
   if (w.z <= 0.0) n2 = n0;
   float alpha = c0.a * w.x + c1.a * w.y + c2.a * w.z;
-  if (alpha < 0.5) discard;
+  if (alpha < 0.5) {
+    if (showQuad == 0) discard;
+    gl_FragColor = vec4(0.95, 0.25, 0.75, 1.0) * 0.13; // the card's overdraw
+    return;
+  }
   // colour weighted by coverage so frames that miss this texel do not darken it
   vec3 wc = w * vec3(c0.a, c1.a, c2.a);
   float ws = max(wc.x + wc.y + wc.z, 1e-4);
@@ -183,12 +190,14 @@ export async function makeImpostor(meta: ImpostorMeta, colorUrl: string, ndUrl: 
       blend: { value: 1 },
       parallax: { value: 1 },
       showFrames: { value: 0 },
+      showQuad: { value: 0 },
       lightDir: { value: new THREE.Vector3(6, 12, 5).normalize() },
       shift: { value: new THREE.Vector3() },
     },
     vertexShader: VERT,
     fragmentShader: FRAG,
     side: THREE.DoubleSide,
+    premultipliedAlpha: true,
   });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
   quad.frustumCulled = false; // the vertex shader moves the quad
@@ -202,6 +211,12 @@ export function setImpostorOptions(quad: THREE.Mesh, o: ImpostorOptions) {
   u.blend.value = o.blend ? 1 : 0;
   u.parallax.value = o.parallax ? 1 : 0;
   u.showFrames.value = o.frames ? 1 : 0;
+  u.showQuad.value = o.quad ? 1 : 0;
+  const mat = quad.material as THREE.ShaderMaterial;
+  if (mat.transparent !== !!o.quad) {
+    mat.transparent = !!o.quad; // only the debug tint needs blending
+    mat.needsUpdate = true;
+  }
   const r = (quad.userData.impostor as ImpostorMeta).radius;
   (u.shift.value as THREE.Vector3).set(o.compare ? 2.1 * r : 0, 0, 0);
 }

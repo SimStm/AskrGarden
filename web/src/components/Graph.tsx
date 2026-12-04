@@ -13,16 +13,17 @@ import {
   type EdgeChangeset,
   type NodeChangeset,
 } from "@xyflow/react";
-import { ClipboardPaste, Copy, CopyPlus, LayoutGrid, Maximize, MousePointerSquareDashed, Plus, Trash2, Unplug } from "lucide-react";
+import { ChevronDown, ChevronRight, ClipboardPaste, Copy, CopyPlus, LayoutGrid, Map as MapIcon, Maximize, MousePointerSquareDashed, Plus, Trash2, Unplug } from "lucide-react";
 import { ContextMenu } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { api } from "../api";
 import { linearToHex } from "../color";
 import { connectionProblem, edgeId, reachesOutput, specOf, splitRef } from "../docOps";
 import { TYPE_COLORS, category, t, tr } from "../i18n";
-import type { Prefs } from "../prefs";
+import { CATEGORY_ICON, NodeIcon } from "../nodeIcons";
+import { setPrefs, type Prefs } from "../prefs";
 import type { Catalog, DocNode, Issue, Lang, TreeDoc } from "../types";
-import { Spinner } from "../ui";
+import { IconBtn, Spinner } from "../ui";
 import TreeNode, { type NodeActions, type NodePreview, type TreeFlowNode } from "./TreeNode";
 
 const nodeTypes = { tree: TreeNode };
@@ -388,7 +389,20 @@ export default function Graph(p: Props) {
               />
             )}
             <Controls showInteractive={false} />
-            {prefs.minimap && <MiniMap pannable zoomable nodeStrokeWidth={2} />}
+            {prefs.minimap && !prefs.minimapCollapsed && <MiniMap pannable zoomable nodeStrokeWidth={2} />}
+            {prefs.minimap && (
+              <Panel position="bottom-right" className={`minimap-toggle${prefs.minimapCollapsed ? " folded" : ""}`}>
+                <IconBtn
+                  side="left"
+                  label={t(lang, prefs.minimapCollapsed ? "showMinimap" : "hideMinimap")}
+                  data-graph="minimap-toggle"
+                  aria-expanded={!prefs.minimapCollapsed}
+                  onClick={() => setPrefs((p) => ({ graph: { ...p.graph, minimapCollapsed: !p.graph.minimapCollapsed } }))}
+                >
+                  {prefs.minimapCollapsed ? <MapIcon size={15} /> : <ChevronDown size={14} />}
+                </IconBtn>
+              </Panel>
+            )}
             <Panel position="top-right" className="graph-panel">
               <button type="button" onClick={layout} disabled={laying} data-graph="layout" title={t(lang, "autoLayout")}>
                 {laying ? <Spinner size={13} /> : <LayoutGrid size={13} />}
@@ -427,16 +441,22 @@ export default function Graph(p: Props) {
               <ContextMenu.Sub>
                 <ContextMenu.SubTrigger className="menu-item">
                   <Plus size={14} /> {t(lang, "addNode")}
+                  <ChevronRight size={13} className="menu-chev" />
                 </ContextMenu.SubTrigger>
                 <ContextMenu.Portal>
                   <ContextMenu.SubContent className="menu">
                     {byCategory.map(([cat, list]) => (
                       <ContextMenu.Sub key={cat}>
-                        <ContextMenu.SubTrigger className="menu-item">{category(lang, cat)}</ContextMenu.SubTrigger>
+                        <ContextMenu.SubTrigger className={`menu-item cat-${cat}`} data-add-category={cat}>
+                          <NodeIcon type={CATEGORY_ICON[cat] ?? ""} size={15} />
+                          {category(lang, cat)}
+                          <ChevronRight size={13} className="menu-chev" />
+                        </ContextMenu.SubTrigger>
                         <ContextMenu.Portal>
                           <ContextMenu.SubContent className="menu">
                             {list.map((n) => (
-                              <ContextMenu.Item key={n.type} className="menu-item" data-add={n.type} onSelect={() => p.onAddNode(n.type, menu.at)}>
+                              <ContextMenu.Item key={n.type} className={`menu-item cat-${cat}`} data-add={n.type} onSelect={() => p.onAddNode(n.type, menu.at)}>
+                                <NodeIcon type={n.type} size={15} />
                                 {tr(lang, n.label)}
                               </ContextMenu.Item>
                             ))}

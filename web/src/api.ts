@@ -44,11 +44,34 @@ export interface GalleryProject {
   bytes: number;
   nodes: number;
   error?: string;
+  /** one of the app's examples: opened as a starting point, saved elsewhere */
+  example?: boolean;
 }
 export interface Gallery {
+  /** the user's library folder (full path); `folder` of a project is relative to it */
   root: string;
   folders: string[];
   projects: GalleryProject[];
+  examples: GalleryProject[];
+  exists: boolean;
+}
+export interface Browse {
+  dir: string;
+  parent: string | null;
+  /** the asked folder when it does not exist (then `dir` is its nearest existing parent) */
+  missing: string | null;
+  dirs: string[];
+  files: { name: string; modified: number; bytes: number }[];
+  places: { id: string; path: string; label?: string }[];
+}
+export interface ServerSettings {
+  library: string;
+  library_default: string;
+  library_exists: boolean;
+  library_fixed: boolean;
+  root: string;
+  examples: string | null;
+  settings_file: string;
 }
 export interface ExportResult {
   delivery: "folder" | "download";
@@ -65,12 +88,25 @@ export interface ExportOptions {
   textures: boolean;
   delivery: "folder" | "download";
   archive: "auto" | "zip";
+  /** pack every material's maps into one texture set, with the UVs remapped */
+  atlas?: boolean;
+  /** crossed vegetation cards drawn from the tree: 0 = none, 1-4 planes */
+  cards?: number;
+  cardPx?: number;
+  cardsOnly?: boolean;
 }
 
 export const api = {
   nodes: () => call<Catalog>("GET", "/api/nodes"),
   presets: () =>
-    call<{ presets: string[]; version: string; root: string; categories?: Record<string, string> }>("GET", "/api/presets"),
+    call<{ presets: string[]; version: string; root: string; library: string; categories?: Record<string, string> }>("GET", "/api/presets"),
+  settings: () => call<ServerSettings>("GET", "/api/settings"),
+  /** the folder where trees are saved and exported; "" = back to the default (Documents/AskrGarden) */
+  setLibrary: (library: string) => call<ServerSettings>("POST", "/api/settings", { library }),
+  /** one folder of this computer, for the file dialogs; `ext`: the files to list ("" = folders only) */
+  browse: (dir: string, ext: string) => call<Browse>("GET", "/api/browse" + q({ dir: dir || undefined, ext: ext || undefined })),
+  /** show a folder in the system's file manager */
+  reveal: (path: string) => call<{ ok: boolean; path: string }>("POST", "/api/reveal", { path }),
   newDoc: (preset: string, name?: string) => call<{ doc: TreeDoc }>("POST", "/api/new", { preset, name }),
   projects: () => call<{ projects: string[] }>("GET", "/api/projects"),
   gallery: () => call<Gallery>("GET", "/api/gallery"),
@@ -89,10 +125,10 @@ export const api = {
     if (!res.ok) throw new ApiError(out.error ?? `HTTP ${res.status}`);
     return out as { path: string; root_path: string; bytes: number; reused: boolean };
   },
-  open: (path: string) => call<{ path: string; doc: TreeDoc }>("GET", "/api/project" + q({ path })),
+  open: (path: string) => call<{ path: string; doc: TreeDoc; example?: boolean }>("GET", "/api/project" + q({ path })),
   /** `from`: the file the document came from (null: never saved). Relative file paths are rewritten when the folder changes. */
   save: (path: string, doc: TreeDoc, from: string | null) =>
-    call<{ path: string; saved: boolean; rewritten: number; doc?: TreeDoc }>("POST", "/api/project", { path, doc, from }),
+    call<{ path: string; saved: boolean; rewritten: number; copied?: string[]; doc?: TreeDoc }>("POST", "/api/project", { path, doc, from }),
   validate: (doc: TreeDoc) => call<{ ok: boolean; errors: Issue[] }>("POST", "/api/validate", { doc }),
   build: (doc: TreeDoc, path: string | null, lod: number, signal?: AbortSignal) =>
     call<BuildInfo>("POST", "/api/build", { doc, path, lod }, signal),
@@ -110,6 +146,8 @@ export const api = {
       textures: o.textures,
       delivery: o.delivery,
       archive: o.archive,
+      atlas: !!o.atlas && o.textures,
+      cards: o.cards && o.textures ? { planes: o.cards, px: o.cardPx ?? 512, only: !!o.cardsOnly } : undefined,
     }),
   importFile: (path: string, project: string | null) =>
     call<Record<string, unknown>>("POST", "/api/import", { path, project }),

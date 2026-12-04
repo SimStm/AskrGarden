@@ -1,8 +1,12 @@
 """Local editor server (standard library only). Binds to 127.0.0.1; single user, no accounts.
 
 Every route goes through ``treegen.api`` (knowledge/rules/one-pipeline.md). Contract: knowledge/product/web-editor.md.
-Files are read and written only under the working folder (``root``); requests whose Host is not local are refused
-(protection against DNS rebinding from a web page).
+
+Two folders: the *app folder* (``root``: examples, bundled textures, the base of unsaved documents) and the user's
+*library* (default ``<Documents>/AskrGarden``, kept in the settings file), where trees are saved and exported.
+A path in a request is relative to the app folder (and confined to it) or absolute (anywhere on this computer, as a
+desktop application would allow). Requests whose Host or Origin is not local are refused (protection against DNS
+rebinding and against other web pages calling the server).
 """
 
 from __future__ import annotations
@@ -37,6 +41,10 @@ SKIP_DIRS = {".git", ".venv", ".cache", "node_modules", "__pycache__", "dist"}
 GALLERY_SKIP = SKIP_DIRS | {".trash", "out"}
 MAX_BODY = 64 * 1024 * 1024
 PROJECT_EXT = ".treegen.json"
+THUMB_EXT = ".treegen.png"  # the saved thumbnail of a project, beside it
+FILE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".glb", ".gltf", ".bin", ".obj", ".mtl", ".fbx")  # GET /api/file
+MESH_EXTS = (".glb", ".gltf", ".obj", ".fbx")
+APP_NAME = "AskrGarden"
 UPLOAD_EXTS = {"texture": (".png",), "mesh": (".glb", ".gltf", ".obj", ".fbx"), "manifest": (".json",)}
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -57,27 +65,132 @@ class ApiError(Exception):
         self.extra = extra or {}
 
 
+def _is_abs(rel: str) -> bool:
+    return os.path.isabs(rel) or rel.startswith(("/", "\\")) or (len(rel) > 1 and rel[1] == ":")
+
+
+def _inside(p: Path, folder: Path) -> bool:
+    return p == folder or folder in p.parents
+
+
+def documents_dir() -> Path:
+    """The user's Documents folder on this system (the home folder when there is none)."""
+    home = Path.home()
+    if sys.platform == "win32":
+        try:  # the real location (it may be redirected, for example to OneDrive)
+            import winreg
+
+            key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+                p = Path(os.path.expandvars(str(winreg.QueryValueEx(k, "Personal")[0])))
+            if p.is_dir():
+                return p
+        except (OSError, ImportError):
+            pass
+    elif sys.platform != "darwin":
+        cfg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "user-dirs.dirs"
+        try:
+            for line in cfg.read_text(encoding="utf-8").splitlines():
+                if line.startswith("XDG_DOCUMENTS_DIR="):
+                    p = Path(line.split("=", 1)[1].strip().strip('"').replace("$HOME", str(home)))
+                    if p.is_dir():
+                        return p
+        except OSError:
+            pass
+    d = home / "Documents"
+    return d if d.is_dir() else home
+
+
+def default_config_dir() -> Path:
+    """Where the settings file lives: ``ASKRGARDEN_CONFIG_DIR`` or the system's per-user configuration folder."""
+    env = os.environ.get("ASKRGARDEN_CONFIG_DIR")
+    if env:
+        return Path(env)
+    home = Path.home()
+    if sys.platform == "win32":
+        return Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming") / APP_NAME
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / APP_NAME
+    return Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / APP_NAME.lower()
+
+
 class State:
-    def __init__(self, root: str):
+    def __init__(self, root: str, library: str | None = None, config_dir: str | None = None):
         self.root = Path(root).resolve()
+        self.config_dir = Path(config_dir).resolve() if config_dir else default_config_dir()
+        self.fixed_library = Path(library).resolve() if library else None  # --library / tests: not a setting
+        self.settings: dict = {}
+        try:
+            data = json.loads((self.config_dir / "settings.json").read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                self.settings = data
+        except (OSError, ValueError):
+            pass
+        self.thumb_jobs: dict[str, int] = {}  # project path -> latest save number (older jobs give up)
         self.lock = threading.Lock()  # the graph cache is not thread-safe: one build at a time
         self.thumb_slots = threading.Semaphore(2)  # thumbnails use a private cache; cap parallel renders
         self.blobs: OrderedDict[str, tuple[bytes, str]] = OrderedDict()  # preview GLBs and impostor atlases
 
     # ---- paths ---------------------------------------------------------------------------------------------------
 
+    @property
+    def library(self) -> Path:
+        """The user's folder for saved trees and exports."""
+        if self.fixed_library is not None:
+            return self.fixed_library
+        saved = self.settings.get("library")
+        if isinstance(saved, str) and saved and _is_abs(saved):
+            return Path(saved)
+        return documents_dir() / APP_NAME
+
+    def set_library(self, path: str) -> Path:
+        if not isinstance(path, str) or not _is_abs(path):
+            raise ApiError(400, "the default folder must be a full path")
+        p = Path(path).resolve()
+        try:
+            p.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise ApiError(400, f"cannot create the folder: {e.strerror or e}")
+        self.fixed_library = None
+        self.settings["library"] = p.as_posix()
+        try:
+            self.config_dir.mkdir(parents=True, exist_ok=True)
+            tmp = self.config_dir / f"settings.{os.getpid()}.tmp"
+            tmp.write_text(json.dumps(self.settings, indent=2) + "\n", encoding="utf-8")
+            os.replace(tmp, self.config_dir / "settings.json")
+        except OSError as e:
+            raise ApiError(500, f"cannot write the settings file: {e.strerror or e}")
+        return p
+
+    @property
+    def examples(self) -> Path | None:
+        """The app folder's examples, when they are not part of the library itself."""
+        d = self.root / "samples"
+        return d if d.is_dir() and not _inside(d, self.library) else None
+
+    def is_example(self, p: Path) -> bool:
+        ex = self.examples
+        return ex is not None and _inside(p, ex)
+
     def resolve(self, rel: str | None, must_exist: bool = True) -> Path:
         if not rel:
             raise ApiError(400, "missing path")
-        p = (self.root / rel).resolve() if not os.path.isabs(rel) else Path(rel).resolve()
-        if p != self.root and self.root not in p.parents:
-            raise ApiError(403, f"path outside the working folder: {rel}")
+        if _is_abs(rel):
+            p = Path(rel).resolve()
+        else:
+            p = (self.root / rel).resolve()
+            if p != self.root and self.root not in p.parents:
+                raise ApiError(403, f"path outside the working folder: {rel}")
         if must_exist and not p.exists():
             raise ApiError(404, f"not found: {rel}")
         return p
 
     def rel(self, p: Path | str) -> str:
-        return os.path.relpath(Path(p).resolve(), self.root).replace("\\", "/")
+        """Relative to the app folder when inside it, else the full path (forward slashes)."""
+        p = Path(p).resolve()
+        if _inside(p, self.root):
+            return os.path.relpath(p, self.root).replace("\\", "/")
+        return p.as_posix()
 
     def base_dir(self, project_path: str | None) -> str:
         """Folder that relative texture paths of a project are resolved from."""
@@ -108,7 +221,85 @@ def r_nodes(st, q, body):
 
 def r_presets(st, q, body):
     return {"presets": api.presets(), "version": api.version(), "root": str(st.root),
-            "categories": api.preset_categories()}
+            "library": st.library.as_posix(), "categories": api.preset_categories()}
+
+
+def _places(st) -> list[dict]:
+    """Shortcuts for the file dialogs: the library, the usual user folders, the examples and the drives."""
+    home = Path.home()
+    out = [{"id": "library", "path": st.library.as_posix()}]
+    docs = documents_dir()
+    for pid, p in (("documents", docs), ("desktop", home / "Desktop"), ("downloads", home / "Downloads"),
+                   ("home", home)):
+        if p.is_dir() and all(x["path"] != p.as_posix() for x in out):
+            out.append({"id": pid, "path": p.as_posix()})
+    if st.examples is not None:
+        out.append({"id": "examples", "path": st.examples.as_posix()})
+    if sys.platform == "win32":
+        for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+            if os.path.exists(f"{c}:\\"):
+                out.append({"id": "drive", "path": f"{c}:/", "label": f"{c}:"})
+    else:
+        out.append({"id": "drive", "path": "/", "label": "/"})
+    return out
+
+
+def r_settings_get(st, q, body):
+    return {"library": st.library.as_posix(), "library_default": (documents_dir() / APP_NAME).as_posix(),
+            "library_exists": st.library.is_dir(), "library_fixed": st.fixed_library is not None,
+            "root": st.root.as_posix(), "examples": st.examples.as_posix() if st.examples else None,
+            "settings_file": (st.config_dir / "settings.json").as_posix()}
+
+
+def r_settings_set(st, q, body):
+    if "library" in body:
+        st.set_library(body["library"] or (documents_dir() / APP_NAME).as_posix())
+    return r_settings_get(st, q, body)
+
+
+def r_browse(st, q, body):
+    """One folder of this computer for the open / save / choose-folder dialogs (folders, and files of ``ext``)."""
+    raw = q.get("dir") or ""
+    if raw and not _is_abs(raw):
+        raise ApiError(400, "dir must be a full path")
+    want = Path(raw).resolve() if raw else st.library
+    d = next((c for c in (want, *want.parents) if c.is_dir()), Path.home())  # the library may not exist yet
+    exts = tuple(e.strip().lower() for e in (q.get("ext") or "").split(",") if e.strip())
+    dirs, files = [], []
+    try:
+        with os.scandir(d) as it:
+            for e in it:
+                if e.name.startswith((".", "$")):
+                    continue
+                try:
+                    if e.is_dir():
+                        dirs.append(e.name)
+                    elif exts and e.name.lower().endswith(exts):
+                        info = e.stat()
+                        files.append({"name": e.name, "modified": info.st_mtime, "bytes": info.st_size})
+                except OSError:
+                    continue
+    except OSError as e:
+        raise ApiError(403, f"cannot read this folder: {e.strerror or e}")
+    return {"dir": d.as_posix(), "parent": d.parent.as_posix() if d.parent != d else None,
+            "missing": want.as_posix() if d != want else None,
+            "dirs": sorted(dirs, key=str.lower), "files": sorted(files, key=lambda f: f["name"].lower()),
+            "places": _places(st)}
+
+
+def r_reveal(st, q, body):
+    """Show a folder (or the folder of a file) in the system's file manager."""
+    p = st.resolve(body.get("path"))
+    folder = p if p.is_dir() else p.parent
+    try:
+        if sys.platform == "win32":
+            os.startfile(str(folder))  # noqa: S606 - a folder, opened by the user's own file manager
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(folder)],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        raise ApiError(500, f"cannot open the folder: {e.strerror or e}")
+    return {"ok": True, "path": folder.as_posix()}
 
 
 def r_new(st, q, body):
@@ -127,11 +318,12 @@ def r_projects(st, q, body):
     return {"projects": found}
 
 
-def _project_card(st, path: Path) -> dict:
-    rel = st.rel(path)
+def _project_card(st, path: Path, base: Path | None = None) -> dict:
+    """``folder`` is relative to ``base`` (the library or the examples folder); ``path`` is what the API takes."""
+    folder = os.path.relpath(path.parent, base or st.root).replace("\\", "/")
     stat = path.stat()
-    card = {"path": rel, "name": path.name[: -len(PROJECT_EXT)], "file": path.name,
-            "folder": rel.rsplit("/", 1)[0] if "/" in rel else "", "species": "", "modified": stat.st_mtime,
+    card = {"path": st.rel(path), "name": path.name[: -len(PROJECT_EXT)], "file": path.name,
+            "folder": "" if folder == "." else folder, "species": "", "modified": stat.st_mtime,
             "bytes": stat.st_size, "nodes": 0}
     try:
         doc = project.load(path)
@@ -154,13 +346,14 @@ def r_gallery(st, q, body):
     empty folders of unrelated trees (a docs or knowledge folder).
     """
     projects, folders, empty = [], set(), []
-    for dirpath, dirnames, filenames in os.walk(st.root):
+    lib = st.library
+    for dirpath, dirnames, filenames in os.walk(lib):
         dirnames[:] = sorted(d for d in dirnames if d not in GALLERY_SKIP)
-        here = st.rel(dirpath)
+        here = os.path.relpath(dirpath, lib).replace("\\", "/")
         here = "" if here == "." else here
         found = [f for f in sorted(filenames) if f.endswith(PROJECT_EXT)]
         for f in found:
-            projects.append(_project_card(st, Path(dirpath) / f))
+            projects.append(_project_card(st, Path(dirpath) / f, lib))
         if here and found:
             parts = here.split("/")
             folders.update("/".join(parts[:i]) for i in range(1, len(parts) + 1))
@@ -172,7 +365,15 @@ def r_gallery(st, q, body):
         parent = e.rsplit("/", 1)[0] if "/" in e else ""
         if not parent or parent in folders:
             folders.add(e)
-    return {"root": str(st.root), "folders": sorted(folders), "projects": projects}
+    examples = []
+    if st.examples is not None:
+        for dirpath, dirnames, filenames in os.walk(st.examples):
+            dirnames[:] = sorted(d for d in dirnames if d not in GALLERY_SKIP)
+            for f in sorted(filenames):
+                if f.endswith(PROJECT_EXT):
+                    examples.append({**_project_card(st, Path(dirpath) / f, st.examples), "example": True})
+    return {"root": lib.as_posix(), "folders": sorted(folders), "projects": projects, "examples": examples,
+            "exists": lib.is_dir()}
 
 
 def _thumb_size(q) -> int:
@@ -183,8 +384,77 @@ def _thumb_size(q) -> int:
     return min(512, max(64, size))
 
 
+def thumb_file(project_path: Path) -> Path:
+    return project_path.with_name(project_path.name[: -len(PROJECT_EXT)] + THUMB_EXT)
+
+
+def _keeps_thumb(st, path: Path) -> bool:
+    """A saved tree keeps its thumbnail beside it; the app folder's own files (examples) use the cache instead."""
+    return path.name.endswith(PROJECT_EXT) and (_inside(path, st.library) or not _inside(path, st.root))
+
+
+def _write_atomic(dest: Path, data: bytes) -> None:
+    tmp = dest.with_name(f"{dest.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, dest)
+
+
+def saved_thumbnail(st, path: Path, force: bool = False) -> bytes | None:
+    """The thumbnail kept beside a saved project: read it, or render and write it when missing or older than the
+    project (``force``: render anyway). None when this project does not keep one or the folder is read-only."""
+    if not _keeps_thumb(st, path):
+        return None
+    side = thumb_file(path)
+    try:
+        if not force and side.is_file() and side.stat().st_mtime >= path.stat().st_mtime:
+            return side.read_bytes()
+        data = api.render_thumbnail(project.load(path), base_dir=str(path.parent), size=256)
+        _write_atomic(side, data)
+        return data
+    except OSError:
+        return None
+
+
+def thumbnail_after_save(st, path: Path) -> None:
+    """Refresh the saved thumbnail in the background, a moment after the last save of this file."""
+    key = str(path)
+    st.thumb_jobs[key] = n = st.thumb_jobs.get(key, 0) + 1
+
+    def job():
+        time.sleep(1.0)
+        if st.thumb_jobs.get(key) != n or not path.is_file():
+            return  # saved again meanwhile: the later job renders
+        with st.thumb_slots:
+            try:
+                saved_thumbnail(st, path)
+            except Exception:  # noqa: BLE001 - a thumbnail never breaks a save
+                pass
+        if st.thumb_jobs.get(key) == n:
+            st.thumb_jobs.pop(key, None)
+
+    if _keeps_thumb(st, path):
+        threading.Thread(target=job, daemon=True).start()
+
+
+def _move_thumb(src: Path, dst: Path | None, keep_source: bool = False) -> None:
+    """Carry a project's saved thumbnail along with it (``dst`` None: remove it)."""
+    side = thumb_file(src)
+    try:
+        if not side.is_file():
+            return
+        if dst is None:
+            side.unlink()
+        elif keep_source:
+            shutil.copyfile(side, thumb_file(dst))
+        else:
+            os.replace(side, thumb_file(dst))
+    except OSError:
+        pass
+
+
 def thumbnail(st, q) -> bytes:
-    """PNG bytes of a project's or a preset's thumbnail, from the disk cache when the source is unchanged."""
+    """PNG bytes of a project's or a preset's thumbnail. A saved tree uses the picture kept beside it (made when
+    missing or out of date); presets and examples use the disk cache, keyed by their content."""
     size = _thumb_size(q)
     if q.get("preset"):
         name = q["preset"]
@@ -197,6 +467,9 @@ def thumbnail(st, q) -> bytes:
         path = st.resolve(q.get("path"))
         if not path.is_file():
             raise ApiError(404, "not a file")
+        kept = saved_thumbnail(st, path)
+        if kept is not None:
+            return kept
         source = path.read_bytes()
         doc = None
         base_dir = str(path.parent)
@@ -289,9 +562,10 @@ def r_fs(st, q, body):
     rel = body.get("path") or ""
     if op == "mkdir":
         p = st.resolve(rel, must_exist=False)
-        if p == st.root:
+        if p in (st.root, st.library):
             raise ApiError(400, "missing folder name")
-        for part in Path(st.rel(p)).parts:
+        base = next((b for b in (st.library, st.root) if _inside(p, b)), p.parent)
+        for part in p.relative_to(base).parts:
             if part in SKIP_DIRS or part.startswith("."):
                 raise ApiError(400, f"folder name not allowed: {part}")
         if p.exists() and not p.is_dir():
@@ -306,7 +580,8 @@ def r_fs(st, q, body):
     if not src.is_file():
         raise ApiError(404, f"not a file: {rel}")
     if op == "delete":
-        trash = st.root / ".trash"
+        home = next((b for b in (st.library, st.root) if _inside(src, b)), src.parent)
+        trash = home / ".trash"
         trash.mkdir(parents=True, exist_ok=True)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         dest = trash / f"{stamp}_{src.name}"
@@ -315,6 +590,7 @@ def r_fs(st, q, body):
             dest = trash / f"{stamp}_{n}_{src.name}"
             n += 1
         os.replace(src, dest)
+        _move_thumb(src, None)
         return {"ok": True, "path": st.rel(dest), "trashed": st.rel(dest), "from": st.rel(src)}
     to = body.get("to") or ""
     _check_project_path(to, "to")
@@ -322,6 +598,7 @@ def r_fs(st, q, body):
     if dst.exists():
         raise ApiError(409, f"already exists: {st.rel(dst)}")
     rewritten = _place_project(st, src, dst, keep_source=(op == "duplicate"))
+    _move_thumb(src, dst, keep_source=(op == "duplicate"))
     return {"ok": True, "path": st.rel(dst), "from": st.rel(src), "rewritten_paths": rewritten}
 
 
@@ -329,11 +606,14 @@ def r_files(st, q, body):
     """Files for the pickers (textures, manifests, meshes), relative to the project folder when one is given."""
     exts = tuple(e.strip().lower() for e in (q.get("ext") or ".png,.jpg,.jpeg").split(","))
     base = Path(st.base_dir(q.get("project")))
+    # a project in the app folder sees the whole app folder (bundled textures); one saved elsewhere sees its own
+    # folder, where uploads and the textures copied on save live (paths in a document are always relative)
+    top = st.root if _inside(base, st.root) else base
     found = []
-    for dirpath, dirnames, filenames in os.walk(st.root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+    for dirpath, dirnames, filenames in os.walk(top):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and d != ".trash")
         for f in sorted(filenames):
-            if f.lower().endswith(exts):
+            if f.lower().endswith(exts) and not f.endswith(THUMB_EXT):
                 found.append(os.path.relpath(os.path.join(dirpath, f), base).replace("\\", "/"))
         if len(found) > 2000:
             break
@@ -346,7 +626,99 @@ def r_project_get(st, q, body):
         doc = project.load(path)
     except project.ProjectError as e:
         raise ApiError(400, str(e))
-    return {"path": st.rel(path), "doc": doc}
+    return {"path": st.rel(path), "doc": doc, "example": st.is_example(path)}
+
+
+def _same_bytes(a: Path, b: Path) -> bool:
+    try:
+        return a.stat().st_size == b.stat().st_size and a.read_bytes() == b.read_bytes()
+    except OSError:
+        return False
+
+
+def _copy_into(src: Path, folder: Path) -> Path:
+    """Copy ``src`` into ``folder`` (reusing an identical file, numbering a different one of the same name)."""
+    n = 1
+    while True:
+        dest = folder / (src.name if n == 1 else f"{src.stem}_{n}{src.suffix}")
+        if not dest.exists():
+            folder.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dest)
+            return dest
+        if dest.is_file() and _same_bytes(src, dest):
+            return dest
+        n += 1
+
+
+def _copy_manifest(manifest: Path, into: Path) -> Path:
+    """Copy a PBRGenerator manifest and the maps it lists into a folder named after its own folder."""
+    name, n = manifest.parent.name or "set", 1
+    while True:
+        folder = into / (name if n == 1 else f"{name}_{n}")
+        dest = folder / manifest.name
+        if not dest.exists() or _same_bytes(manifest, dest):
+            break
+        n += 1
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        rows = json.loads(manifest.read_text(encoding="utf-8")).get("files", [])
+    except (OSError, ValueError, AttributeError):
+        rows = []
+    for row in rows:
+        f = row.get("file") if isinstance(row, dict) else None
+        src = (manifest.parent / f).resolve() if isinstance(f, str) else None
+        if src is not None and _inside(src, manifest.parent.resolve()) and src.is_file():
+            out = folder / os.path.relpath(src, manifest.parent)
+            if not out.is_file() or not _same_bytes(src, out):
+                out.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, out)
+    if not dest.exists():
+        shutil.copyfile(manifest, dest)
+    return dest
+
+
+def localize(st, doc: dict, old_dir: Path, new_dir: Path) -> tuple[dict, int, list[str]]:
+    """The document as saved in ``new_dir``: relative file references still point to the same files.
+
+    A file inside the new folder, or one that shares the library with it, is referenced where it is. Any other
+    (a texture of the app folder, a file on another drive) is copied to ``<new_dir>/textures`` or ``/meshes``, so
+    a tree saved on the computer carries what it needs. Returns ``(doc, changed references, copied files)``.
+    """
+    import copy
+
+    from .bundle import _refs
+
+    doc = copy.deepcopy(doc)
+    changed, copied = 0, []
+    lib = st.library
+    for params, key, kind in _refs(doc):
+        rel = params[key] if kind == "path" else params[key]["path"]
+        if _is_abs(rel):
+            continue
+        target = Path(os.path.normpath(os.path.join(old_dir, rel)))
+        new = None
+        if _inside(target, new_dir) or (_inside(target, lib) and _inside(new_dir, lib)):
+            try:
+                new = os.path.relpath(target, new_dir).replace("\\", "/")
+            except ValueError:
+                new = None
+        if new is None:
+            if not target.is_file():
+                continue  # missing: left as it is, the build reports it
+            if target.name.lower().endswith("_manifest.json"):
+                dest = _copy_manifest(target, new_dir / "textures")
+            else:
+                dest = _copy_into(target, new_dir / ("meshes" if target.suffix.lower() in MESH_EXTS else "textures"))
+            new = os.path.relpath(dest, new_dir).replace("\\", "/")
+            copied.append(new)
+        if new == rel:
+            continue
+        changed += 1
+        if kind == "path":
+            params[key] = new
+        else:
+            params[key] = {**params[key], "path": new}
+    return doc, changed, copied
 
 
 def r_project_save(st, q, body):
@@ -361,14 +733,17 @@ def r_project_save(st, q, body):
     # "Save as" into another folder: relative file references keep pointing to the same files. ``from`` is the
     # project file the document was opened from (absent or null: never saved, references are relative to the root).
     old_dir = st.project_dir(body["from"]) if body.get("from") else st.root
-    rewritten = 0
-    if "from" in body and old_dir != path.parent:
-        doc, rewritten = api.rebase_paths(doc, str(old_dir), str(path.parent))
+    rewritten, copied = 0, []
     try:
+        if "from" in body and old_dir != path.parent:
+            doc, rewritten, copied = localize(st, doc, old_dir, path.parent)
         project.save(doc, path)
     except project.ProjectError as e:
         raise ApiError(400, str(e))
-    out = {"path": st.rel(path), "saved": True, "rewritten": rewritten}
+    except OSError as e:
+        raise ApiError(400, f"cannot save there: {e.strerror or e}")
+    thumbnail_after_save(st, path)
+    out = {"path": st.rel(path), "saved": True, "rewritten": rewritten, "copied": copied}
     if rewritten:
         out["doc"] = doc
     return out
@@ -438,11 +813,25 @@ def r_export(st, q, body):
     if archive not in ("auto", "zip"):
         raise ApiError(400, "archive must be auto or zip")
     base_dir = st.base_dir(body.get("path"))
-    fbx_via = body.get("fbx_via", "native")
+    # one merged texture set (atlas) and/or crossed vegetation cards: knowledge/product/export-options.md
+    atlas = body.get("atlas", False)
+    cards = body.get("cards") or None
+    if not isinstance(atlas, bool):
+        raise ApiError(400, "atlas must be true or false")
+    if cards is not None and not isinstance(cards, dict):
+        raise ApiError(400, "cards must be an object: {planes, px, only}")
+    more = {"fbx_via": body.get("fbx_via", "native"), "textures": textures, "atlas": atlas, "cards": cards}
+    try:
+        return _export(st, doc, fmts, name, base_dir, delivery, archive, body.get("out_dir"), more)
+    except ValueError as e:
+        raise ApiError(400, str(e)) from None
+
+
+def _export(st, doc, fmts, name, base_dir, delivery, archive, out_dir, more):
     if delivery == "folder":
-        out = st.resolve(body.get("out_dir") or f"out/exports/{name}", must_exist=False)
+        out = st.resolve(out_dir or (st.library / "exports" / name).as_posix(), must_exist=False)
         with st.lock:
-            info = api.export(doc, fmts, str(out), base_dir=base_dir, fbx_via=fbx_via, textures=textures)
+            info = api.export(doc, fmts, str(out), base_dir=base_dir, **more)
         return {"delivery": "folder", "out_dir": st.rel(out), "files": [st.rel(f) for f in info["files"]],
                 "warnings": info.get("warnings", [])}
     tmp_root = st.root / ".cache" / "tmp"
@@ -450,7 +839,7 @@ def r_export(st, q, body):
     tmp = Path(tempfile.mkdtemp(prefix="export_", dir=tmp_root))
     try:
         with st.lock:
-            info = api.export(doc, fmts, str(tmp), base_dir=base_dir, fbx_via=fbx_via, textures=textures)
+            info = api.export(doc, fmts, str(tmp), base_dir=base_dir, **more)
         entries = {}
         for f in sorted(tmp.rglob("*")):
             if f.is_file():
@@ -476,7 +865,11 @@ def r_export(st, q, body):
 def r_import(st, q, body):
     base = st.base_dir(body.get("project"))
     rel = body.get("path") or ""
-    path = st.resolve(os.path.relpath(os.path.join(base, rel), st.root) if not os.path.isabs(rel) else rel)
+    if not rel:
+        raise ApiError(400, "missing path")
+    path = st.resolve(rel if _is_abs(rel) else os.path.normpath(os.path.join(base, rel)))
+    if not (_inside(path, st.root) or _inside(path, Path(base))):
+        raise ApiError(403, f"path outside the project: {rel}")
     if path.name.endswith("_manifest.json") or body.get("kind") == "manifest":
         return {"kind": "manifest", **api.import_manifest_info(str(path), base)}
     info = api.import_mesh_info(str(path))
@@ -499,6 +892,10 @@ ROUTES = {
     ("POST", "/api/import"): r_import,
     ("GET", "/api/gallery"): r_gallery,
     ("POST", "/api/fs"): r_fs,
+    ("GET", "/api/settings"): r_settings_get,
+    ("POST", "/api/settings"): r_settings_set,
+    ("GET", "/api/browse"): r_browse,
+    ("POST", "/api/reveal"): r_reveal,
 }
 
 
@@ -529,7 +926,12 @@ def make_handler(st: State):
 
         def _host_ok(self) -> bool:
             host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
-            return host in LOCAL_HOSTS
+            if host not in LOCAL_HOSTS:
+                return False
+            origin = self.headers.get("Origin")  # sent by browsers on cross-site requests: only our own page
+            if origin:
+                return (urlparse(origin).hostname or "") in ("127.0.0.1", "localhost", "::1")
+            return True
 
         def _handle(self, method: str):
             if not self._host_ok():
@@ -547,8 +949,10 @@ def make_handler(st: State):
                     return self._send(200, *blob, extra)
                 if url.path == "/api/file" and method == "GET":
                     rel = q.get("path")
-                    if rel and q.get("project") and not os.path.isabs(rel):
-                        rel = os.path.join(st.base_dir(q["project"]), rel)
+                    if rel and q.get("project") and not _is_abs(rel):
+                        rel = os.path.normpath(os.path.join(st.base_dir(q["project"]), rel))
+                    if rel and not rel.lower().endswith(FILE_EXTS):
+                        raise ApiError(403, "only textures and meshes are served")
                     return self._file(st.resolve(rel))
                 if url.path == "/api/thumb" and method == "GET":
                     return self._thumb(q)
@@ -630,10 +1034,15 @@ def make_handler(st: State):
     return Handler
 
 
-def make_server(host: str = "127.0.0.1", port: int = 8770, root: str = ".") -> ThreadingHTTPServer:
+def make_server(host: str = "127.0.0.1", port: int = 8770, root: str = ".", library: str | None = None,
+                config_dir: str | None = None) -> ThreadingHTTPServer:
+    """``library``: the folder for saved trees and exports (default: the saved setting, else
+    ``<Documents>/AskrGarden``). ``config_dir``: where ``settings.json`` is kept."""
     if host not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit("treegen serve binds to 127.0.0.1 only (local, single user)")
-    srv = ThreadingHTTPServer((host, port), make_handler(State(root)))
+    state = State(root, library, config_dir)
+    srv = ThreadingHTTPServer((host, port), make_handler(state))
+    srv.state = state
     srv.daemon_threads = True
     return srv
 
@@ -680,10 +1089,11 @@ def open_editor(url: str, app: bool = False) -> str:
 
 
 def serve(host: str = "127.0.0.1", port: int = 8770, root: str = ".", open_browser: bool = False,
-          app: bool = False) -> None:
-    srv = make_server(host, port, root)
+          app: bool = False, library: str | None = None) -> None:
+    srv = make_server(host, port, root, library)
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
-    print(f"treegen editor on {url}  (working folder: {Path(root).resolve()})  Ctrl+C to stop", flush=True)
+    print(f"treegen editor on {url}  (app folder: {Path(root).resolve()}; trees are saved in "
+          f"{srv.state.library})  Ctrl+C to stop", flush=True)
     if open_browser or app:
         threading.Timer(0.5, open_editor, args=(url, app)).start()
     try:

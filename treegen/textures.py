@@ -32,6 +32,18 @@ def _decode(path: str) -> np.ndarray | None:
     return _DECODED[key]
 
 
+def _decode_ref(ref: TextureRef) -> np.ndarray | None:
+    """Pixels of a texture ref: its in-memory bytes (made by the build) or the PNG file."""
+    if ref.data is not None:
+        key = ("mem", ref.abs_path, len(ref.data), hash(ref.data))
+        if key not in _DECODED:
+            if len(_DECODED) > 32:
+                _DECODED.clear()
+            _DECODED[key] = imageio.decode_png(ref.data)
+        return _DECODED[key]
+    return _decode(ref.abs_path)
+
+
 def _channel(img: np.ndarray, ch: str) -> np.ndarray:
     c = img.shape[2]
     if ch in ("rgb", "rgba"):
@@ -93,7 +105,7 @@ class TextureExporter:
         key = ("gray", ref.abs_path, ref.channel, ref.invert)
         if key in self._memo:
             return self._memo[key]
-        img = _decode(ref.abs_path)
+        img = _decode_ref(ref)
         if img is None:
             self._warn(f"{ref.path}: only PNG can be split into channels; the file is copied as is")
             return self.copy(mat, ref)
@@ -114,7 +126,7 @@ class TextureExporter:
         key = ("normal", ref.abs_path, want)
         if key in self._memo:
             return self._memo[key]
-        img = _decode(ref.abs_path)
+        img = _decode_ref(ref)
         if img is None:
             self._warn(f"{ref.path}: a {ref.normal_convention} normal map must be PNG to convert it to {want}")
             return self.copy(mat, ref)
@@ -136,8 +148,8 @@ class TextureExporter:
         key = ("basealpha", base.abs_path if base else None, op.abs_path, op.channel, op.invert)
         if key in self._memo:
             return self._memo[key]
-        a_img = _decode(op.abs_path)
-        b_img = _decode(base.abs_path) if base else None
+        a_img = _decode_ref(op)
+        b_img = _decode_ref(base) if base else None
         if a_img is None or (base and b_img is None):
             self._warn("base colour + opacity can only be combined from PNG files; base colour copied without alpha")
             return self.copy(mat, base) if base else None
@@ -165,7 +177,7 @@ class TextureExporter:
         key = ("mr", r and (r.abs_path, r.channel, r.invert), m and (m.abs_path, m.channel, m.invert))
         if key in self._memo:
             return self._memo[key]
-        imgs = {k: _decode(v.abs_path) if v else None for k, v in (("r", r), ("m", m))}
+        imgs = {k: _decode_ref(v) if v else None for k, v in (("r", r), ("m", m))}
         if (r and imgs["r"] is None) or (m and imgs["m"] is None):
             self._warn("roughness/metallic can only be packed for glTF from PNG files; they are skipped")
             self._memo[key] = None

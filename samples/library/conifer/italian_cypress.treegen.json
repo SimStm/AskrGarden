@@ -226,10 +226,17 @@
           "card": "cross",
           "cluster_below": 0.15,
           "crown_amount": 0.6,
+          "cup": 0.0,
+          "curl": 0.0,
+          "fold": 0.0,
           "mesh_name": "leaves",
           "normals": "crown",
           "pivot": "base",
-          "seed_offset": 0
+          "seed_offset": 0,
+          "shape_jitter": 0.0,
+          "subdiv_x": 1,
+          "subdiv_y": 1,
+          "twist": 0.0
         }
       },
       {

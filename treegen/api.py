@@ -326,11 +326,18 @@ def wind_meaning() -> dict:
 
 
 def export(doc: dict, fmt: str | list[str], out_dir: str, base_dir: str = ".", result: TreeResult | None = None,
-           fbx_via: str = "native", textures: bool = True) -> dict:
+           fbx_via: str = "native", textures: bool = True, atlas: bool = False, cards: dict | None = None) -> dict:
     """Build (unless ``result`` is given) and write files. Returns ``{"files": [...], "warnings": [...]}``.
 
     ``textures=False``: no texture files and no texture links in the materials (factors only); the impostor, whose
     atlases are textures, is left out too.
+
+    ``atlas=True``: one material, one texture set, one mesh per LOD, UVs already remapped (layout in
+    ``<name>_export.json`` under ``"atlas"``; see ``treegen.atlas``).
+
+    ``cards={"planes": 1-4, "px": 128-2048 (default 512), "only": False}``: also write the plant as textured
+    vegetation cards (``<name>_Card.<ext>``, ``<name>_Card_BaseColor.png``, ``<name>_Card_Normal.png``; manifest key
+    ``"cards"``); ``only=True`` writes just those files and the manifest. See ``treegen.vegcards``.
     """
     from . import export as ex
 
@@ -338,9 +345,15 @@ def export(doc: dict, fmt: str | list[str], out_dir: str, base_dir: str = ".", r
     for f in fmts:
         if f not in EXPORT_FORMATS:
             raise ValueError(f"unknown format {f!r}; choose from {list(EXPORT_FORMATS)}")
+    if cards:
+        from .vegcards import normalize_options
+
+        cards = normalize_options(cards)  # fail before the (slow) build on bad options
     if result is None:
-        result = build(doc, base_dir=base_dir, impostor=None if textures else False)
-    return ex.write_all(result, fmts, out_dir, fbx_via=fbx_via, textures=textures)
+        only_cards = bool(cards and cards["only"])
+        result = build(doc, base_dir=base_dir, impostor=False if (not textures or only_cards) else None,
+                       lods=[0] if only_cards else None)
+    return ex.write_all(result, fmts, out_dir, fbx_via=fbx_via, textures=textures, atlas=atlas, cards=cards)
 
 
 def build_preview_glb(doc: dict, base_dir: str = ".", lod: int = 0, cache: graph.Cache | None = _CACHE) -> tuple[bytes, dict]:

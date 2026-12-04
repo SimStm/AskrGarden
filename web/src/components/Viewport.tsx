@@ -14,6 +14,23 @@ export interface ImpostorView {
   normalDepthUrl: string;
 }
 
+export type ViewName = "persp" | "front" | "back" | "left" | "right" | "top" | "bottom";
+
+/** What a viewport exposes to its overlays (axis gizmo, impostor debug), the smoke test and the console. */
+export interface ViewHandle {
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  controls: OrbitControls;
+  tree: THREE.Object3D | null;
+  quad: THREE.Mesh | null;
+  render: () => void;
+}
+
+export function viewHandle(id: string): ViewHandle | undefined {
+  return (window as unknown as { __treegenViews?: Record<string, ViewHandle> }).__treegenViews?.[id];
+}
+
 const LEVEL_COLORS = [0xffb060, 0x60d0ff, 0xff60c0, 0x90ff60, 0xffff60, 0xb090ff];
 
 export default function Viewport({
@@ -44,7 +61,7 @@ export default function Viewport({
   onLoaded?: (ok: boolean) => void;
   /** panel id; the first viewport is also the one scripts read through window.__treegenView */
   id?: string;
-  view?: "persp" | "front" | "back" | "left" | "right" | "top";
+  view?: ViewName;
   grid?: boolean;
   shadows?: boolean;
   background?: "dark" | "light" | "sky" | "studio";
@@ -270,7 +287,7 @@ export default function Viewport({
       frameBox(c.camera, c.controls, box);
     }
     c.render();
-  }, [opts.blend, opts.parallax, opts.frames, opts.compare]);
+  }, [opts.blend, opts.parallax, opts.frames, opts.compare, opts.quad]);
 
   useEffect(() => {
     const c = ctx.current;
@@ -385,7 +402,28 @@ const VIEW_DIRS: Record<string, [number, number, number]> = {
   left: [-1, 0, 0],
   right: [1, 0, 0],
   top: [0, 1, 0.001],
+  bottom: [0, -1, 0.001],
 };
+
+/** Put a viewport's camera on one side, keeping its distance and target (the axis gizmo). */
+export function snapView(id: string, view: string) {
+  const c = viewHandle(id);
+  if (!c) return;
+  setView(c.camera, c.controls, view);
+  c.render();
+}
+
+/** Orbit a viewport's camera around its target by a drag of (dx, dy) pixels (the axis gizmo). */
+export function orbitView(id: string, dx: number, dy: number) {
+  const c = viewHandle(id);
+  if (!c) return;
+  const s = new THREE.Spherical().setFromVector3(c.camera.position.clone().sub(c.controls.target));
+  s.theta -= dx * 0.012;
+  s.phi = THREE.MathUtils.clamp(s.phi - dy * 0.012, 0.001, Math.PI - 0.001);
+  c.camera.position.copy(c.controls.target).add(new THREE.Vector3().setFromSpherical(s));
+  c.controls.update();
+  c.render();
+}
 
 function setView(camera: THREE.PerspectiveCamera, controls: OrbitControls, view: string) {
   const dist = camera.position.distanceTo(controls.target);
@@ -396,8 +434,7 @@ function setView(camera: THREE.PerspectiveCamera, controls: OrbitControls, view:
 
 /** Re-frame the tree (used by the "frame" button of a viewport panel). */
 export function frameView(id: string, view: string) {
-  const all = (window as unknown as { __treegenViews?: Record<string, { camera: THREE.PerspectiveCamera; controls: OrbitControls; tree: THREE.Object3D | null; render: () => void }> }).__treegenViews;
-  const c = all?.[id];
+  const c = viewHandle(id);
   if (!c?.tree) return;
   frame(c.camera, c.controls, c.tree);
   setView(c.camera, c.controls, view);
@@ -406,8 +443,7 @@ export function frameView(id: string, view: string) {
 
 /** A PNG data URL of what a viewport shows now (screenshots). */
 export function snapshotView(id: string): string | null {
-  const all = (window as unknown as { __treegenViews?: Record<string, { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera }> }).__treegenViews;
-  const c = all?.[id];
+  const c = viewHandle(id);
   if (!c) return null;
   c.renderer.render(c.scene, c.camera);
   return c.renderer.domElement.toDataURL("image/png");

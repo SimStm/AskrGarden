@@ -9,7 +9,7 @@ export const ViewportCfg = z.object({
   skeleton: z.boolean().default(false),
   /** "" = shaded; r/g/b/a = one channel of the wind vertex data */
   channel: z.enum(["", "r", "g", "b", "a"]).default(""),
-  view: z.enum(["persp", "front", "back", "left", "right", "top"]).default("persp"),
+  view: z.enum(["persp", "front", "back", "left", "right", "top", "bottom"]).default("persp"),
   grid: z.boolean().default(true),
   shadows: z.boolean().default(true),
   background: z.enum(["dark", "light", "sky", "studio"]).default("dark"),
@@ -18,6 +18,8 @@ export const ViewportCfg = z.object({
   parallax: z.boolean().default(true),
   frames: z.boolean().default(false),
   compare: z.boolean().default(false),
+  /** impostor debug panels (camera on the octahedron, atlas cells, frame, overlap, quad) */
+  debug: z.boolean().default(false),
 });
 export type ViewportCfg = z.infer<typeof ViewportCfg>;
 export const defaultViewport = (patch: Partial<ViewportCfg> = {}): ViewportCfg => ViewportCfg.parse(patch);
@@ -34,6 +36,8 @@ const Prefs = z.object({
     .object({
       snap: z.boolean().default(true),
       minimap: z.boolean().default(true),
+      /** the minimap folded to a small button (the user's last choice) */
+      minimapCollapsed: z.boolean().default(false),
       edges: z.enum(["bezier", "smoothstep", "straight"]).default("bezier"),
       animated: z.boolean().default(true),
       background: z.enum(["dots", "lines", "cross", "none"]).default("dots"),
@@ -47,6 +51,10 @@ const Prefs = z.object({
       archive: z.enum(["auto", "zip"]).default("auto"),
       textures: z.boolean().default(true),
       outDir: z.string().default(""),
+      atlas: z.boolean().default(false),
+      cards: z.number().int().min(0).max(4).default(0),
+      cardPx: z.number().int().min(128).max(2048).default(512),
+      cardsOnly: z.boolean().default(false),
     })
     .prefault({}),
   gallery: z

@@ -81,6 +81,7 @@ class _Builder:
 
 
 def _material(b: _Builder, mat: Material, tex, leafy: bool) -> dict:
+    leafy = (mat.wrap == "clamp") if mat.wrap else leafy
     sampler = 1 if leafy else 0
     pbr = {"baseColorFactor": [round(float(x), 6) for x in mat.base_color_factor],
            "metallicFactor": round(float(mat.metallic_factor), 6),

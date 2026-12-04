@@ -90,8 +90,21 @@ def cmd_export(a) -> int:
     out_dir = a.out or os.path.join("out", "exports", os.path.splitext(os.path.basename(a.path))[0].replace(".treegen", ""))
     base_dir = os.path.dirname(os.path.abspath(a.path))
     textures = not a.no_textures
-    result = api.build(doc, base_dir=base_dir, impostor=(True if a.impostor else (None if textures else False)))
-    info = api.export(doc, fmts, out_dir, base_dir=base_dir, result=result, fbx_via=a.fbx_via, textures=textures)
+    cards = None
+    if a.cards:
+        cards = {"planes": a.cards, "px": a.card_px, "only": a.cards_only}
+    elif a.cards_only:
+        print("error: --cards-only needs --cards N", file=sys.stderr)
+        return 1
+    only_cards = bool(cards and cards["only"])
+    result = api.build(doc, base_dir=base_dir, lods=[0] if only_cards else None,
+                       impostor=False if only_cards else (True if a.impostor else (None if textures else False)))
+    try:
+        info = api.export(doc, fmts, out_dir, base_dir=base_dir, result=result, fbx_via=a.fbx_via,
+                          textures=textures, atlas=a.atlas, cards=cards)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     for f in info["files"]:
         print(f)
     for w in info["warnings"]:
@@ -128,7 +141,7 @@ def cmd_unpack(a) -> int:
 def cmd_serve(a) -> int:
     from .server import serve
 
-    serve(a.host, a.port, a.root, a.open, app=a.app)
+    serve(a.host, a.port, a.root, a.open, app=a.app, library=a.library)
     return 0
 
 
@@ -174,6 +187,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--fbx-via", default="native", choices=("native", "blender"))
     s.add_argument("--no-textures", action="store_true",
                    help="write no texture files; materials keep their factors only (the impostor is left out)")
+    s.add_argument("--atlas", action="store_true",
+                   help="merge all materials into one material with one texture set (one mesh per LOD, UVs remapped)")
+    s.add_argument("--cards", type=int, choices=(1, 2, 3, 4), metavar="N",
+                   help="also write vegetation cards: N crossed textured planes (1 = billboard), "
+                        "<name>_Card.<ext> + <name>_Card_BaseColor.png / _Normal.png")
+    s.add_argument("--card-px", type=int, default=512, help="long side of one card frame in pixels, 128-2048")
+    s.add_argument("--cards-only", action="store_true", help="write only the card files and the manifest")
     s.set_defaults(func=cmd_export)
 
     s = sub.add_parser("import", help="inspect a mesh or a PBRGenerator manifest")
@@ -194,7 +214,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("serve", help="run the local editor")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8770)
-    s.add_argument("--root", default=".", help="working folder for projects")
+    s.add_argument("--root", default=".", help="app folder (examples, bundled textures)")
+    s.add_argument("--library", default=None,
+                   help="folder for saved trees and exports (default: the saved setting, else Documents/AskrGarden)")
     s.add_argument("--open", action="store_true", help="open the browser")
     s.add_argument("--app", action="store_true",
                    help="open the editor in an app window (Edge or Chrome --app); falls back to the browser")
