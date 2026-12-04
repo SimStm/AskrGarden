@@ -39,3 +39,4 @@ order, one change bundle each. Items without priority are designed for later.
 | [`photo-reference`](pending/photo-reference/README.md) | pending | — | Starting graph from tree photos: mark the tree, trace branches, fit crown/trunk/limbs (numpy only). |
 | [`photo-depth-lift`](pending/photo-depth-lift/README.md) | pending | — | Optional CPU depth model (ONNX) that gives traced limbs their 3D direction. |
 | [`stem-fork`](pending/stem-fork/README.md) | pending | — | A node that splits a stem into several co-dominant limbs (figs, oaks, acacias). |
+| [`stem-hand-edit`](pending/stem-hand-edit/README.md) | pending | — | Reshape a branch by dragging it in the 3D preview (a modifier node that stores hand edits). |

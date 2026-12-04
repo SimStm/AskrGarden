@@ -19,6 +19,8 @@ const args = process.argv.slice(2);
 const shotPath = args.includes("--screenshot") ? args[args.indexOf("--screenshot") + 1] : null;
 const PY = process.platform === "win32" ? join(ROOT, ".venv", "Scripts", "python.exe") : join(ROOT, ".venv", "bin", "python");
 const OUT = join(ROOT, "out", "ui-smoke");
+/** a path of the repository as the file dialog takes it: absolute, with forward slashes */
+const ABS = (rel) => join(ROOT, rel).replace(/\\/g, "/");
 
 const BROWSERS = [
   process.env.TREEGEN_BROWSER,
@@ -185,7 +187,7 @@ async function main() {
   mkdirSync(OUT, { recursive: true });
 
   const port = await freePort();
-  const server = spawn(PY, ["-m", "treegen", "serve", "--port", String(port), "--root", ROOT], {
+  const server = spawn(PY, ["-m", "treegen", "serve", "--port", String(port), "--root", ROOT, "--library", join(OUT, "library")], {
     cwd: ROOT,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -279,9 +281,10 @@ async function main() {
     await cdp.click('[data-menu="file"]');
     await cdp.until(`!!document.querySelector('[data-cmd="saveAs"]')`, 3000, "file menu");
     await cdp.click('[data-cmd="saveAs"]');
-    await cdp.until(`!!document.querySelector('[data-ask="input"]')`, 3000, "save as box");
-    await cdp.setValue('[data-ask="input"]', "out/ui-smoke/smoke.treegen.json");
-    await cdp.click('[data-ask="ok"]');
+    await cdp.until(`!!document.querySelector('[data-file="name"]')`, 5000, "save as box");
+    await cdp.setValue('[data-file="name"]', ABS("out/ui-smoke/smoke.treegen.json"));
+    await cdp.until(`!!document.querySelector('[data-file="ok"]:not(:disabled)')`, 10000, "folder listed"); // the button waits for the folder
+    await cdp.click('[data-file="ok"]');
     await cdp.until(`${state}.path === "out/ui-smoke/smoke.treegen.json" && !${state}.dirty`, 10000, "save");
     const saved = await cdp.eval(`JSON.stringify(${state}.doc)`);
     await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/smoke.treegen.json` });
@@ -397,7 +400,7 @@ async function main() {
     await cdp.until(`document.querySelectorAll("[data-viewport]").length === 4 && Object.keys(window.__treegenViews ?? {}).length === 4`, 10000, "four previews");
     await cdp.until(ready, 30000, "build for four previews");
     check("four previews with different views", (await cdp.eval(`new Set(["viewport:1","viewport:2","viewport:3","viewport:4"].map(v => ${state}.prefs.viewports[v]?.view ?? "persp")).size`)) === 4);
-    await cdp.setValue('[data-viewport="viewport:2"] [data-vp="lod"]', 1);
+    await cdp.eval(`document.querySelector('[data-viewport="viewport:2"] [data-vp-lod="1"]').click()`);
     await cdp.until(`${ready} && !!${state}.builds[1] && !!${state}.builds[0]`, 30000, "second LOD build");
     const lodTris = await cdp.eval(`[${state}.builds[0].stats.lods[0].triangles, ${state}.builds[1].stats.lods[0].triangles]`);
     check("each preview can show its own LOD", lodTris[1] < lodTris[0], lodTris);
@@ -405,7 +408,7 @@ async function main() {
       await sleep(1500);
       await cdp.shot(join(shots, "editor-layout.png"));
     }
-    await cdp.setValue('[data-viewport="viewport:2"] [data-vp="lod"]', 0);
+    await cdp.eval(`document.querySelector('[data-viewport="viewport:2"] [data-vp-lod="0"]').click()`);
     await run("layout:default");
     await cdp.until(`document.querySelectorAll("[data-viewport]").length === 1`, 5000, "default layout");
     const groups0 = await count("[data-group]");
@@ -446,6 +449,8 @@ async function main() {
 
     // 9. gallery: thumbnails, search, templates, open
     await cdp.key("o", 2);
+    await cdp.until(`!!document.querySelector('[data-gallery-folder="@examples"]')`, 15000, "gallery opens");
+    await cdp.click('[data-gallery-folder="@examples"]'); // the user's folder is empty here: the samples are the examples
     await cdp.until(`document.querySelectorAll("[data-project]").length >= 5`, 15000, "gallery lists projects");
     await cdp.until(`[...document.querySelectorAll("[data-project] img")].filter(i => i.complete && i.naturalWidth > 1).length >= 5`, 60000, "gallery thumbnails");
     check("gallery shows thumbnails", true);
@@ -473,10 +478,11 @@ async function main() {
     await cdp.until(`(() => { const i = document.querySelector('[data-param="base_color"] img[data-tex-preview]'); return !!i && i.complete && i.naturalWidth > 1; })()`, 10000, "texture preview");
     check("inspector previews the selected image", true);
     await run("saveAs");
-    await cdp.until(`!!document.querySelector('[data-ask="input"]')`, 3000, "save as box");
-    await cdp.setValue('[data-ask="input"]', "out/ui-smoke/textured.treegen.json");
-    await cdp.click('[data-ask="ok"]');
-    await cdp.until(`${state}.path === "out/ui-smoke/textured.treegen.json"`, 10000, "save textured copy");
+    await cdp.until(`!!document.querySelector('[data-file="name"]')`, 5000, "save as box");
+    await cdp.setValue('[data-file="name"]', ABS("out/ui-smoke/textured.treegen.json"));
+    await cdp.until(`!!document.querySelector('[data-file="ok"]:not(:disabled)')`, 10000, "folder listed"); // the button waits for the folder
+    await cdp.click('[data-file="ok"]');
+    await cdp.until(`${state}.path === "out/ui-smoke/textured.treegen.json"`, 60000, "save textured copy");
     await selectNode(mat);
     await cdp.eval(`(async () => {
       const c = document.createElement("canvas"); c.width = c.height = 32;
@@ -494,7 +500,7 @@ async function main() {
     // 11. the impostor preview: the server bakes the atlases, the viewport swaps the mesh for the impostor quad
     await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/smoke.treegen.json` });
     await cdp.until(ready, 30000, "reload for the impostor");
-    await cdp.setValue('[data-vp="lod"]', -1);
+    await cdp.eval(`document.querySelector('[data-vp-lod="-1"]').click()`);
     await cdp.until(`!!window.__treegenView?.quad && !!document.querySelector(".impostor-stats")`, 90000, "impostor bake");
     await sleep(800);
     const imp = await cdp.eval(`(() => {
@@ -523,7 +529,7 @@ async function main() {
       checks.push({ name: "impostor screenshot", ok: true });
     }
     await cdp.eval(`document.querySelector('input[data-imp="compare"]').click()`);
-    await cdp.setValue('[data-vp="lod"]', 0);
+    await cdp.eval(`document.querySelector('[data-vp-lod="0"]').click()`);
     await cdp.until(`!window.__treegenView.quad && window.__treegenView.tree.visible`, 10000, "back to LOD0");
 
     if (shotPath) {

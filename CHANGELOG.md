@@ -7,6 +7,25 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- Trees are saved, opened and exported anywhere on the computer through the editor's own file dialog; the default
+  folder is `<Documents>/AskrGarden` (Preferences → Files, `treegen serve --library`). Each save writes a
+  thumbnail beside the tree. [OKF](knowledge/changes/2026-12-03/files-viewport-and-export-options/README.md)
+- Export options: one texture atlas for all materials (`--atlas`) and crossed vegetation cards of 1 to 4 planes
+  (`--cards N --card-px 512 --cards-only`).
+  [OKF](knowledge/changes/2026-12-03/files-viewport-and-export-options/README.md)
+- Leaf card shaping on `leaf_mesher`: subdivisions, fold, curl, cup, twist and per-leaf variation.
+  [OKF](knowledge/changes/2026-12-03/files-viewport-and-export-options/README.md)
+- Preview: axis gizmo (click a side, drag to orbit), icon rows for LOD and shading, impostor debug panels; an icon
+  per node type; a foldable minimap. [OKF](knowledge/changes/2026-12-03/files-viewport-and-export-options/README.md)
+
+### Changed
+
+- The app folder only holds the examples (read-only in the gallery); exports default to
+  `<library>/exports/<name>` instead of `out/`.
+  [OKF](knowledge/changes/2026-12-03/files-viewport-and-export-options/README.md)
+
 ### Fixed
 
 - "Save as" into another folder keeps the textures: relative texture, manifest and mesh paths are rewritten.

@@ -73,7 +73,20 @@ Later (roadmap): `lsystem` (axiom, rules, turtle angles), `growth_sim` (light co
 | Node | In | Out | Main params |
 | --- | --- | --- | --- |
 | `bark_mesher` | skeleton, material | mesh | `radial_segments_min/max` (by radius), `length_resolution` (rings per meter), `caps`, `uv_tiles_around` (0 = auto from the radius and the material's `tile_size_m`, or an integer), `uv_offset_jitter`, `lod_stem_power` |
-| `leaf_mesher` | foliage, material, mesh (optional custom card) | mesh | `card` (`quad`, `cross`, `custom`), `pivot` (`base`, `center`), `normals` (`flat`, `crown`) + `crown_amount`, `cluster_below` (LOD detail under which leaves merge into card clusters). Two-sidedness is a material setting. |
+| `leaf_mesher` | foliage, material, mesh (optional custom card) | mesh | `card` (`quad`, `cross`, `custom`), `pivot` (`base`, `center`), `normals` (`flat`, `crown`) + `crown_amount`, `cluster_below` (LOD detail under which leaves merge into card clusters), leaf shaping (see below). Two-sidedness is a material setting. |
+
+Leaf shaping (`quad` and `cross` cards; `custom` meshes are untouched). With every default the flat 4-vertex card is written exactly as before.
+
+| Param | Range (default) | Meaning |
+| --- | --- | --- |
+| `subdiv_x`, `subdiv_y` | int 1-8 (1) | Quads across and along each card. Raised automatically: `fold` or variation needs 2 columns, `cup` 4, `curl`/`twist`/variation 3 rows. |
+| `fold` | -1..1 (0) | V-fold along the midrib; sides lift toward +normal, 60 degrees per side at 1. |
+| `curl` | -1..1 (0) | Circular-arc bend base to tip, tip toward +normal, 90 degrees at 1. |
+| `cup` | -1..1 (0) | Circular-arc bend across the width, 120 degrees in total at 1. |
+| `twist` | -1..1 (0) | Rotation about the midrib growing to 90 degrees at the tip. |
+| `shape_jitter` | 0..1 (0) | Per-leaf random offset of fold, curl, cup and twist, drawn only from the node's seeded stream (key 71). |
+
+Normals and tangents come from finite differences of the deformed surface, before the crown-normal blend; UVs interpolate the atlas region linearly; the flutter weight (`COLOR_0.r`) runs 0.5 at the base to 1 at the tip. Lower LODs shrink the grid toward 1x1 (`1 + (n-1) * detail`), keep 2 columns while a fold is set, and leaves merged into clusters (detail under `cluster_below`) stay flat.
 
 Not built (2026-12-03): a `junction_blend` vertex ramp (no free vertex channel: `COLOR_0.a` holds crown AO) and a
 `curvature_detail` resampling option; stems are resampled by length only.

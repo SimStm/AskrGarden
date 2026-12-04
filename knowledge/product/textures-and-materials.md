@@ -113,3 +113,9 @@ atlas alpha.
 
 Later (roadmap `pbrgen-integration`): call PBRGenerator from the editor ("make bark from photo") through its CLI or
 Python API, located with the `TREEGEN_PBRGEN` setting.
+
+## Atlas and vegetation-card exports
+
+`Material.wrap` (`repeat`, `clamp` or empty = auto: clamp for cutouts, repeat otherwise) tells the glTF and USD writers
+which sampler to use; the atlas material sets `repeat`. Merging every material into one texture set, and exporting a
+plant as textured planes for grass and foliage, are described in [`export-options.md`](./export-options.md).

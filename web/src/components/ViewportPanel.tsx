@@ -1,5 +1,5 @@
 // One 3D preview panel: its own LOD, view angle and display options (kept in the preferences), over a shared build.
-import { Box, Camera, GitBranch, Grid3x3, RotateCw, Scan, Sun } from "lucide-react";
+import { Box, Camera, Contrast, GitBranch, Grid3x3, Images, Layers, RotateCw, Scan, Sun } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useEffect, useState } from "react";
 import { api } from "../api";
@@ -7,9 +7,17 @@ import { t } from "../i18n";
 import type { ViewportCfg } from "../prefs";
 import type { BuildInfo, Lang } from "../types";
 import { IconBtn, Spinner } from "../ui";
+import AxisGizmo from "./AxisGizmo";
+import ImpostorDebug from "./ImpostorDebug";
 import Viewport, { frameView, snapshotView, type ImpostorView } from "./Viewport";
 
-const VIEWS = ["persp", "front", "back", "left", "right", "top"] as const;
+// one channel of the wind vertex data per button: letter, colour class and what it holds
+const CHANNELS = [
+  { id: "r", what: "flutter" },
+  { id: "g", what: "phase" },
+  { id: "b", what: "bend" },
+  { id: "a", what: "AO" },
+] as const;
 const BACKGROUNDS = ["dark", "light", "sky", "studio"] as const;
 
 export default function ViewportPanel({
@@ -58,7 +66,7 @@ export default function ViewportPanel({
   };
 
   return (
-    <div className="viewport" data-status={failed ? "error" : working ? "building" : "ready"} data-viewport={id}>
+    <div className="viewport" data-status={failed ? "error" : working ? "building" : "ready"} data-viewport={id} data-impostor={isImp || undefined}>
       <Viewport
         id={id}
         glbUrl={info?.glb ? api.glbUrl(info.glb) : null}
@@ -67,7 +75,7 @@ export default function ViewportPanel({
         showSkeleton={cfg.skeleton}
         channel={cfg.channel}
         impostor={isImp ? impostor : null}
-        impostorOptions={{ blend: cfg.blend, parallax: cfg.parallax, frames: cfg.frames, compare: cfg.compare }}
+        impostorOptions={{ blend: cfg.blend, parallax: cfg.parallax, frames: cfg.frames, compare: cfg.compare, quad: cfg.debug }}
         view={cfg.view}
         grid={cfg.grid}
         shadows={cfg.shadows}
@@ -79,33 +87,33 @@ export default function ViewportPanel({
           {working && <Spinner size={11} />}
           {failed ? t(lang, "errors") : busy ? t(lang, "building") : isImp && baking ? t(lang, "baking") : t(lang, "ready")}
         </span>
-        <select value={cfg.lod} onChange={(e) => onCfg({ lod: +e.target.value })} title="LOD" data-vp="lod">
+        <span className="vp-seg" role="radiogroup" aria-label="LOD" data-vp="lod" data-value={cfg.lod}>
+          <Layers size={13} className="vp-seg-lead" />
           {Array.from({ length: lodCount }, (_, i) => (
-            <option key={i} value={i}>
-              LOD{i}
-            </option>
+            <IconBtn key={i} label={`LOD${i}`} active={cfg.lod === i} data-vp-lod={i} onClick={() => onCfg({ lod: i })}>
+              <b>{i}</b>
+            </IconBtn>
           ))}
-          <option value={-1}>{t(lang, "impostor")}</option>
-        </select>
-        <select value={cfg.view} onChange={(e) => onCfg({ view: e.target.value as ViewportCfg["view"] })} title={t(lang, "view")} data-vp="view">
-          {VIEWS.map((v) => (
-            <option key={v} value={v}>
-              {t(lang, `view_${v}`)}
-            </option>
+          <IconBtn label={t(lang, "impostor")} active={isImp} data-vp-lod={-1} onClick={() => onCfg({ lod: -1 })}>
+            <Images size={14} />
+          </IconBtn>
+        </span>
+        <span className="vp-seg" role="radiogroup" aria-label={t(lang, "vertexData")} data-vp="channel" data-value={cfg.channel}>
+          <IconBtn label={t(lang, "shaded")} active={cfg.channel === ""} data-vp-channel="" onClick={() => onCfg({ channel: "" })}>
+            <Contrast size={14} />
+          </IconBtn>
+          {CHANNELS.map((ch) => (
+            <IconBtn
+              key={ch.id}
+              label={`${t(lang, "vertexData")}: ${ch.id.toUpperCase()} · ${ch.what === "phase" || ch.what === "bend" ? t(lang, ch.what) : ch.what}`}
+              active={cfg.channel === ch.id}
+              data-vp-channel={ch.id}
+              onClick={() => onCfg({ channel: ch.id })}
+            >
+              <b className={`ch-${ch.id}`}>{ch.id.toUpperCase()}</b>
+            </IconBtn>
           ))}
-        </select>
-        <select
-          value={cfg.channel}
-          onChange={(e) => onCfg({ channel: e.target.value as ViewportCfg["channel"] })}
-          title={t(lang, "vertexData")}
-          data-vp="channel"
-        >
-          <option value="">{t(lang, "shaded")}</option>
-          <option value="r">R · flutter</option>
-          <option value="g">G · {t(lang, "phase")}</option>
-          <option value="b">B · {t(lang, "bend")}</option>
-          <option value="a">A · AO</option>
-        </select>
+        </span>
         <span className="vp-icons">
           <IconBtn label={t(lang, "wireframe")} active={cfg.wireframe} data-vp="wireframe" onClick={() => onCfg({ wireframe: !cfg.wireframe })}>
             <Box size={14} />
@@ -148,7 +156,7 @@ export default function ViewportPanel({
       </div>
       {isImp && (
         <div className="vp-bar second">
-          {(["blend", "parallax", "frames", "compare"] as const).map((k) => (
+          {(["blend", "parallax", "frames", "compare", "debug"] as const).map((k) => (
             <label key={k}>
               <input type="checkbox" data-imp={k} checked={cfg[k]} onChange={(e) => onCfg({ [k]: e.target.checked })} />
               {t(lang, `imp_${k}`)}
@@ -156,6 +164,8 @@ export default function ViewportPanel({
           ))}
         </div>
       )}
+      <AxisGizmo id={id} lang={lang} onView={(view) => onCfg({ view })} />
+      {isImp && impostor && cfg.debug && <ImpostorDebug id={id} impostor={impostor} lang={lang} />}
       {slow && (
         <div className="vp-loading" data-loading>
           <Spinner size={22} />

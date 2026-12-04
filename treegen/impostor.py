@@ -91,6 +91,8 @@ class _Tex:
 
 
 def _load(ref: TextureRef | None, repeat: bool) -> _Tex | None:
+    if ref is not None and ref.data is not None:
+        return _Tex(imageio.decode_png(ref.data), repeat)
     if ref is None or not ref.abs_path.lower().endswith(".png") or not os.path.isfile(ref.abs_path):
         return None
     return _Tex(imageio.read_png(ref.abs_path), repeat)
@@ -121,7 +123,7 @@ class _Prepared:
 
 def _prepare(m: Mesh) -> _Prepared:
     mat = m.material
-    repeat = not (mat.alpha_mode == "mask" or m.kind == "leaves")
+    repeat = (mat.wrap == "repeat") if mat.wrap else not (mat.alpha_mode == "mask" or m.kind == "leaves")
     base_ref = mat.textures.get("base_color")
     op_ref = mat.textures.get("opacity")
     base = _load(base_ref, repeat)

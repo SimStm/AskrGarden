@@ -48,14 +48,23 @@ the browser's bars).
   maximise it. The View menu has ready arrangements (default, large preview, three columns, four previews) and
   **Add preview** opens another 3D view with its own angle, LOD and options. Your arrangement, theme and
   preferences are remembered in the browser.
-- **Nodes:** drag a node to the graph, double-click it or press `+`.
+- **Your trees live in your own folder:** by default `Documents/AskrGarden` (change it in Preferences → Files).
+  **Save** asks where the first time, then writes straight to that file; **Save as** and **Open from computer**
+  reach any folder. Each save also writes a small picture (`<name>.treegen.png`) that the gallery shows. The
+  trees that come with the program are **Examples**: open one, change it, and Save makes your own copy (with its
+  textures) in your folder.
+- **Nodes:** drag a node to the graph, double-click it or press `+`. Each kind of node has its own icon, also in
+  the right-click menu.
 - **Graph:** ports are coloured by what they carry; a wrong link is refused. `Shift` + drag selects several nodes,
   which move, copy (`Ctrl+C` / `Ctrl+V`) and delete together. `L` arranges the graph automatically. A material node
   shows its texture. A node that does not reach the output only gets a yellow dashed border, so you can build a new
   part without breaking the tree.
-- **Preview:** orbit with the mouse; switch LOD, view (perspective, front, side, top), wireframe, skeleton, or the
-  vertex data view (the wind channels the engine reads). Pick **Impostor** in the LOD list to bake and view the
-  impostor (a few seconds), alone or side by side with the mesh.
+- **Preview:** orbit with the mouse, or use the **axis gizmo** at the top right: click X, Y or Z to look from that
+  side, drag it to turn. Icon rows switch the LOD and the shading (shaded, or one wind channel R G B A the engine
+  reads); more icons toggle wireframe, skeleton, grid, shadows. The last LOD button is the **Impostor**: it bakes
+  and shows the impostor (a few seconds), alone or side by side with the mesh; **Debug** adds small panels showing
+  where the camera sits on the octahedron, which atlas frames are blended, their overlap and how much of the card
+  is filled.
 - **Properties:** the selected node, with a small info button beside each field that explains it, in Portuguese or
   English. Numbers can be constant, vary randomly (±) or follow a curve along the branch. Wrong values are flagged
   under the field. Texture fields show the image; **Browse** or drop a file from your computer (JPEG, PNG, WebP…),
@@ -64,7 +73,9 @@ the browser's bars).
   rename, duplicate, move and delete from there. The **Templates** tab starts a new tree from a preset or from the
   species library.
 - **Export (`Ctrl+E`):** choose the formats, with or without textures, and whether to **download** (one file, or a
-  zip) or write to a folder. *Copy CLI* gives the same export as a command.
+  zip) or write to a folder you choose (default `Documents/AskrGarden/exports/<name>`). Textures can go out as
+  separate files or as **one atlas**; **vegetation cards** add a 1 to 4 plane version of the plant. *Copy CLI*
+  gives the same export as a command.
 - A thin bar under the title and a spinner in the status bar show when the tree is being rebuilt.
 
 ![Four previews at once](docs/images/editor-layout.png)
@@ -89,6 +100,13 @@ blends the three nearest views; plain viewers show one view. The bake runs on th
 Details: [`knowledge/product/impostors.md`](knowledge/product/impostors.md).
 
 ![Mesh (left) and its impostor (right) in the editor](docs/images/impostor.png)
+
+**One atlas.** `--atlas` (or "Single atlas" in the Export dialog) packs the maps of every material into one
+texture set and remaps the UVs, so the tree needs one material and one draw call. Bark still tiles along the
+stem. **Vegetation cards.** `--cards N` (1 to 4) also writes the plant drawn on crossed planes, with colour and
+normal maps and a tiny mesh: one plane for a terrain detail texture or billboard, two for an X, three or four for
+a star. Use it for grass, ground plants and far foliage in Unity, Unreal or Godot; `--cards-only` writes just
+that. Details and limits: [`knowledge/product/export-options.md`](knowledge/product/export-options.md).
 
 Every export also writes `<name>_export.json` (files, LODs, materials, what each vertex channel means). Textures
 are written beside the model, converted for the target (packed metallic/roughness for glTF, OpenGL normals).
@@ -145,7 +163,9 @@ the compromises of each species: [`knowledge/product/species-library.md`](knowle
    can be a constant, a constant ± variance, or a **curve** along the parent (longer at the base, shorter at the
    top gives a cone). For a crown that fills a shape, use *Volume* + *Space colonization* instead.
 4. **Thickness**: *Radius rule* makes children thinner than parents (pipe model) and flares the base.
-5. **Leaves**: *Leaves* places cards on the newest level (count, size, facing, clusters at the tips).
+5. **Leaves**: *Leaves* places cards on the newest level (count, size, facing, clusters at the tips). In *Leaf
+   mesher*, **Leaf shape** subdivides each card and folds it along the midrib, curls the tip, cups or twists it,
+   with a little variation per leaf, so leaves stop looking like flat paper.
 6. **Materials**: *PBR material* for bark and leaves; pick texture files or one PBRGenerator manifest (next
    section). *Bark mesher* and *Leaf mesher* turn the skeleton into meshes; both feed *Tree output*.
 7. **Engine settings** in *Tree output*: LOD fractions (`[1, 0.5, 0.2]`), wind data, shadow proxies, impostor.
@@ -185,11 +205,13 @@ OpenGL normals) and written beside the model. Details:
 .\treegen.cmd export out\oak.treegen.json -f glb,fbx -o out\oak     # glb, gltf, fbx, obj, usda; --all-formats
 .\treegen.cmd export out\oak.treegen.json --impostor                # also bake the impostor
 .\treegen.cmd export out\oak.treegen.json --no-textures             # geometry and plain materials only
+.\treegen.cmd export out\oak.treegen.json --atlas                   # one texture set for all materials
+.\treegen.cmd export out\oak.treegen.json --cards 2 --card-px 512   # plus crossed vegetation cards (--cards-only)
 .\treegen.cmd nodes                                                 # node types (--json: catalog with schemas)
 .\treegen.cmd import bark_manifest.json                             # what a mesh or PBRGenerator manifest holds
 .\treegen.cmd pack out\oak.treegen.json                             # .treegenz with every file it uses
 .\treegen.cmd unpack oak.treegenz -o shared\oak
-.\treegen.cmd serve --open                                          # the editor (--port, --root, --app)
+.\treegen.cmd serve --open                                          # the editor (--port, --root, --app, --library)
 ```
 
 On macOS / Linux use `./treegen.sh` the same way.
@@ -203,6 +225,9 @@ On macOS / Linux use `./treegen.sh` the same way.
 - No MCP server or public web version yet (`mcp-server`, `web-publication`). The editor behaves like a desktop app
   in the browser, but there is no installable program yet (`desktop-app`).
 - A stem cannot fork into several equal limbs yet (`stem-fork`); wide crowns use several branch levels instead.
+- A branch cannot be reshaped by dragging it in the 3D preview yet (`stem-hand-edit`); shape comes from the nodes.
+- A tree saved outside the program's folder only lists the textures of its own folder in the texture picker.
+- Atlas export: mip levels above 2 mix neighbouring regions; the impostor stays a separate texture.
 - Species library: some shapes are approximations (araucaria, kapok buttresses, mangrove and fig roots, the cloud
   topiary is stacked pads, not a spiral); the weeping willow is heavy (about 100k triangles) and topiaries take
   6 to 15 s to build.

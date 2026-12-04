@@ -39,6 +39,7 @@ import { api, ApiError } from "./api";
 import { AboutDialog, ExportDialog, PrefsDialog, ShortcutsDialog } from "./components/Dialogs";
 import Dock, { layoutAfterDrop } from "./components/Dock";
 import { invalidateFiles } from "./components/Fields";
+import { dirName, isAbsPath, joinDir, pickPath } from "./components/FileDialog";
 import Gallery from "./components/Gallery";
 import Graph, { type GraphApi } from "./components/Graph";
 import Inspector from "./components/Inspector";
@@ -51,7 +52,7 @@ import { t, type StringKey } from "./i18n";
 import { FIXED_PANELS, PRESETS, addPanel, isViewport, loadLayout, nextViewportId, panelsOf, removePanel, setActive, type LayoutNode } from "./layout";
 import { defaultViewport, getPrefs, pushRecent, setPrefs, usePrefs, type ViewportCfg } from "./prefs";
 import type { BuildInfo, Catalog, Issue, TreeDoc } from "./types";
-import { IconBtn, confirmBox, promptBox, toast } from "./ui";
+import { IconBtn, confirmBox, toast } from "./ui";
 import { isImage, uploadTexture } from "./upload";
 import { setValidationLang } from "./validation";
 
@@ -84,9 +85,11 @@ export default function App() {
   const T = (k: StringKey) => t(lang, k);
 
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [server, setServer] = useState({ version: "", root: "" });
+  const [server, setServer] = useState({ version: "", root: "", library: "" });
   const [doc, setDoc] = useState<TreeDoc | null>(null);
   const [path, setPath] = useState<string | null>(null);
+  /** the open file is one of the app's examples: "Save" asks where to keep the user's own copy */
+  const [example, setExample] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [selection, setSelection] = useState<string[]>([]);
   const [selectRequest, setSelectRequest] = useState<{ ids: string[]; n: number }>({ ids: [], n: 0 });
@@ -132,7 +135,8 @@ export default function App() {
   useEffect(() => setValidationLang(lang), [lang]);
 
   // ---- load ----------------------------------------------------------------------------------------------------------
-  const load = (d: TreeDoc, p: string | null) => {
+  const load = (d: TreeDoc, p: string | null, isExample = false) => {
+    setExample(isExample);
     past.current = [];
     future.current = [];
     lastEdit.current = null;
@@ -157,12 +161,12 @@ export default function App() {
       try {
         const [cat, pre] = await Promise.all([api.nodes(), api.presets()]);
         setCatalog(cat);
-        setServer({ version: pre.version, root: pre.root });
+        setServer({ version: pre.version, root: pre.root, library: pre.library });
         const want = new URLSearchParams(location.search).get("project");
         if (want) {
           try {
             const r = await api.open(want);
-            return load(r.doc, r.path);
+            return load(r.doc, r.path, !!r.example);
           } catch (e) {
             toast(String((e as Error).message), "error");
           }
@@ -185,7 +189,7 @@ export default function App() {
     if (!(await guard())) return;
     try {
       const r = await api.open(p);
-      load(r.doc, r.path);
+      load(r.doc, r.path, !!r.example);
       setDialog(null);
     } catch (e) {
       toast(String((e as Error).message), "error");
@@ -337,16 +341,25 @@ export default function App() {
     const d = docRef.current;
     if (!d) return;
     let p = path;
-    if (as || !p) {
-      const suggestion = p ?? `projects/${d.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.treegen.json`;
-      p = await promptBox({ title: T("saveAs"), message: T("projectPath"), value: suggestion, ok: T("save"), cancel: T("cancel") });
+    if (as || !p || example) {
+      // a new tree and an example go to the user's folder (the dialog opens there); "save as" starts beside the file
+      const own = p && !example ? p.replace(/\\/g, "/") : null;
+      const slug = d.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "tree";
+      const appRoot = server.root.replace(/\\/g, "/");
+      p = await pickPath({
+        mode: "save",
+        title: T("saveAs"),
+        dir: own ? (isAbsPath(own) ? dirName(own) : dirName(own) ? joinDir(appRoot, dirName(own)) : appRoot) : "",
+        name: own ? own.split("/").pop()! : `${slug}.treegen.json`,
+        ext: ".treegen.json",
+      });
       if (!p) return;
-      if (!p.endsWith(".treegen.json")) p += ".treegen.json";
     }
     if (!quiet) setBusyText(T("saving"));
     try {
       const r = await api.save(p, d, path);
       setPath(r.path);
+      setExample(false);
       if (docRef.current === d) {
         if (r.doc) {
           // saved into another folder: the server rewrote the relative texture paths
@@ -359,7 +372,7 @@ export default function App() {
       u.searchParams.set("project", r.path);
       history.replaceState(null, "", u);
       pushRecent(r.path);
-      if (!quiet) toast(`${T("saved")}: ${r.path}`, "ok");
+      if (!quiet) toast(`${T("saved")}: ${r.path}${r.copied?.length ? ` (${r.copied.length} ${T("texturesCopied")})` : ""}`, "ok");
       invalidateFiles();
     } catch (e) {
       const err = e as ApiError;
@@ -372,11 +385,11 @@ export default function App() {
 
   // autosave: a little after the last change, only for a project that already has a file
   useEffect(() => {
-    if (!prefs.autosave || !dirty || !path) return;
+    if (!prefs.autosave || !dirty || !path || example) return;
     const timer = window.setTimeout(() => save(false, true), 1200);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, dirty, path, prefs.autosave]);
+  }, [doc, dirty, path, example, prefs.autosave]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -535,7 +548,7 @@ export default function App() {
   // ---- commands (menus, palette, shortcuts) ------------------------------------------------------------------------
   const toggleTheme = () => setPrefs({ theme: document.documentElement.dataset.theme === "light" ? "dark" : "light" });
   const copyCli = () => {
-    const cmd = `treegen export ${path ?? "<project>.treegen.json"} -f ${(doc?.export?.default_format as string) ?? "glb"} -o out/exports`;
+    const cmd = `treegen export "${path ?? "<project>.treegen.json"}" -f ${(doc?.export?.default_format as string) ?? "glb"} -o exports`;
     navigator.clipboard?.writeText(cmd).then(
       () => toast(`${T("copied")}: ${cmd}`, "ok"),
       () => toast(cmd, "info"),
@@ -545,6 +558,16 @@ export default function App() {
   const c: Record<string, Command> = {
     new: { id: "new", group: G.file, label: T("newFromTemplate"), icon: <Shapes size={14} />, run: () => setDialog("gallery-templates") },
     open: { id: "open", group: G.file, label: T("openProject"), shortcut: "Ctrl+O", icon: <FolderOpen size={14} />, run: () => setDialog("gallery-projects") },
+    openFile: {
+      id: "openFile",
+      group: G.file,
+      label: T("openFromComputer") + "…",
+      shortcut: "Ctrl+Shift+O",
+      run: async () => {
+        const p = await pickPath({ mode: "open", title: T("openFromComputer"), ext: ".treegen.json" });
+        if (p) void openProject(p);
+      },
+    },
     save: { id: "save", group: G.file, label: T("save"), shortcut: "Ctrl+S", icon: <Save size={14} />, run: () => save(false) },
     saveAs: { id: "saveAs", group: G.file, label: T("saveAs") + "…", shortcut: "Ctrl+Shift+S", run: () => save(true) },
     export: { id: "export", group: G.file, label: T("export") + "…", shortcut: "Ctrl+E", icon: <Download size={14} />, run: () => setDialog("export") },
@@ -596,7 +619,7 @@ export default function App() {
     {
       id: "file",
       label: G.file,
-      items: [c.new, c.open, { label: T("openRecent"), items: recentCmds as MenuEntry[] }, "sep", c.save, c.saveAs, "sep", c.export, c.copyCli, "sep", c.prefs],
+      items: [c.new, c.open, c.openFile, { label: T("openRecent"), items: recentCmds as MenuEntry[] }, "sep", c.save, c.saveAs, "sep", c.export, c.copyCli, "sep", c.prefs],
     },
     { id: "edit", label: G.edit, items: [c.undo, c.redo, "sep", c.copy, c.paste, c.duplicate, c.delete, c.selectAll, "sep", c.rerollSeed] },
     {
@@ -636,7 +659,7 @@ export default function App() {
       if (mod && k === "k") return run(c.palette);
       if (mod && k === "s") return run(e.shiftKey ? c.saveAs : c.save);
       if (dialog) return; // the rest belongs to the editor behind the dialog
-      if (mod && k === "o") return run(c.open);
+      if (mod && k === "o") return run(e.shiftKey ? c.openFile : c.open);
       if (mod && k === "e") return run(c.export);
       if (mod && k === ",") return run(c.prefs);
       if (e.key === "F1") return run(c.shortcuts);
@@ -670,6 +693,8 @@ export default function App() {
     (window as unknown as { __treegen: unknown }).__treegen = {
       doc,
       path,
+      example,
+      server,
       status,
       info,
       builds,
@@ -842,7 +867,8 @@ export default function App() {
               }}
             />
             <span className={`path${dirty ? " dirty" : ""}`} title={path ?? ""} data-dirty={dirty || undefined}>
-              {path ?? T("unsaved")}
+              {path ? path.replace(/\\/g, "/").split("/").slice(-2).join("/") : T("unsaved")}
+              {example ? ` (${T("exampleTag")})` : ""}
               {dirty ? " •" : ""}
             </span>
           </span>
@@ -904,7 +930,7 @@ export default function App() {
           info={info}
           errors={errors.length}
           warnings={status === "error" ? 0 : warnings.length}
-          root={server.root}
+          root={server.library || server.root}
           version={server.version}
           selection={selection.length}
           onProblems={() => {
@@ -926,9 +952,16 @@ export default function App() {
         onClose={() => setDialog(null)}
         onOpen={openProject}
         onNew={newProject}
+        onBrowse={() => void c.openFile.run()}
       />
-      <ExportDialog open={dialog === "export"} doc={doc} path={path} lang={lang} onClose={() => setDialog(null)} onBusy={setBusyText} />
-      <PrefsDialog open={dialog === "prefs"} lang={lang} onClose={() => setDialog(null)} onResetLayout={() => applyPreset("default")} />
+      <ExportDialog open={dialog === "export"} doc={doc} path={path} library={server.library} lang={lang} onClose={() => setDialog(null)} onBusy={setBusyText} />
+      <PrefsDialog
+        open={dialog === "prefs"}
+        lang={lang}
+        onClose={() => setDialog(null)}
+        onResetLayout={() => applyPreset("default")}
+        onLibrary={(library) => setServer((x) => ({ ...x, library }))}
+      />
       <ShortcutsDialog open={dialog === "shortcuts"} lang={lang} onClose={() => setDialog(null)} commands={commands} />
       <AboutDialog open={dialog === "about"} lang={lang} onClose={() => setDialog(null)} version={server.version} root={server.root} />
       <CommandPalette open={dialog === "palette"} onClose={() => setDialog((d) => (d === "palette" ? null : d))} commands={commands} lang={lang} />

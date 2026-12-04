@@ -2,6 +2,7 @@ import { useDraggable } from "@dnd-kit/core";
 import { Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { category, t, tr } from "../i18n";
+import { CATEGORY_ICON, NodeIcon } from "../nodeIcons";
 import type { Catalog, Lang, NodeSpec } from "../types";
 
 const ORDER = ["generators", "modifiers", "foliage", "meshers", "materials", "output"];
@@ -19,7 +20,9 @@ function Item({ n, lang, onAdd }: { n: NodeSpec; lang: Lang; onAdd: (type: strin
       {...d.attributes}
       {...d.listeners}
     >
-      <span className="lib-dot" />
+      <span className="lib-icon">
+        <NodeIcon type={n.type} size={16} />
+      </span>
       <span className="lib-label">{tr(lang, n.label)}</span>
       <button
         type="button"
@@ -53,7 +56,10 @@ export default function Library({ catalog, lang, onAdd }: { catalog: Catalog; la
       </div>
       {groups.map(([cat, list]) => (
         <section key={cat}>
-          <h3 className={`cat-${cat}`}>{category(lang, cat)}</h3>
+          <h3 className={`cat-${cat}`}>
+            <NodeIcon type={CATEGORY_ICON[cat] ?? ""} size={13} />
+            {category(lang, cat)}
+          </h3>
           {list.map((n) => (
             <Item key={n.type} n={n} lang={lang} onAdd={onAdd} />
           ))}

@@ -76,7 +76,11 @@ def _unfilter(raw: bytes, height: int, stride: int, bpp: int) -> np.ndarray:
 
 def read_png(path: str | Path) -> np.ndarray:
     """Return a float32 array (h, w, c) in 0-1, c in {1, 2, 3, 4}; row 0 is the top of the image."""
-    data = Path(path).read_bytes()
+    return decode_png(Path(path).read_bytes(), str(path))
+
+
+def decode_png(data: bytes, path: str = "<memory>") -> np.ndarray:
+    """``read_png`` for PNG bytes already in memory."""
     if not data.startswith(SIGNATURE):
         raise ImageError(f"{path}: not a PNG file")
     pos = 8

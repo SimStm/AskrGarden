@@ -1,7 +1,8 @@
 // Export, preferences, shortcuts and about dialogs.
-import { Download, ExternalLink, FolderOutput, PackageCheck, Terminal } from "lucide-react";
-import { useState } from "react";
-import { api, type ExportResult } from "../api";
+import { Download, ExternalLink, FolderOpen, FolderOutput, PackageCheck, Terminal } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api, type ExportResult, type ServerSettings } from "../api";
+import { pickPath } from "./FileDialog";
 import { t } from "../i18n";
 import { resetPrefs, setPrefs, usePrefs, type Prefs } from "../prefs";
 import type { Lang, TreeDoc } from "../types";
@@ -18,7 +19,21 @@ const FORMATS: { id: string; label: string; note: "fmtGlb" | "fmtGltf" | "fmtFbx
 
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
-export function ExportDialog({ open, doc, path, lang, onClose, onBusy }: { open: boolean; doc: TreeDoc; path: string | null; lang: Lang; onClose: () => void; onBusy: (text: string | null) => void }) {
+/** N vertical planes crossed at the stem, seen from above. */
+function CardIcon({ planes }: { planes: number }) {
+  return (
+    <svg width={14} height={14} viewBox="-8 -8 16 16" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden>
+      {Array.from({ length: planes }, (_, i) => {
+        const a = (Math.PI * i) / planes;
+        return <line key={i} x1={-6.5 * Math.cos(a)} y1={-6.5 * Math.sin(a)} x2={6.5 * Math.cos(a)} y2={6.5 * Math.sin(a)} />;
+      })}
+    </svg>
+  );
+}
+
+export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }: { open: boolean; doc: TreeDoc; path: string | null; library: string; lang: Lang; onClose: () => void; onBusy: (text: string | null) => void }) {
+  const slug = [...(doc.name || "tree")].map((ch) => (/[\p{L}\p{N}_-]/u.test(ch) ? ch : "_")).join("").toLowerCase();
+  const defaultDir = `${library.replace(/\/$/, "")}/exports/${slug}`;
   const o = usePrefs().export;
   const set = (patch: Partial<Prefs["export"]>) => setPrefs((p) => ({ export: { ...p.export, ...patch } }));
   const [busy, setBusy] = useState(false);
@@ -26,9 +41,11 @@ export function ExportDialog({ open, doc, path, lang, onClose, onBusy }: { open:
   const [error, setError] = useState<string | null>(null);
   const formats = o.formats.filter((f) => FORMATS.some((x) => x.id === f));
   const cli =
-    `treegen export ${path ?? "<project>.treegen.json"} -f ${formats.join(",") || "glb"}` +
-    (o.delivery === "folder" && o.outDir ? ` -o ${o.outDir}` : "") +
-    (o.textures ? "" : " --no-textures");
+    `treegen export "${path ?? "<project>.treegen.json"}" -f ${formats.join(",") || "glb"}` +
+    (o.delivery === "folder" ? ` -o "${o.outDir || defaultDir}"` : "") +
+    (o.textures ? "" : " --no-textures") +
+    (o.textures && o.atlas ? " --atlas" : "") +
+    (o.textures && o.cards ? ` --cards ${o.cards} --card-px ${o.cardPx}${o.cardsOnly ? " --cards-only" : ""}` : "");
 
   const run = async () => {
     setBusy(true);
@@ -36,7 +53,7 @@ export function ExportDialog({ open, doc, path, lang, onClose, onBusy }: { open:
     setResult(null);
     onBusy(t(lang, "exporting"));
     try {
-      const r = await api.exportTree(doc, path, { formats, outDir: o.outDir, textures: o.textures, delivery: o.delivery, archive: o.archive });
+      const r = await api.exportTree(doc, path, { ...o, formats });
       setResult(r);
       if (r.delivery === "download" && r.download && r.filename) {
         const a = document.createElement("a");
@@ -111,7 +128,19 @@ export function ExportDialog({ open, doc, path, lang, onClose, onBusy }: { open:
       {o.delivery === "folder" ? (
         <label className="block">
           {t(lang, "folder")}
-          <input value={o.outDir} onChange={(e) => set({ outDir: e.target.value })} placeholder="out/exports/…" data-export="folder" />
+          <span className="path-row">
+            <input value={o.outDir} onChange={(e) => set({ outDir: e.target.value })} placeholder={defaultDir} data-export="folder" spellCheck={false} />
+            <button
+              type="button"
+              data-export="browse"
+              onClick={async () => {
+                const p = await pickPath({ mode: "folder", title: t(lang, "destination"), dir: o.outDir || `${library}/exports` });
+                if (p) set({ outDir: p });
+              }}
+            >
+              <FolderOpen size={14} /> {t(lang, "chooseFolder")}
+            </button>
+          </span>
         </label>
       ) : (
         <div className="form-row">
@@ -131,6 +160,52 @@ export function ExportDialog({ open, doc, path, lang, onClose, onBusy }: { open:
         <Toggle checked={o.textures} onChange={(v) => set({ textures: v })} label={t(lang, "withTextures")} data-export="textures" />
         <span className="muted">{o.textures ? t(lang, "withTexturesHelp") : t(lang, "noTexturesHelp")}</span>
       </div>
+      {o.textures && (
+        <>
+          <div className="form-row">
+            <span>{t(lang, "textureLayout")}</span>
+            <Segmented
+              name="atlas"
+              value={o.atlas ? "atlas" : "files"}
+              onChange={(v) => set({ atlas: v === "atlas" })}
+              options={[
+                { value: "files", label: t(lang, "layoutFiles"), title: t(lang, "layoutFilesHelp") },
+                { value: "atlas", label: t(lang, "layoutAtlas"), title: t(lang, "layoutAtlasHelp") },
+              ]}
+            />
+            <span className="muted">{o.atlas ? t(lang, "layoutAtlasHelp") : t(lang, "layoutFilesHelp")}</span>
+          </div>
+
+          <h4 className="form-title">{t(lang, "vegCards")}</h4>
+          <div className="form-row">
+            <Segmented
+              name="cards"
+              value={String(o.cards)}
+              onChange={(v) => set({ cards: +v })}
+              options={[
+                { value: "0", label: t(lang, "cardsNone") },
+                { value: "1", label: <><CardIcon planes={1} /> 1</>, title: t(lang, "cards1") },
+                { value: "2", label: <><CardIcon planes={2} /> X</>, title: t(lang, "cards2") },
+                { value: "3", label: <><CardIcon planes={3} /> 3</>, title: t(lang, "cards3") },
+                { value: "4", label: <><CardIcon planes={4} /> 4</>, title: t(lang, "cards4") },
+              ]}
+            />
+            {o.cards > 0 && (
+              <>
+                <select value={o.cardPx} onChange={(e) => set({ cardPx: +e.target.value })} title={t(lang, "cardPx")} data-export="card-px">
+                  {[256, 512, 1024, 2048].map((px) => (
+                    <option key={px} value={px}>
+                      {px} px
+                    </option>
+                  ))}
+                </select>
+                <Toggle checked={o.cardsOnly} onChange={(v) => set({ cardsOnly: v })} label={t(lang, "cardsOnly")} data-export="cards-only" />
+              </>
+            )}
+          </div>
+          <p className="muted small">{t(lang, "vegCardsHelp")}</p>
+        </>
+      )}
 
       {error && <p className="error-line">{error}</p>}
       {result && (
@@ -139,6 +214,11 @@ export function ExportDialog({ open, doc, path, lang, onClose, onBusy }: { open:
             <PackageCheck size={15} />{" "}
             {result.delivery === "download" ? `${result.filename} · ${kb(result.bytes ?? 0)}` : `${t(lang, "exportedTo")} ${result.out_dir}`}
           </h4>
+          {result.delivery === "folder" && result.out_dir && (
+            <button type="button" className="ghost" data-export="reveal" onClick={() => api.reveal(result.out_dir!).catch((e) => toast((e as Error).message, "error"))}>
+              <FolderOpen size={14} /> {t(lang, "openFolder")}
+            </button>
+          )}
           {result.delivery === "download" && result.download && result.filename && (
             <a className="link" href={api.downloadUrl(result.download, result.filename)} download={result.filename}>
               {t(lang, "downloadAgain")}
@@ -162,8 +242,22 @@ export function ExportDialog({ open, doc, path, lang, onClose, onBusy }: { open:
   );
 }
 
-export function PrefsDialog({ open, lang, onClose, onResetLayout }: { open: boolean; lang: Lang; onClose: () => void; onResetLayout: () => void }) {
+export function PrefsDialog({ open, lang, onClose, onResetLayout, onLibrary }: { open: boolean; lang: Lang; onClose: () => void; onResetLayout: () => void; onLibrary: (library: string) => void }) {
   const p = usePrefs();
+  const [cfg, setCfg] = useState<ServerSettings | null>(null);
+  useEffect(() => {
+    if (open) api.settings().then(setCfg, () => setCfg(null));
+  }, [open]);
+  const setLibrary = async (path: string) => {
+    try {
+      const r = await api.setLibrary(path);
+      setCfg(r);
+      onLibrary(r.library);
+      toast(`${t(lang, "folderChanged")}: ${r.library}`, "ok");
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
   const g = (patch: Partial<Prefs["graph"]>) => setPrefs((x) => ({ graph: { ...x.graph, ...patch } }));
   const i = (patch: Partial<Prefs["inspector"]>) => setPrefs((x) => ({ inspector: { ...x.inspector, ...patch } }));
   return (
@@ -196,6 +290,36 @@ export function PrefsDialog({ open, lang, onClose, onResetLayout }: { open: bool
       }
     >
       <div className="prefs-grid">
+        <section className="prefs-wide">
+          <h4 className="form-title">{t(lang, "prefsFiles")}</h4>
+          <div className="block">
+            <span>
+              {t(lang, "defaultFolder")}. {t(lang, "defaultFolderHelp")}
+            </span>
+            <span className="path-row">
+              <code className="path-box" data-pref="library" title={cfg?.library}>
+                {cfg?.library ?? "…"}
+              </code>
+              <button
+                type="button"
+                data-pref="library-change"
+                disabled={!cfg}
+                onClick={async () => {
+                  const dir = await pickPath({ mode: "folder", title: t(lang, "defaultFolder"), dir: cfg?.library });
+                  if (dir) void setLibrary(dir);
+                }}
+              >
+                <FolderOpen size={14} /> {t(lang, "changeFolder")}
+              </button>
+              <button type="button" className="ghost" data-pref="library-default" disabled={!cfg || cfg.library === cfg.library_default} onClick={() => void setLibrary("")}>
+                {t(lang, "useDefault")}
+              </button>
+              <button type="button" className="ghost" disabled={!cfg?.library_exists} onClick={() => cfg && api.reveal(cfg.library).catch((e) => toast((e as Error).message, "error"))}>
+                {t(lang, "openFolder")}
+              </button>
+            </span>
+          </div>
+        </section>
         <section>
           <h4 className="form-title">{t(lang, "prefsGeneral")}</h4>
           <div className="form-row">

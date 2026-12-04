@@ -128,8 +128,14 @@ def eval_leaf_mesher(ctx, inputs, p):
         card = "quad"
     if detail < p["cluster_below"] and card == "cross":
         card = "quad"
+    shape = cards.LeafShape(int(p["subdiv_x"]), int(p["subdiv_y"]), float(p["fold"]), float(p["curl"]),
+                            float(p["cup"]), float(p["twist"]), float(p["shape_jitter"]))
+    rand = None
+    if shape.jitter > 0 and card != "custom":
+        rand = R.stream(ctx.seed, 71).random((f.count, 4)) * 2.0 - 1.0  # per-leaf fold, curl, cup, twist
     m = cards.card_mesh(f, mat, name, card, p["pivot"], p["normals"], p["crown_amount"],
-                        _trunk_radius(foliage.skeleton), inputs.get("custom_card"))
+                        _trunk_radius(foliage.skeleton), inputs.get("custom_card"), shape, rand, detail,
+                        detail < p["cluster_below"])
     return {"mesh": m}
 
 
@@ -157,6 +163,40 @@ register(NodeSpec(
                      "flat = normal do cartão; crown = misturada para fora da copa para sombreamento suave.")),
         Param("crown_amount", "float", 0.6, min=0, max=1, label=H("Crown blend", "Mistura da copa"),
               help=H("How much crown normals replace card normals.", "Quanto as normais da copa substituem as do cartão.")),
+        Param("subdiv_x", "int", 1, min=1, max=8, label=H("Columns", "Colunas"),
+              help=H("Quads across each card (quad and cross cards; custom meshes are left as they are). Raised to 2 "
+                     "when fold is set and to 4 when cup is set.",
+                     "Quads na largura de cada cartão (cartões quad e cross; malhas custom ficam como são). Sobe "
+                     "para 2 se houver dobra e para 4 se houver concavidade.")),
+        Param("subdiv_y", "int", 1, min=1, max=8, label=H("Rows", "Linhas"),
+              help=H("Quads along each card's length. Raised to at least 3 when curl, twist or shape variation is set.",
+                     "Quads no comprimento de cada cartão. Sobe para pelo menos 3 se houver curvatura, torção ou "
+                     "variação de forma.")),
+        Param("fold", "float", 0.0, min=-1, max=1, label=H("Fold", "Dobra"),
+              help=H("V-fold along the midrib: the sides lift toward the card normal (about 60 degrees per side at 1; "
+                     "negative folds the other way). Needs 2 columns; a single column is raised to 2.",
+                     "Dobra em V ao longo da nervura central: as laterais sobem para a normal do cartão (cerca de 60 "
+                     "graus por lado em 1; negativo dobra ao contrário). Precisa de 2 colunas; 1 coluna vira 2.")),
+        Param("curl", "float", 0.0, min=-1, max=1, label=H("Curl", "Curvatura"),
+              help=H("Bends the card along its length as an arc, tip toward the normal (up to 90 degrees at 1). "
+                     "Rows are raised to at least 3.",
+                     "Curva o cartão no comprimento como um arco, ponta para a normal (até 90 graus em 1). As linhas "
+                     "sobem para pelo menos 3.")),
+        Param("cup", "float", 0.0, min=-1, max=1, label=H("Cup", "Concavidade"),
+              help=H("Bends the card across its width as a smooth arc (a rounder fold, up to 120 degrees in total). "
+                     "Columns are raised to at least 4.",
+                     "Curva o cartão na largura como um arco suave (uma dobra mais redonda, até 120 graus no total). "
+                     "As colunas sobem para pelo menos 4.")),
+        Param("twist", "float", 0.0, min=-1, max=1, label=H("Twist", "Torção"),
+              help=H("Twists the card around its midrib from base to tip (up to 90 degrees at the tip). Rows are "
+                     "raised to at least 3.",
+                     "Torce o cartão em volta da nervura central da base à ponta (até 90 graus na ponta). As linhas "
+                     "sobem para pelo menos 3.")),
+        Param("shape_jitter", "float", 0.0, min=0, max=1, label=H("Shape variation", "Variação de forma"),
+              help=H("Random per-leaf variation of fold, curl, cup and twist (seeded, so builds are repeatable). "
+                     "Lower LODs use fewer subdivisions and clusters stay flat.",
+                     "Variação aleatória por folha de dobra, curvatura, concavidade e torção (com semente, então a "
+                     "malha é repetível). LODs menores usam menos subdivisões e os agrupamentos ficam planos.")),
         Param("cluster_below", "float", 0.15, min=0, max=1, group="lod", label=H("Clusters below", "Agrupar abaixo de"),
               help=H("LODs with detail below this merge leaves into few large cards.",
                      "LODs com detalhe abaixo disso juntam as folhas em poucos cartões grandes.")),

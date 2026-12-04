@@ -104,6 +104,22 @@ Determinism: same document → same atlas bytes (fixed sampling, no random jitte
 - **Generic viewers** (a GLB opened anywhere): the card shows frame 0 through a normal material; only engines with
   the shader show the full effect.
 
+### Debug panels (editor)
+
+With the impostor shown, the **Debug** toggle of a preview (`web/src/components/ImpostorDebug.tsx`) adds five small
+panels that follow the camera, computed in JavaScript with the same maths as the shader, from the baked colour
+atlas (nothing is re-baked):
+
+| Panel | Shows | Caption |
+| --- | --- | --- |
+| camera | the frame directions seen from above (front = +Z down), the camera and the frames in use | elevation, azimuth, continuous grid coordinates |
+| atlas | the colour atlas with the blended cells tinted by weight | the cells and their weights (%) |
+| frame | the nearest frame | its cell and the largest parallax shift: `tan(angle to that frame) * 0.5`, in % of the frame |
+| overlap | the blended frames' alpha masks, one colour each | texels covered by all / by any, and the number of frames |
+| quad | the card on the screen with the nearest frame inside it | share of the viewport the card covers; share of the card that is opaque |
+
+The toggle also tints the card's empty (discarded) pixels in the 3D view, so the overdraw is visible.
+
 ## Node and parameters
 
 `tree_output.impostor`: `enabled`, `grid` (6 / 8 / 12), `layout` (`hemi` / `full`), `frame_px`, `normal_scale`

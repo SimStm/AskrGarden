@@ -1,7 +1,8 @@
 import { Handle, NodeToolbar, Position, type Node, type NodeProps } from "@xyflow/react";
-import { Box, Copy, Dices, Leaf, Palette, Scissors, Send, Shapes, Sprout, Trash2, TreePine, Unplug, Waves } from "lucide-react";
-import { memo, type ReactNode } from "react";
+import { Copy, Dices, Trash2, Unplug } from "lucide-react";
+import { memo } from "react";
 import { TYPE_COLORS, tr } from "../i18n";
+import { NodeIcon } from "../nodeIcons";
 import type { Lang, NodeSpec } from "../types";
 
 export type NodePreview = {
@@ -37,17 +38,6 @@ export type TreeNodeData = {
 export type TreeFlowNode = Node<TreeNodeData, "tree">;
 
 const ROW = 22;
-const ICONS: Record<string, ReactNode> = {
-  trunk: <TreePine size={13} />,
-  branches: <Sprout size={13} />,
-  volume_shape: <Shapes size={13} />,
-  space_colonization: <Sprout size={13} />,
-  leaves: <Leaf size={13} />,
-  pbr_material: <Palette size={13} />,
-  prune: <Scissors size={13} />,
-  wobble: <Waves size={13} />,
-  tree_output: <Send size={13} />,
-};
 
 function Sparkline({ pts }: { pts: [number, number][] }) {
   const ys = pts.map((p) => p[1]);
@@ -88,7 +78,7 @@ function TreeNodeView({ id, data, selected }: NodeProps<TreeFlowNode>) {
       </NodeToolbar>
       <div className="tnode-head">
         <span className="tnode-title">
-          {ICONS[spec.type] ?? <Box size={13} />}
+          <NodeIcon type={spec.type} size={14} />
           {tr(lang, spec.label)}
         </span>
         <span className="tnode-id">{id}</span>

@@ -22,7 +22,8 @@ def srv(tmp_path_factory):
     work = tmp_path_factory.mktemp("work")
     # the species library (tens of MB of textures) is not needed here
     shutil.copytree(os.path.join(ROOT, "samples"), work / "samples", ignore=shutil.ignore_patterns("library"))
-    s = server.make_server("127.0.0.1", 0, str(work))
+    # library = the work folder: paths stay relative, as when the editor is pointed at one folder for everything
+    s = server.make_server("127.0.0.1", 0, str(work), library=str(work), config_dir=str(work / ".config"))
     t = threading.Thread(target=s.serve_forever, daemon=True)
     t.start()
     yield s.server_address[1], work
@@ -193,7 +194,7 @@ def test_gallery_lists_projects_folders_and_broken_files(srv):
     st, res = call(port, "POST", "/api/fs", {"op": "mkdir", "path": "gallery/empty"})
     assert st == 200 and res == {"ok": True, "path": "gallery/empty", "created": True}
     st, g = call(port, "GET", "/api/gallery")
-    assert st == 200 and g["root"] == str(work.resolve())
+    assert st == 200 and g["root"] == work.resolve().as_posix() and g["examples"] == []
     cards = {p["path"]: p for p in g["projects"]}
     card = cards[PROJ]
     assert card["name"] == "Broadleaf textured" and card["file"] == "broadleaf_textured.treegen.json"
@@ -206,22 +207,24 @@ def test_gallery_lists_projects_folders_and_broken_files(srv):
     assert "samples/textures" not in g["folders"] and g["folders"] == sorted(g["folders"])
 
 
-def test_thumbnail_is_a_png_of_the_asked_size_and_comes_from_the_disk_cache(srv):
+def test_thumbnail_is_kept_beside_the_project_and_presets_use_the_disk_cache(srv):
     port, work = srv
     url = f"/api/thumb?path={PROJ}&size=128"
     st, h, png = req(port, "GET", url)
     assert st == 200 and h["content-type"] == "image/png" and h["cache-control"] == "private, max-age=3600"
-    assert png_size(png) == (128, 128, 6)  # RGBA
-    cached = list((work / ".cache" / "thumbs").glob("*.png"))
-    assert len(cached) >= 1
-    target = next(p for p in cached if p.read_bytes() == png)
-    marker = png + b"cached"  # a marked copy proves the second answer comes from the cache file
-    target.write_bytes(marker)
+    assert png_size(png) == (256, 256, 6)  # RGBA; a saved tree keeps one 256 px picture
+    side = work / "samples" / "broadleaf_textured.treegen.png"
+    assert side.read_bytes() == png
+    marker = png + b"kept"  # a marked copy proves the second answer is the kept file, not a new render
+    side.write_bytes(marker)
     st, h, again = req(port, "GET", url)
     assert st == 200 and again == marker
-    target.write_bytes(png)
+    os.utime(side, (1, 1))  # older than the project: rendered again
+    st, h, fresh = req(port, "GET", url)
+    assert st == 200 and fresh == png and side.read_bytes() == png
     st, h, p64 = req(port, "GET", "/api/thumb?preset=conifer&size=64")
     assert st == 200 and png_size(p64)[:2] == (64, 64)
+    assert list((work / ".cache" / "thumbs").glob("*.png"))
     st, h, _ = req(port, "GET", "/api/thumb?preset=nope")
     assert st == 404
     st, h, _ = req(port, "GET", "/api/thumb?path=../outside.treegen.json")
@@ -429,4 +432,102 @@ def test_cli_serve_passes_app(monkeypatch):
     got = {}
     monkeypatch.setattr(server, "serve", lambda *a, **kw: got.update(args=a, kw=kw))
     assert cli.main(["serve", "--app", "--port", "0"]) == 0
-    assert got["kw"] == {"app": True}
+    assert got["kw"] == {"app": True, "library": None}
+
+
+# ---- the user's library: saving on the computer, outside the app folder ------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def lib_srv(tmp_path_factory):
+    """An app folder with the samples and a separate library folder, as in a normal run."""
+    app = tmp_path_factory.mktemp("app")
+    lib = tmp_path_factory.mktemp("library")
+    shutil.copytree(os.path.join(ROOT, "samples"), app / "samples", ignore=shutil.ignore_patterns("library"))
+    s = server.make_server("127.0.0.1", 0, str(app), library=str(lib), config_dir=str(app / ".config"))
+    t = threading.Thread(target=s.serve_forever, daemon=True)
+    t.start()
+    yield s.server_address[1], app, lib
+    s.shutdown()
+    s.server_close()
+
+
+def test_saving_an_example_into_the_library_copies_its_textures_and_keeps_a_thumbnail(lib_srv):
+    port, app, lib = lib_srv
+    st, opened = call(port, "GET", f"/api/project?path={PROJ}")
+    assert st == 200 and opened["example"] is True
+    dest = (lib / "oaks" / "mine.treegen.json").as_posix()
+    st, res = call(port, "POST", "/api/project", {"path": dest, "doc": opened["doc"], "from": opened["path"]})
+    assert st == 200 and res["path"] == dest and res["copied"], res
+    for rel in res["copied"]:
+        assert not rel.startswith("..") and (lib / "oaks" / rel).is_file()
+    # the saved copy builds with its own textures and is not an example
+    st, back = call(port, "GET", "/api/project?path=" + dest)
+    assert st == 200 and back["example"] is False and back["doc"] == res["doc"]
+    st, info = call(port, "POST", "/api/build", {"doc": back["doc"], "path": dest, "lod": 0})
+    assert st == 200 and info["ok"] and not [w for w in info["warnings"] if "not found" in w["message"]]
+    # saving again in place copies nothing more
+    st, res2 = call(port, "POST", "/api/project", {"path": dest, "doc": back["doc"], "from": dest})
+    assert st == 200 and res2["copied"] == [] and "doc" not in res2
+    # the thumbnail is written beside the file a moment after the save
+    side = lib / "oaks" / "mine.treegen.png"
+    for _ in range(100):
+        if side.is_file():
+            break
+        time.sleep(0.1)
+    assert side.is_file() and side.read_bytes().startswith(b"\x89PNG")
+    st, g = call(port, "GET", "/api/gallery")
+    assert st == 200 and g["root"] == lib.resolve().as_posix()
+    assert [(c["path"], c["folder"]) for c in g["projects"]] == [(dest, "oaks")] and g["folders"] == ["oaks"]
+    assert any(c["path"] == PROJ and c["example"] for c in g["examples"])
+    # export goes to the library by default; a duplicate carries the thumbnail, a delete removes it
+    st, ex = call(port, "POST", "/api/export", {"doc": back["doc"], "path": dest, "formats": ["glb"], "delivery": "folder"})
+    assert st == 200 and ex["out_dir"].startswith(lib.resolve().as_posix() + "/exports/")
+    copy = (lib / "oaks" / "copy.treegen.json").as_posix()
+    st, _ = call(port, "POST", "/api/fs", {"op": "duplicate", "path": dest, "to": copy})
+    assert st == 200 and (lib / "oaks" / "copy.treegen.png").is_file()
+    st, res = call(port, "POST", "/api/fs", {"op": "delete", "path": copy})
+    assert st == 200 and not (lib / "oaks" / "copy.treegen.png").exists() and (lib / ".trash").is_dir()
+
+
+def test_browse_settings_and_what_the_server_refuses(lib_srv):
+    port, app, lib = lib_srv
+    st, b = call(port, "GET", "/api/browse")
+    assert st == 200 and b["dir"] == lib.resolve().as_posix() and b["places"][0]["id"] == "library"
+    (lib / "sub").mkdir(exist_ok=True)
+    (lib / "sub" / "a.treegen.json").write_text("{}", encoding="utf-8")
+    (lib / "sub" / "notes.txt").write_text("x", encoding="utf-8")
+    from urllib.parse import quote
+    st, b = call(port, "GET", "/api/browse?ext=.treegen.json&dir=" + quote((lib / "sub").as_posix()))
+    assert st == 200 and [f["name"] for f in b["files"]] == ["a.treegen.json"] and b["parent"] == lib.resolve().as_posix()
+    st, b = call(port, "GET", "/api/browse?dir=" + quote((lib / "nope" / "deeper").as_posix()))
+    assert st == 200 and b["dir"] == lib.resolve().as_posix() and b["missing"]
+    st, _ = call(port, "GET", "/api/browse?dir=relative/path")
+    assert st == 400
+    st, cfg = call(port, "GET", "/api/settings")
+    assert st == 200 and cfg["library"] == lib.resolve().as_posix() and cfg["library_fixed"] is True
+    assert cfg["library_default"].endswith("/AskrGarden")
+    other = lib.parent / "other-library"
+    st, cfg = call(port, "POST", "/api/settings", {"library": other.as_posix()})
+    assert st == 200 and cfg["library"] == other.resolve().as_posix() and other.is_dir()
+    assert json.loads((app / ".config" / "settings.json").read_text(encoding="utf-8"))["library"] == cfg["library"]
+    st, _ = call(port, "POST", "/api/settings", {"library": "relative"})
+    assert st == 400
+    st, cfg = call(port, "POST", "/api/settings", {"library": lib.as_posix()})
+    assert st == 200 and cfg["library"] == lib.resolve().as_posix()
+    # only textures and meshes are served as files, wherever they are
+    (lib / "secret.txt").write_text("x", encoding="utf-8")
+    st, _ = call(port, "GET", "/api/file?path=" + quote((lib / "secret.txt").as_posix()))
+    assert st == 403
+    # a request from another web page (its Origin is not local) is refused
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    c.request("GET", "/api/nodes", headers={"Host": f"127.0.0.1:{port}", "Origin": "https://evil.example"})
+    assert c.getresponse().status == 403
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    c.request("GET", "/api/nodes", headers={"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}"})
+    assert c.getresponse().status == 200
+
+
+def test_documents_folder_exists():
+    d = server.documents_dir()
+    assert d.is_dir()
