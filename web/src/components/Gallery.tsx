@@ -112,6 +112,17 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const baseName = (file: string) => (file.endsWith(EXT) ? file.slice(0, -EXT.length) : file);
 const joinPath = (folder: string, file: string) => (folder ? `${folder}/${file}` : file);
 const inFolder = (p: GalleryProject, f: string) => p.folder === f || p.folder.startsWith(f + "/");
+// the library's kind folders (trees, bushes, grass) get a translated name; any other folder shows as it is named
+const KIND_LABELS: Record<string, Record<Lang, string>> = {
+  trees: { pt: "Árvores", en: "Trees" },
+  bushes: { pt: "Arbustos", en: "Bushes" },
+  grass: { pt: "Gramas", en: "Grass" },
+};
+const folderLabel = (lang: Lang, f: string) => {
+  const [head, ...rest] = f.split("/");
+  const k = KIND_LABELS[head];
+  return k ? [k[lang], ...rest].join("/") : f;
+};
 
 function fileFrom(input: string): string | null {
   const clean = input.trim().replace(/\s+/g, "_").replace(/[^A-Za-z0-9._-]/g, "");
@@ -198,7 +209,7 @@ function MenuItems({ M, p, lang, folders, isCurrent, act }: { M: Menu; p: Galler
           <M.SubContent className="menu gal-submenu" sideOffset={4}>
             {["", ...folders].map((f) => (
               <M.Item key={f || "/"} className="menu-item" disabled={f === p.folder} onSelect={() => act.move(p, f)}>
-                {f || s(lang, "root")}
+                {f ? folderLabel(lang, f) : s(lang, "root")}
               </M.Item>
             ))}
           </M.SubContent>
@@ -246,12 +257,12 @@ function Item({
             </span>
             {view === "grid" ? (
               <>
-                <span className="gal-sub">{p.folder || "/"}</span>
+                <span className="gal-sub">{p.folder ? folderLabel(lang, p.folder) : "/"}</span>
                 {p.species && <span className="gal-chip">{p.species}</span>}
               </>
             ) : (
               <>
-                <span className="gal-sub">{p.folder || "/"}</span>
+                <span className="gal-sub">{p.folder ? folderLabel(lang, p.folder) : "/"}</span>
                 <span className="gal-sub">{p.species}</span>
                 <span className="gal-sub">{fmtDate(p.modified, lang)}</span>
                 <span className="gal-sub num">{Math.max(1, Math.round(p.bytes / 1024))} KB</span>
@@ -487,7 +498,7 @@ export default function Gallery({ open, tab: tabProp, lang, current, onClose, on
     ) : null;
     return (
       <div key={n.path}>
-        <SideRow id={n.path} drop={n.path} depth={depth} active={folder === n.path} label={n.name} count={countOf(n.path)} toggle={toggle}
+        <SideRow id={n.path} drop={n.path} depth={depth} active={folder === n.path} label={depth === 0 ? folderLabel(lang, n.name) : n.name} count={countOf(n.path)} toggle={toggle}
           icon={folder === n.path ? <FolderOpen size={14} /> : <Folder size={14} />} onClick={() => setFolder(n.path)} />
         {!isClosed && n.children.map((c) => renderNode(c, depth + 1))}
       </div>

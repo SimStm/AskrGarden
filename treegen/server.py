@@ -33,7 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import api, project
+from . import api, project, texpack
 
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -41,7 +41,16 @@ SKIP_DIRS = {".git", ".venv", ".cache", "node_modules", "__pycache__", "dist"}
 GALLERY_SKIP = SKIP_DIRS | {".trash", "out"}
 MAX_BODY = 64 * 1024 * 1024
 PROJECT_EXT = ".treegen.json"
-THUMB_EXT = ".treegen.png"  # the saved thumbnail of a project, beside it
+THUMB_EXT = ".treegen.png"  # the saved thumbnail of a project outside the library (and the old sidecar), beside it
+# Library layout (folders are created on demand): <kind>/<category>/<name>.treegen.json, plus the folders below
+LIBRARY_KINDS = ("trees", "bushes", "grass")
+LIBRARY_RESERVED = ("textures", "exports", "layouts", "thumbnails")  # never hold trees: the gallery skips them
+THUMB_DIR = "thumbnails"  # <library>/thumbnails/<relative path of the project without .treegen.json>.png
+CATEGORY_SUGGESTIONS = {
+    "trees": ["broadleaf", "conifer", "palm", "exotic", "fruit", "tropical", "swamp", "dead", "stylized"],
+    "bushes": ["shrub", "hedge", "topiary", "flowering", "fruit", "tropical"],
+    "grass": ["lawn", "meadow", "reeds", "ferns", "flowers", "tropical"],
+}
 FILE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".glb", ".gltf", ".bin", ".obj", ".mtl", ".fbx")  # GET /api/file
 MESH_EXTS = (".glb", ".gltf", ".obj", ".fbx")
 APP_NAME = "AskrGarden"
@@ -348,9 +357,12 @@ def r_gallery(st, q, body):
     projects, folders, empty = [], set(), []
     lib = st.library
     for dirpath, dirnames, filenames in os.walk(lib):
-        dirnames[:] = sorted(d for d in dirnames if d not in GALLERY_SKIP)
         here = os.path.relpath(dirpath, lib).replace("\\", "/")
         here = "" if here == "." else here
+        # dot folders (.trash, .cache) never; the library's own support folders (textures, exports, layouts,
+        # thumbnails) only at its root, so a tree that sits in some other folder keeps being listed
+        dirnames[:] = sorted(d for d in dirnames if d not in GALLERY_SKIP and not d.startswith(".")
+                             and not (not here and d in LIBRARY_RESERVED))
         found = [f for f in sorted(filenames) if f.endswith(PROJECT_EXT)]
         for f in found:
             projects.append(_project_card(st, Path(dirpath) / f, lib))
@@ -384,8 +396,20 @@ def _thumb_size(q) -> int:
     return min(512, max(64, size))
 
 
-def thumb_file(project_path: Path) -> Path:
+def sidecar_file(project_path: Path) -> Path:
+    """The thumbnail kept beside a project (outside the library; inside it, only old ones)."""
     return project_path.with_name(project_path.name[: -len(PROJECT_EXT)] + THUMB_EXT)
+
+
+def thumb_file(st, project_path: Path) -> Path:
+    """Where a saved project keeps its thumbnail: ``<library>/thumbnails/<relative path>.png`` for a project inside
+    the library (the trash and the thumbnails folder excepted), else the sidecar beside the file."""
+    lib = st.library
+    if _inside(project_path, lib):
+        parts = project_path.relative_to(lib).parts
+        if parts and parts[0] != THUMB_DIR and not parts[0].startswith("."):
+            return lib / THUMB_DIR / Path(*parts[:-1]) / (parts[-1][: -len(PROJECT_EXT)] + ".png")
+    return sidecar_file(project_path)
 
 
 def _keeps_thumb(st, path: Path) -> bool:
@@ -404,11 +428,19 @@ def saved_thumbnail(st, path: Path, force: bool = False) -> bytes | None:
     project (``force``: render anyway). None when this project does not keep one or the folder is read-only."""
     if not _keeps_thumb(st, path):
         return None
-    side = thumb_file(path)
+    side = thumb_file(st, path)
+    old = sidecar_file(path)
     try:
+        if side != old and not side.is_file() and old.is_file():  # a sidecar from before the thumbnails folder
+            try:
+                side.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(old, side)  # migrated lazily; it still counts only when newer than the project
+            except OSError:
+                side = old
         if not force and side.is_file() and side.stat().st_mtime >= path.stat().st_mtime:
             return side.read_bytes()
         data = api.render_thumbnail(project.load(path), base_dir=str(path.parent), size=256)
+        side.parent.mkdir(parents=True, exist_ok=True)
         _write_atomic(side, data)
         return data
     except OSError:
@@ -436,18 +468,24 @@ def thumbnail_after_save(st, path: Path) -> None:
         threading.Thread(target=job, daemon=True).start()
 
 
-def _move_thumb(src: Path, dst: Path | None, keep_source: bool = False) -> None:
-    """Carry a project's saved thumbnail along with it (``dst`` None: remove it)."""
-    side = thumb_file(src)
+def _move_thumb(st, src: Path, dst: Path | None, keep_source: bool = False) -> None:
+    """Carry a project's saved thumbnail (and an old sidecar) along with it (``dst`` None: remove them)."""
+    have = [c for c in dict.fromkeys((thumb_file(st, src), sidecar_file(src))) if c.is_file()]
     try:
-        if not side.is_file():
+        if not have:
             return
         if dst is None:
-            side.unlink()
-        elif keep_source:
-            shutil.copyfile(side, thumb_file(dst))
+            for c in have:
+                c.unlink()
+            return
+        target = thumb_file(st, dst)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if keep_source:
+            shutil.copyfile(have[0], target)
         else:
-            os.replace(side, thumb_file(dst))
+            os.replace(have[0], target)
+            for c in have[1:]:
+                c.unlink()
     except OSError:
         pass
 
@@ -531,6 +569,27 @@ def r_upload(st, q, data: bytes):
             "reused": reused}
 
 
+def r_texpack(st, q, data: bytes):
+    """``POST /api/texpack?name=&project=``: the body is a texture pack (a ``.pbrpack`` or a ``.zip`` of a PBRGenerator
+    manifest and its maps). It is unpacked into ``<project folder>/textures/<pack name>/`` (``<root>/uploads/textures``
+    for a document that is not saved yet, like ``/api/upload``) and the answer says how to bind it:
+    ``{manifest, params, files, name, kind, folder, reused, notes, skipped}``. ``manifest`` is the value of the
+    material's ``pbrgen_manifest`` and ``params`` the other ``pbr_material`` params the pack sets (paths relative to
+    the project folder). Format: knowledge/product/textures-and-materials.md."""
+    if not data:
+        raise ApiError(400, "empty upload")
+    base = st.project_dir(q.get("project")) if q.get("project") else st.root
+    folder = (base if q.get("project") else base / "uploads") / "textures"
+    st.resolve(str(folder), must_exist=False)  # confinement check
+    name = os.path.splitext(safe_name(q.get("name") or ""))[0] or None
+    try:
+        out = texpack.import_pack(data, str(folder), str(base), name)
+    except texpack.PackError as e:
+        raise ApiError(400, str(e))
+    out["root_path"] = st.rel(base / out["manifest"])
+    return out
+
+
 def _check_project_path(rel: str, field: str) -> None:
     if not isinstance(rel, str) or not rel.endswith(PROJECT_EXT):
         raise ApiError(400, f"{field} must be a {PROJECT_EXT} file")
@@ -590,7 +649,7 @@ def r_fs(st, q, body):
             dest = trash / f"{stamp}_{n}_{src.name}"
             n += 1
         os.replace(src, dest)
-        _move_thumb(src, None)
+        _move_thumb(st, src, None)
         return {"ok": True, "path": st.rel(dest), "trashed": st.rel(dest), "from": st.rel(src)}
     to = body.get("to") or ""
     _check_project_path(to, "to")
@@ -598,7 +657,7 @@ def r_fs(st, q, body):
     if dst.exists():
         raise ApiError(409, f"already exists: {st.rel(dst)}")
     rewritten = _place_project(st, src, dst, keep_source=(op == "duplicate"))
-    _move_thumb(src, dst, keep_source=(op == "duplicate"))
+    _move_thumb(st, src, dst, keep_source=(op == "duplicate"))
     return {"ok": True, "path": st.rel(dst), "from": st.rel(src), "rewritten_paths": rewritten}
 
 
@@ -606,18 +665,100 @@ def r_files(st, q, body):
     """Files for the pickers (textures, manifests, meshes), relative to the project folder when one is given."""
     exts = tuple(e.strip().lower() for e in (q.get("ext") or ".png,.jpg,.jpeg").split(","))
     base = Path(st.base_dir(q.get("project")))
-    # a project in the app folder sees the whole app folder (bundled textures); one saved elsewhere sees its own
-    # folder, where uploads and the textures copied on save live (paths in a document are always relative)
-    top = st.root if _inside(base, st.root) else base
-    found = []
-    for dirpath, dirnames, filenames in os.walk(top):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and d != ".trash")
-        for f in sorted(filenames):
-            if f.lower().endswith(exts) and not f.endswith(THUMB_EXT):
-                found.append(os.path.relpath(os.path.join(dirpath, f), base).replace("\\", "/"))
-        if len(found) > 2000:
-            break
-    return {"files": found, "base": st.rel(base) or "."}
+    lib = st.library
+    in_app = _inside(base, st.root)
+    # three sources, in this order, each file listed once: the project's own folder (uploads, textures copied on
+    # save), the library's shared textures, and the app's bundled textures (a project in the app folder sees the
+    # whole app folder, as it always did). ``path`` is what a document may store (relative to the project folder)
+    # or None when the file is out of reach (another library, the app folder from a saved tree): such a pick is
+    # copied into the project by ``POST /api/adopt``.
+    app_tops = [st.root] if in_app else [d for d in (st.root / "samples", st.root / "textures") if d.is_dir()]
+    sources = [("project", [base] if base != st.root else []),
+               ("library", [lib / "textures"] if (lib / "textures").is_dir() else []),
+               ("app", app_tops)]
+    support = {lib / n for n in LIBRARY_RESERVED}  # exports, layouts, thumbnails and textures are not project files
+    seen, groups, flat = set(), [], []
+    for gid, tops in sources:
+        entries = []
+        for top in tops:
+            for dirpath, dirnames, filenames in os.walk(top):
+                dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")
+                                     and not (Path(dirpath) / d in support and gid != "library"))
+                for f in sorted(filenames):
+                    p = Path(dirpath) / f
+                    if f.lower().endswith(exts) and not f.endswith(THUMB_EXT) and p not in seen:
+                        seen.add(p)
+                        rel = _reach(st, p, base)
+                        entries.append({"path": rel, "abs": p.as_posix()})
+                if len(entries) > 2000:
+                    break
+        if entries:
+            groups.append({"id": gid, "files": entries})
+            flat += [e["path"] for e in entries if e["path"] is not None]
+    return {"files": flat, "groups": groups, "base": st.rel(base) or "."}
+
+
+def _reach(st, target: Path, base: Path) -> str | None:
+    """``target`` as a path a document in ``base`` may keep (relative, forward slashes), or None when the project
+    cannot reach it: it is neither inside the project's folder, nor shares the library or the app folder with it."""
+    lib = st.library
+    if (_inside(target, base) or (_inside(target, lib) and _inside(base, lib))
+            or (_inside(target, st.root) and _inside(base, st.root))):
+        try:
+            return os.path.relpath(target, base).replace("\\", "/")
+        except ValueError:  # another drive
+            return None
+    return None
+
+
+def r_adopt(st, q, body):
+    """Copy a file the project cannot reach by a relative path into the project's folder and answer the relative
+    path to store. ``source`` is a full path inside the library or the app folder; a manifest brings the maps it
+    lists. An unsaved document (no ``project``) gets ``<root>/uploads/…``, as uploads do."""
+    src = st.resolve(body.get("source"))
+    if not src.is_file() or not src.name.lower().endswith(FILE_EXTS + (".json",)):
+        raise ApiError(400, "only textures, manifests and meshes can be copied into a project")
+    if not (_inside(src, st.library) or _inside(src, st.root)):
+        raise ApiError(403, "only files of the library or the app folder can be copied")
+    project_path = body.get("project")
+    base = st.project_dir(project_path)
+    into = base if project_path else base / "uploads"
+    already = _reach(st, src, base)
+    if already is not None:
+        return {"path": already, "copied": False}
+    if src.name.lower().endswith("_manifest.json"):
+        dest = _copy_manifest(src, into / "textures")
+    elif src.suffix.lower() == ".json":
+        raise ApiError(400, "only PBRGenerator manifests (*_manifest.json) can be copied")
+    else:
+        dest = _copy_into(src, into / ("meshes" if src.suffix.lower() in MESH_EXTS else "textures"))
+    return {"path": os.path.relpath(dest, base).replace("\\", "/"), "copied": True}
+
+
+def r_library(st, q, body):
+    """The library's kinds (trees, bushes, grass) with their category folders and the files in each, for the Save
+    dialog: ``{root, exists, kinds: {kind: {categories: [{name, files}], files, suggestions}}}`` (``files`` are the
+    project names without the extension)."""
+    lib = st.library
+
+    def stems(d: Path) -> list[str]:
+        try:
+            return sorted((n[: -len(PROJECT_EXT)] for n in os.listdir(d) if n.endswith(PROJECT_EXT)), key=str.lower)
+        except OSError:
+            return []
+
+    kinds = {}
+    for kind in LIBRARY_KINDS:
+        cats = []
+        try:
+            names = sorted((e.name for e in os.scandir(lib / kind) if e.is_dir() and not e.name.startswith(".")),
+                           key=str.lower)
+        except OSError:
+            names = []
+        for name in names:
+            cats.append({"name": name, "files": stems(lib / kind / name)})
+        kinds[kind] = {"categories": cats, "files": stems(lib / kind), "suggestions": CATEGORY_SUGGESTIONS[kind]}
+    return {"root": lib.as_posix(), "exists": lib.is_dir(), "kinds": kinds}
 
 
 def r_project_get(st, q, body):
@@ -769,17 +910,105 @@ def r_build(st, q, body):
     return info
 
 
+IMPOSTOR_KEEP = 24  # baked impostors kept on disk
+IMPOSTOR_BAKE = 1  # raise when the bake itself changes, so old cached bakes are not reused
+
+
+def _used_files(value, base: Path, seen: set, depth: int = 0):
+    """(path, mtime, size) of every existing file a document names, following manifests one level down."""
+    if isinstance(value, dict):
+        for v in value.values():
+            yield from _used_files(v, base, seen, depth)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _used_files(v, base, seen, depth)
+    elif isinstance(value, str) and "." in value and len(value) < 400 and "\n" not in value:
+        try:
+            f = (base / value).resolve()
+            if f in seen or not f.is_file():
+                return
+            seen.add(f)
+            stat = f.stat()
+        except OSError:
+            return
+        yield f"{f.as_posix()}|{stat.st_mtime_ns}|{stat.st_size}"
+        if f.suffix.lower() == ".json" and depth == 0 and stat.st_size < 1_000_000:
+            try:
+                yield from _used_files(json.loads(f.read_text(encoding="utf-8")), f.parent, seen, 1)
+            except (OSError, ValueError):
+                pass
+
+
+def impostor_key(doc: dict, base_dir: str) -> str:
+    """What a bake depends on: the document without editor positions, the files it uses, the treegen version."""
+    core = {k: v for k, v in doc.items() if k != "editor"}
+    h = hashlib.sha256(json.dumps(core, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    for line in sorted(_used_files(core, Path(base_dir), set())):
+        h.update(line.encode("utf-8"))
+    h.update(f"{api.version()}|bake{IMPOSTOR_BAKE}".encode())
+    return h.hexdigest()[:32]
+
+
+def _impostor_load(folder: Path):
+    try:
+        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        return meta, (folder / "base_color.png").read_bytes(), (folder / "normal_depth.png").read_bytes()
+    except (OSError, ValueError):
+        return None
+
+
 def r_impostor(st, q, body):
+    """The impostor of a document for the preview, from the bake cache when it can.
+
+    ``bake: false`` (default) never re-bakes a tree that already has a bake: an exact match is returned as is, and
+    after an edit the previous bake of the same project comes back with ``stale: true``. A tree with no bake at all
+    is baked once. ``bake: true`` bakes now. Cache: ``<library>/.cache/impostors/<key>/``.
+    """
     doc = body.get("doc")
     check = api.validate(doc)
     if not check["ok"]:
         return {"ok": False, "errors": check["errors"]}
     t0 = time.perf_counter()
-    with st.lock:
-        files, meta = api.build_impostor_preview(project.migrate(doc), base_dir=st.base_dir(body.get("path")))
-    ids = {name: st.keep(data, "image/png") for name, data in files.items()}
-    return {"ok": True, "metadata": meta, "base_color": ids[meta["base_color"]],
-            "normal_depth": ids[meta["normal_depth"]], "server_ms": round((time.perf_counter() - t0) * 1000, 1)}
+    doc = project.migrate(doc)
+    base_dir = st.base_dir(body.get("path"))
+    key = impostor_key(doc, base_dir)
+    cache = st.library / ".cache" / "impostors"
+    who = hashlib.sha256(str(body.get("path") or "new:" + str(doc.get("name"))).encode("utf-8")).hexdigest()[:16]
+    last = cache / f"last_{who}.txt"
+    stale, baked = False, False
+    found = _impostor_load(cache / key)
+    if found is None and not body.get("bake"):
+        try:
+            found = _impostor_load(cache / last.read_text(encoding="utf-8").strip())
+            stale = found is not None
+        except OSError:
+            found = None
+    if found is None:
+        with st.lock:
+            files, meta = api.build_impostor_preview(doc, base_dir=base_dir)
+        found = (meta, files[meta["base_color"]], files[meta["normal_depth"]])
+        baked = True
+        try:
+            folder = cache / key
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "base_color.png").write_bytes(found[1])
+            (folder / "normal_depth.png").write_bytes(found[2])
+            (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+            old = sorted((d for d in cache.iterdir() if d.is_dir()), key=lambda d: d.stat().st_mtime, reverse=True)
+            for d in old[IMPOSTOR_KEEP:]:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            pass  # a read-only library only loses the cache
+    if not stale:
+        try:
+            last.parent.mkdir(parents=True, exist_ok=True)
+            last.write_text(key, encoding="utf-8")
+        except OSError:
+            pass
+    meta, color, nd = found
+    return {"ok": True, "metadata": meta, "base_color": st.keep(color, "image/png"),
+            "normal_depth": st.keep(nd, "image/png"), "stale": stale, "baked": baked, "key": key,
+            "server_ms": round((time.perf_counter() - t0) * 1000, 1)}
 
 
 def zip_bytes(entries: dict[str, bytes]) -> bytes:
@@ -820,7 +1049,11 @@ def r_export(st, q, body):
         raise ApiError(400, "atlas must be true or false")
     if cards is not None and not isinstance(cards, dict):
         raise ApiError(400, "cards must be an object: {planes, px, only}")
-    more = {"fbx_via": body.get("fbx_via", "native"), "textures": textures, "atlas": atlas, "cards": cards}
+    impostor = body.get("impostor")  # None: as the output node says; true / false: include it or not
+    if impostor is not None and not isinstance(impostor, bool):
+        raise ApiError(400, "impostor must be true, false or left out")
+    more = {"fbx_via": body.get("fbx_via", "native"), "textures": textures, "atlas": atlas, "cards": cards,
+            "impostor": impostor}
     try:
         return _export(st, doc, fmts, name, base_dir, delivery, archive, body.get("out_dir"), more)
     except ValueError as e:
@@ -877,12 +1110,94 @@ def r_import(st, q, body):
     return {"kind": "mesh", **info}
 
 
+
+LAYOUTS_DIR = "layouts"  # <library>/layouts/<name>.json: the editor's saved dock layouts
+_BAD_LAYOUT_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_RESERVED_NAMES = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
+
+
+def layout_name(raw) -> str:
+    """A layout's name as a safe file stem: no path or reserved characters, no reserved Windows names, <= 60 chars."""
+    if not isinstance(raw, str):
+        raise ApiError(400, "missing layout name")
+    name = _BAD_LAYOUT_CHARS.sub("", raw).strip().strip(".")[:60].rstrip(". ")
+    if not name or name.split(".")[0].lower() in _RESERVED_NAMES:
+        raise ApiError(400, "bad layout name")
+    return name
+
+
+def _layout_file(st, name) -> Path:
+    return st.library / LAYOUTS_DIR / f"{layout_name(name)}.json"
+
+
+def r_layouts_get(st, q, body):
+    """Every saved layout: ``{dir, layouts: [{name, file, modified, data}]}``; unreadable files are skipped."""
+    d = st.library / LAYOUTS_DIR
+    out = []
+    if d.is_dir():
+        for p in sorted(d.glob("*.json"), key=lambda f: f.name.lower()):
+            try:
+                out.append({"name": p.stem, "file": p.as_posix(), "modified": p.stat().st_mtime,
+                            "data": json.loads(p.read_text(encoding="utf-8"))})
+            except (OSError, ValueError):
+                continue
+    return {"dir": d.as_posix(), "layouts": out}
+
+
+def r_layouts_save(st, q, body):
+    """``{name, layout}``: stores the (client-validated) layout document as ``<library>/layouts/<name>.json``."""
+    p = _layout_file(st, body.get("name"))
+    doc = body.get("layout")
+    if not isinstance(doc, dict):
+        raise ApiError(400, "layout must be a JSON object")
+    created = not p.exists()
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(f"{p.stem}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.replace(tmp, p)
+    except OSError as e:
+        raise ApiError(500, f"cannot write the layout: {e.strerror or e}")
+    return {"name": p.stem, "file": p.as_posix(), "created": created}
+
+
+def r_layouts_delete(st, q, body):
+    p = _layout_file(st, body.get("name"))
+    if not p.is_file():
+        raise ApiError(404, "no such layout")
+    try:
+        p.unlink()
+    except OSError as e:
+        raise ApiError(500, f"cannot delete the layout: {e.strerror or e}")
+    return {"ok": True, "name": p.stem}
+
+
+def r_layouts_rename(st, q, body):
+    """``{name, to}``: renames the file (409 when ``to`` exists) and the ``name`` key inside it."""
+    src, dst = _layout_file(st, body.get("name")), _layout_file(st, body.get("to"))
+    if not src.is_file():
+        raise ApiError(404, "no such layout")
+    if dst != src and dst.exists():
+        raise ApiError(409, "a layout with that name already exists")
+    try:
+        data = json.loads(src.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            data["name"] = dst.stem
+            src.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        if dst != src:
+            os.replace(src, dst)
+    except (OSError, ValueError) as e:
+        raise ApiError(500, f"cannot rename the layout: {e}")
+    return {"ok": True, "name": dst.stem, "from": src.stem}
+
 ROUTES = {
     ("GET", "/api/nodes"): r_nodes,
     ("GET", "/api/presets"): r_presets,
     ("POST", "/api/new"): r_new,
     ("GET", "/api/projects"): r_projects,
     ("GET", "/api/files"): r_files,
+    ("POST", "/api/adopt"): r_adopt,
+    ("GET", "/api/library"): r_library,
     ("GET", "/api/project"): r_project_get,
     ("POST", "/api/project"): r_project_save,
     ("POST", "/api/validate"): r_validate,
@@ -896,6 +1211,10 @@ ROUTES = {
     ("POST", "/api/settings"): r_settings_set,
     ("GET", "/api/browse"): r_browse,
     ("POST", "/api/reveal"): r_reveal,
+    ("GET", "/api/layouts"): r_layouts_get,
+    ("POST", "/api/layouts"): r_layouts_save,
+    ("POST", "/api/layouts/delete"): r_layouts_delete,
+    ("POST", "/api/layouts/rename"): r_layouts_rename,
 }
 
 
@@ -958,6 +1277,8 @@ def make_handler(st: State):
                     return self._thumb(q)
                 if url.path == "/api/upload" and method == "POST":
                     return self._json(200, r_upload(st, q, self._body()))
+                if url.path == "/api/texpack" and method == "POST":
+                    return self._json(200, r_texpack(st, q, self._body()))
                 fn = ROUTES.get((method, url.path))
                 if fn is None:
                     if url.path.startswith("/api/"):

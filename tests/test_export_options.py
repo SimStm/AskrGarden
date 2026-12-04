@@ -195,7 +195,10 @@ def test_atlas_pbr_slot_values_follow_the_factors(tex_build):
 
 
 def test_card_options_are_validated():
-    assert normalize_options({"planes": 2}) == {"planes": 2, "px": 512, "only": False}
+    assert normalize_options({"planes": 2}) == {"planes": 2, "px": 512, "only": False, "back": "mirror"}
+    assert normalize_options({"planes": 2, "back": "render"})["back"] == "render"
+    with pytest.raises(ValueError):
+        normalize_options({"planes": 2, "back": "flip"})
     for bad in ({"planes": 0}, {"planes": 5}, {"planes": 2, "px": 64}, {"planes": 2, "px": 4096},
                 {"planes": "2"}, {"nope": 1}):
         with pytest.raises(ValueError):
@@ -282,6 +285,66 @@ def test_cards_with_textures_off_are_skipped_with_a_warning():
     assert not os.path.exists(os.path.join(CACHE, "cards_notex", "bush_Card_BaseColor.png"))
 
 
+@pytest.mark.parametrize("planes", [1, 3])
+def test_cards_back_render_has_its_own_frames_and_quads(planes):
+    doc = _doc("bush")
+    mir, ren = _out("cards_back", f"m{planes}"), _out("cards_back", f"r{planes}")
+    api.export(doc, "glb", mir, base_dir=SAMPLES, cards={"planes": planes, "px": 128, "only": True})
+    api.export(doc, "glb", ren, base_dir=SAMPLES, cards={"planes": planes, "px": 128, "only": True, "back": "render"})
+    m, c = _manifest(mir, "bush")["cards"], _manifest(ren, "bush")["cards"]
+    assert "back" not in m and m["material"]["double_sided"] is True  # the default is unchanged
+    assert c["back"] == "render" and c["frames"] == 2 * planes and c["back_frames"] == list(range(planes, 2 * planes))
+    assert c["planes"] == planes and len(c["uv_frames"]) == 2 * planes and len(c["azimuths_deg"]) == planes
+    assert c["material"]["double_sided"] is False
+    fw, fh = c["frame_px"]
+    base = imageio.read_png(os.path.join(ren, "bush_Card_BaseColor.png"))
+    norm = imageio.read_png(os.path.join(ren, "bush_Card_Normal.png"))
+    assert base.shape == (fh, 2 * planes * fw + (2 * planes - 1) * c["gutter_px"], 4) == tuple(c["atlas_px"][::-1]) + (4,)
+    assert norm.shape[:2] == base.shape[:2]
+    # the front frames are the same pictures as in the mirror mode (same rasteriser, same frame size)
+    base_m = imageio.read_png(os.path.join(mir, "bush_Card_BaseColor.png"))
+    width_m = base_m.shape[1]
+    assert np.array_equal(base[:, :width_m], base_m)
+    # the back frame is the plant seen from behind: the silhouette mirrors, the visible surfaces do not
+    x0 = int(round(c["uv_frames"][planes][0] * base.shape[1]))
+    back0 = base[:, x0:x0 + fw]
+    front0 = base[:, :fw]
+    assert (back0[..., 3] > 0.5).any()
+    both = (back0[..., 3] > 0.5) & (front0[:, ::-1, 3] > 0.5)
+    assert np.abs(back0[..., :3] - front0[:, ::-1, :3])[both].max() > 0.02
+    d, bufs = gltf.load(os.path.join(ren, "bush_Card.glb"))
+    prim = d["meshes"][0]["primitives"][0]
+    idx = gltf.read_accessor(d, bufs, prim["indices"])
+    assert len(idx) // 3 == planes * 4
+    pos = gltf.read_accessor(d, bufs, prim["attributes"]["POSITION"]).reshape(planes, 2, 4, 3)
+    nrm = gltf.read_accessor(d, bufs, prim["attributes"]["NORMAL"]).reshape(planes, 2, 4, 3)
+    uv = gltf.read_accessor(d, bufs, prim["attributes"]["TEXCOORD_0"]).reshape(planes, 2, 4, 2)
+    assert np.allclose(pos[:, 0], pos[:, 1])
+    for i in range(planes):
+        assert np.allclose(nrm[i, 0, :, 0], -nrm[i, 1, :, 0], atol=1e-5)  # the horizontal normal flips
+        assert np.isclose(uv[i, 1, :, 0].min(), c["uv_frames"][planes + i][0], atol=1e-5)
+        assert np.isclose(uv[i, 1, :, 0].max(), c["uv_frames"][planes + i][2], atol=1e-5)
+    assert d["materials"][0].get("doubleSided", False) is False
+    # winding: the back triangles face -normal
+    tri = idx.reshape(-1, 3).reshape(planes, 4, 3)
+    verts = pos.reshape(planes, 8, 3)
+    for i in range(planes):
+        for t, sign in ((0, 1), (2, -1)):
+            a, b, cc = (verts[i][k] for k in tri[i, t] - 8 * i)
+            face = np.cross(b - a, cc - a)
+            assert np.sign(np.dot(face, nrm[i, t // 2, 0])) == 1, (i, t)
+
+
+def test_cards_back_render_is_deterministic():
+    doc = _doc("bush")
+    a, b = _out("cards_backdet", "a"), _out("cards_backdet", "b")
+    for out in (a, b):
+        api.export(doc, "glb", out, base_dir=SAMPLES, cards={"planes": 2, "px": 128, "only": True, "back": "render"})
+    for f in ("bush_Card_BaseColor.png", "bush_Card_Normal.png", "bush_Card.glb"):
+        with open(os.path.join(a, f), "rb") as x, open(os.path.join(b, f), "rb") as y:
+            assert x.read() == y.read()
+
+
 # ---- CLI ------------------------------------------------------------------------------------------------------------
 
 
@@ -294,5 +357,8 @@ def test_cli_atlas_and_cards_flags():
     assert cli.main(["export", path, "-f", "glb", "-o", _out("cli2"), "--cards", "1", "--cards-only",
                      "--card-px", "128"]) == 0
     assert not os.path.exists(os.path.join(CACHE, "cli2", "bush.glb"))
+    assert cli.main(["export", path, "-f", "glb", "-o", _out("cli4"), "--cards", "1", "--cards-only", "--card-px", "128",
+                     "--card-back", "render"]) == 0
+    assert _manifest(_out("cli4"), "bush")["cards"]["back"] == "render"
     assert cli.main(["export", path, "-f", "glb", "-o", _out("cli3"), "--cards-only"]) == 1
     assert cli.main(["export", path, "-f", "glb", "-o", _out("cli3"), "--cards", "2", "--card-px", "64"]) == 1

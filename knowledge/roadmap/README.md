@@ -22,10 +22,12 @@ order, one change bundle each. Items without priority are designed for later.
 | [`impostor-lod`](done/impostor-lod/README.md) | done | 8 | Billboard / hemi-octahedral impostor final LOD. |
 | [`presets-and-docs`](done/presets-and-docs/README.md) | done | 9 | Sample trees, user guide and README screenshots. |
 | [`mcp-server`](pending/mcp-server/README.md) | pending | — | MCP server so AI agents can build trees (design only for now). |
-| [`desktop-app`](pending/desktop-app/README.md) | pending | — | Desktop app around the local editor (design only). |
+| [`desktop-app`](pending/desktop-app/README.md) | pending | — | Installable app for Windows, macOS and Linux with PyInstaller: one package with the editor app and the `treegen` CLI. |
 | [`web-publication`](pending/web-publication/README.md) | pending | — | Public web version (design only). |
 | [`impostor-other-formats`](pending/impostor-other-formats/README.md) | pending | — | Impostor card in FBX, OBJ and USDA exports (GLB has it). |
-| [`unity-wind-shader`](pending/unity-wind-shader/README.md) | pending | — | Reference URP shader for the wind layout and leaves. |
+| [`vegetation-shader-research`](pending/vegetation-shader-research/README.md) | pending | — | Study what the vegetation and impostor shaders need, with a first-version feature cut (comes before the shader items). |
+| [`unity-impostor-shader`](pending/unity-impostor-shader/README.md) | pending | — | Unity URP impostor shader (HLSL and Shader Graph) with an import helper and a strip / distance quality control. |
+| [`unity-wind-shader`](pending/unity-wind-shader/README.md) | pending | — | Unity URP vegetation shader (HLSL and Shader Graph) for trees, bushes and grass: wind, leaves, fine tuning. |
 | [`unreal-materials`](pending/unreal-materials/README.md) | pending | — | Reference Unreal materials for wind, leaves and impostors, with an import guide. |
 | [`godot-shaders`](pending/godot-shaders/README.md) | pending | — | Reference Godot 4 shaders and import script for wind, leaves and impostors. |
 | [`pbrgen-integration`](pending/pbrgen-integration/README.md) | pending | — | Call PBRGenerator from the editor. |

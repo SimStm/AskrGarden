@@ -45,11 +45,16 @@ the browser's bars).
   want (a command, a panel, a recent file). `F1` lists every shortcut.
 - **Panels you arrange yourself:** Nodes (library), Graph, Preview, Properties, Problems. Drag a panel's tab to
   another place to split the screen or stack panels as tabs; drag the borders to resize; double-click a tab to
-  maximise it. The View menu has ready arrangements (default, large preview, three columns, four previews) and
+  maximise it. Dragging a border pushes the panels beside it instead of squeezing the nearest one; a
+  tab dropped on the edge of the window takes that whole side. View → Layout has ready arrangements (default:
+  Preview | Properties + Nodes | Graph + Problems; classic; large preview; side by side; four previews), **Save
+  layout as…** keeps your own under a name (a JSON file in `Documents/AskrGarden/layouts`, which you can also
+  import and export), and
   **Add preview** opens another 3D view with its own angle, LOD and options. Your arrangement, theme and
   preferences are remembered in the browser.
 - **Your trees live in your own folder:** by default `Documents/AskrGarden` (change it in Preferences → Files).
-  **Save** asks where the first time, then writes straight to that file; **Save as** and **Open from computer**
+  **Save** asks the name, the kind (tree, bush, grass) and a **category** the first time (pick one or type a new
+  one: it becomes a folder, as in `trees/tropical/`), then writes straight to that file; **Save as** and **Open from computer**
   reach any folder. Each save also writes a small picture (`<name>.treegen.png`) that the gallery shows. The
   trees that come with the program are **Examples**: open one, change it, and Save makes your own copy (with its
   textures) in your folder.
@@ -62,13 +67,15 @@ the browser's bars).
 - **Preview:** orbit with the mouse, or use the **axis gizmo** at the top right: click X, Y or Z to look from that
   side, drag it to turn. Icon rows switch the LOD and the shading (shaded, or one wind channel R G B A the engine
   reads); more icons toggle wireframe, skeleton, grid, shadows. The last LOD button is the **Impostor**: it bakes
-  and shows the impostor (a few seconds), alone or side by side with the mesh; **Debug** adds small panels showing
-  where the camera sits on the octahedron, which atlas frames are blended, their overlap and how much of the card
-  is filled.
+  and shows the impostor (a few seconds), alone or side by side with the mesh; **Debug** adds small panels that follow the camera
+  live: the dome of views with the camera on it, the atlas frames being blended, the nearest frame with its
+  parallax shift, the overlap of the blended frames and the card's strips (also drawn as a wireframe in 3D). The
+  bake is kept on disk: after an edit the old impostor stays on screen and **Bake impostor again** lights up.
 - **Properties:** the selected node, with a small info button beside each field that explains it, in Portuguese or
   English. Numbers can be constant, vary randomly (±) or follow a curve along the branch. Wrong values are flagged
   under the field. Texture fields show the image; **Browse** or drop a file from your computer (JPEG, PNG, WebP…),
-  or pick one already in the project.
+  or pick one already in the project. **Import texture pack…** on a PBR material reads a `.pbrpack` (or
+  a zip of a PBRGenerator set) and fills the whole node.
 - **Open / New (`Ctrl+O`):** a gallery with a thumbnail of every saved tree, folders on the left, search by name;
   rename, duplicate, move and delete from there. The **Templates** tab starts a new tree from a preset or from the
   species library.
@@ -184,6 +191,11 @@ mix in *Leaves → atlas variants*. On export, maps are converted for the target
 OpenGL normals) and written beside the model. Details:
 [`knowledge/product/textures-and-materials.md`](knowledge/product/textures-and-materials.md).
 
+**Texture packs.** A `.pbrpack` is one file holding a PBRGenerator manifest, its maps and the material settings
+(tile size, cutout, two-sided). Import it on a PBR material node (button, or drop the file on the node) and every
+field is filled. `treegen pack-textures <manifest>` makes one from an existing set; PBRGenerator will export them
+directly (planned there).
+
 ## Unity
 
 - **FBX** (default importer): file scale 1, an LOD Group from the `_LOD<n>` names, bark and leaves as two
@@ -209,6 +221,9 @@ OpenGL normals) and written beside the model. Details:
 .\treegen.cmd export out\oak.treegen.json --cards 2 --card-px 512   # plus crossed vegetation cards (--cards-only)
 .\treegen.cmd nodes                                                 # node types (--json: catalog with schemas)
 .\treegen.cmd import bark_manifest.json                             # what a mesh or PBRGenerator manifest holds
+.\treegen.cmd import bark.pbrpack --extract textures\bark           # what a texture pack holds; unpack it
+.\treegen.cmd pack-textures bark_manifest.json --kind bark          # make a .pbrpack from a texture set
+.\treegen.cmd export out\oak.treegen.json --cards 2 --card-back render   # cards with their own back picture
 .\treegen.cmd pack out\oak.treegen.json                             # .treegenz with every file it uses
 .\treegen.cmd unpack oak.treegenz -o shared\oak
 .\treegen.cmd serve --open                                          # the editor (--port, --root, --app, --library)
@@ -220,13 +235,16 @@ On macOS / Linux use `./treegen.sh` the same way.
 
 - The impostor card is in GLB/glTF only; FBX, OBJ and USD get its atlases but no card yet
   (roadmap `impostor-other-formats`).
-- No engine shader ships yet for the wind data and the impostor: Unity (`unity-wind-shader`), Unreal
-  (`unreal-materials`), Godot (`godot-shaders`).
+- No engine shader ships yet for the wind data and the impostor, so an exported impostor shows only its first
+  view in an engine: Unity (`unity-impostor-shader`, `unity-wind-shader`, after `vegetation-shader-research`),
+  Unreal (`unreal-materials`), Godot (`godot-shaders`).
+- The impostor is exported only when **Export the impostor** is on in the tree output node or **Include
+  impostor** is on in the export dialog (`--impostor` on the command line); the export says so when it is left
+  out.
 - No MCP server or public web version yet (`mcp-server`, `web-publication`). The editor behaves like a desktop app
   in the browser, but there is no installable program yet (`desktop-app`).
 - A stem cannot fork into several equal limbs yet (`stem-fork`); wide crowns use several branch levels instead.
 - A branch cannot be reshaped by dragging it in the 3D preview yet (`stem-hand-edit`); shape comes from the nodes.
-- A tree saved outside the program's folder only lists the textures of its own folder in the texture picker.
 - Atlas export: mip levels above 2 mix neighbouring regions; the impostor stays a separate texture.
 - Species library: some shapes are approximations (araucaria, kapok buttresses, mangrove and fig roots, the cloud
   topiary is stacked pads, not a spiral); the weeping willow is heavy (about 100k triangles) and topiaries take

@@ -40,12 +40,17 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
   const [result, setResult] = useState<ExportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const formats = o.formats.filter((f) => FORMATS.some((x) => x.id === f));
+  // "Include impostor" starts on when the output node asks for it or it was on in the last export
+  const nodeImpostor = doc.graph.nodes.some((n) => n.type === "tree_output" && !!(n.params.impostor as { enabled?: boolean } | undefined)?.enabled);
+  const [impChoice, setImpChoice] = useState<boolean | null>(null);
+  const withImpostor = o.textures && !(o.cards && o.cardsOnly) && (impChoice ?? (nodeImpostor || o.impostor));
   const cli =
     `treegen export "${path ?? "<project>.treegen.json"}" -f ${formats.join(",") || "glb"}` +
     (o.delivery === "folder" ? ` -o "${o.outDir || defaultDir}"` : "") +
     (o.textures ? "" : " --no-textures") +
     (o.textures && o.atlas ? " --atlas" : "") +
-    (o.textures && o.cards ? ` --cards ${o.cards} --card-px ${o.cardPx}${o.cardsOnly ? " --cards-only" : ""}` : "");
+    (withImpostor && !nodeImpostor ? " --impostor" : "") +
+    (o.textures && o.cards ? ` --cards ${o.cards} --card-px ${o.cardPx}${o.cardsOnly ? " --cards-only" : ""}${o.cardBack ? " --card-back render" : ""}` : "");
 
   const run = async () => {
     setBusy(true);
@@ -53,7 +58,7 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
     setResult(null);
     onBusy(t(lang, "exporting"));
     try {
-      const r = await api.exportTree(doc, path, { ...o, formats });
+      const r = await api.exportTree(doc, path, { ...o, formats, impostor: withImpostor });
       setResult(r);
       if (r.delivery === "download" && r.download && r.filename) {
         const a = document.createElement("a");
@@ -163,6 +168,18 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
       {o.textures && (
         <>
           <div className="form-row">
+            <Toggle
+              checked={withImpostor}
+              onChange={(v) => {
+                setImpChoice(v);
+                set({ impostor: v });
+              }}
+              label={t(lang, "withImpostor")}
+              data-export="impostor"
+            />
+            <span className="muted">{t(lang, "withImpostorHelp")}</span>
+          </div>
+          <div className="form-row">
             <span>{t(lang, "textureLayout")}</span>
             <Segmented
               name="atlas"
@@ -200,6 +217,7 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
                   ))}
                 </select>
                 <Toggle checked={o.cardsOnly} onChange={(v) => set({ cardsOnly: v })} label={t(lang, "cardsOnly")} data-export="cards-only" />
+                <Toggle checked={o.cardBack} onChange={(v) => set({ cardBack: v })} label={<span title={t(lang, "cardBackHelp")}>{t(lang, "cardBack")}</span>} data-export="card-back" />
               </>
             )}
           </div>

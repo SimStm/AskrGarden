@@ -227,10 +227,17 @@
           "card": "quad",
           "cluster_below": 0.15,
           "crown_amount": 0.6,
+          "cup": 0.0,
+          "curl": 0.0,
+          "fold": 0.0,
           "mesh_name": "leaves",
           "normals": "crown",
           "pivot": "base",
-          "seed_offset": 0
+          "seed_offset": 0,
+          "shape_jitter": 0.0,
+          "subdiv_x": 1,
+          "subdiv_y": 1,
+          "twist": 0.0
         }
       },
       {
@@ -312,44 +319,44 @@
   "editor": {
     "positions": {
       "bark": [
-        205,
-        190
+        870,
+        300
       ],
       "bark_mat": [
-        0,
-        190
+        550,
+        320
       ],
       "crown": [
-        0,
-        -200
+        10,
+        300
       ],
       "foliage": [
-        615,
-        190
+        1160,
+        110
       ],
       "grow": [
-        205,
-        0
+        260,
+        180
       ],
       "leaf_mat": [
-        410,
-        190
+        860,
+        140
       ],
       "leaves": [
-        615,
-        0
+        880,
+        10
       ],
       "out": [
-        820,
-        190
+        1430,
+        290
       ],
       "radius": [
-        410,
-        0
+        590,
+        190
       ],
       "trunk": [
-        0,
-        0
+        10,
+        170
       ]
     },
     "viewport": {

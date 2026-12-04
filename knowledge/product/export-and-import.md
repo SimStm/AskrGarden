@@ -124,7 +124,7 @@ the document is rewritten to point there. `treegen unpack` refuses unsafe paths 
 
 ## Import
 
-`treegen import <file>` prints what a mesh or a PBRGenerator manifest holds. Readers: `treegen.io.read_mesh`
+`treegen import <file>` prints what a mesh, a PBRGenerator manifest or a texture pack (`.pbrpack`, `.zip`; `--extract DIR` unpacks it) holds. Readers: `treegen.io.read_mesh`
 (GLB, glTF, OBJ, FBX), joining all parts into one mesh (only LOD0 of a treegen file).
 
 Imported meshes feed a `mesh_input` node: a custom leaf card, a fruit, a hand-made trunk base, or a reference model

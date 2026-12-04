@@ -1,11 +1,28 @@
-// Dockable panels: a tree of resizable splits whose leaves are tab groups. Tabs are dnd-kit sortables; while a tab
-// is dragged every group shows five drop zones (left, right, top, bottom, centre). The DndContext lives in App.
+// Dockable panels: a tree of resizable splits whose leaves are tab groups. Tabs are dnd-kit sortables (dropping on a
+// tab or a tab bar joins that group). While a tab is dragged over a panel body the dock works out the drop from the
+// pointer position (layout.ts dropTargetAt: a band along the window edges = a new column / row at the root; the outer
+// 28% of a group = split it on that side; the middle = join as a tab) and shows the area the panel would take as one
+// large translucent highlight. The DndContext lives in App.
 import { useDndContext, useDroppable, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Maximize2, Minimize2, X } from "lucide-react";
-import { useRef, type ReactNode } from "react";
-import { dockPanel, findGroup, setActive, setSizes, type LayoutNode, type Split, type TabGroup, type Zone } from "../layout";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  dockPanel,
+  dockPanelAtEdge,
+  dropRect,
+  dropTargetAt,
+  findGroup,
+  resizeAt,
+  setActive,
+  setSizes,
+  type DropTarget,
+  type LayoutNode,
+  type Rect,
+  type Split,
+  type TabGroup,
+} from "../layout";
 
 export interface DockProps {
   layout: LayoutNode;
@@ -19,11 +36,21 @@ export interface DockProps {
   labels: { close: string; maximize: string; restore: string };
 }
 
-/** The layout after a tab was dropped (on another tab, a tab bar or a zone), or null when nothing changes. */
+/** The drop the pointer is over right now (set by the mounted Dock while a tab is dragged; read when it is released). */
+let pendingDrop: DropTarget | null = null;
+
+/** The layout after a tab was dropped (on another tab, a tab bar or a body zone / window edge), or null for no change. */
 export function layoutAfterDrop(layout: LayoutNode, e: DragEndEvent): LayoutNode | null {
   const a = e.active.data.current as { type?: string; panel?: string; group?: string } | undefined;
-  const o = e.over?.data.current as { type?: string; panel?: string; group?: string; zone?: Zone } | undefined;
-  if (a?.type !== "tab" || !a.panel || !o?.group) return null;
+  const o = e.over?.data.current as { type?: string; panel?: string; group?: string } | undefined;
+  if (a?.type !== "tab" || !a.panel) return null;
+  if (!o?.group) {
+    const t = pendingDrop;
+    if (!t) return null;
+    if (t.kind === "edge") return dockPanelAtEdge(layout, a.panel, t.zone);
+    if (t.zone === "center" && a.group === t.group) return null;
+    return dockPanel(layout, a.panel, t.group, t.zone);
+  }
   if (o.type === "tab" && o.panel) {
     const g = findGroup(layout, o.group);
     if (!g) return null;
@@ -37,10 +64,6 @@ export function layoutAfterDrop(layout: LayoutNode, e: DragEndEvent): LayoutNode
     return dockPanel(layout, a.panel, o.group, "center", to);
   }
   if (o.type === "bar") return a.group === o.group ? null : dockPanel(layout, a.panel, o.group, "center");
-  if (o.type === "zone" && o.zone) {
-    if (o.zone === "center" && a.group === o.group) return null;
-    return dockPanel(layout, a.panel, o.group, o.zone);
-  }
   return null;
 }
 
@@ -49,18 +72,82 @@ function mapGroup(n: LayoutNode, id: string, next: TabGroup): LayoutNode {
   return { ...n, children: n.children.map((c) => mapGroup(c, id, next)) };
 }
 
+interface Hint {
+  target: DropTarget;
+  rect: Rect;
+}
+
+/** The rects (screen coordinates) of the dock and its groups, with each tab bar's height. */
+function measure(el: HTMLElement) {
+  const r = el.getBoundingClientRect();
+  const groups = Array.from(el.querySelectorAll<HTMLElement>(".dock-group")).map((g) => {
+    const b = g.getBoundingClientRect();
+    return { id: g.dataset.group ?? "", rect: { x: b.x, y: b.y, w: b.width, h: b.height }, header: g.querySelector(".dock-tabs")?.getBoundingClientRect().height ?? 0 };
+  });
+  return { dock: { x: r.x, y: r.y, w: r.width, h: r.height } as Rect, groups };
+}
+
 export default function Dock(p: DockProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const { active, activatorEvent } = useDndContext();
+  const ad = active?.data.current as { type?: string; panel?: string; group?: string } | undefined;
+  const tabDrag = ad?.type === "tab" && !p.maximized;
+  const [hint, setHint] = useState<Hint | null>(null);
+  const live = useRef(p.layout);
+  live.current = p.layout;
+  const dragged = tabDrag ? { panel: ad?.panel, group: ad?.group } : null;
+
+  useEffect(() => {
+    if (!dragged || !box.current) return;
+    const el = box.current;
+    let key = "";
+    const update = (x: number, y: number) => {
+      const m = measure(el);
+      let t = dropTargetAt(x, y, m.dock, m.groups);
+      if (t?.kind === "group") {
+        // nothing would change: the panel's own group, as a tab or as a split of its only tab
+        const g = findGroup(live.current, t.group);
+        if (g && g.tabs.includes(dragged.panel ?? "") && (t.zone === "center" || g.tabs.length === 1)) t = null;
+      }
+      pendingDrop = t;
+      const rect = t ? dropRect(t, m.dock, m.groups) : null;
+      const k = t && rect ? `${JSON.stringify(t)}${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.w)},${Math.round(rect.h)}` : "";
+      if (k === key) return;
+      key = k;
+      setHint(t && rect ? { target: t, rect: { x: rect.x - m.dock.x, y: rect.y - m.dock.y, w: rect.w, h: rect.h } } : null);
+    };
+    const ev = activatorEvent as Partial<PointerEvent> | null;
+    if (typeof ev?.clientX === "number" && typeof ev?.clientY === "number") update(ev.clientX, ev.clientY);
+    const move = (e: PointerEvent) => update(e.clientX, e.clientY);
+    window.addEventListener("pointermove", move, true);
+    return () => {
+      window.removeEventListener("pointermove", move, true);
+      pendingDrop = null;
+      setHint(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dragged?.panel, dragged?.group]);
+
+  const overlay = hint && (
+    <div
+      className="dock-drop"
+      data-drop-zone={hint.target.zone}
+      data-drop-kind={hint.target.kind}
+      style={{ left: hint.rect.x, top: hint.rect.y, width: hint.rect.w, height: hint.rect.h }}
+    />
+  );
   if (p.maximized) {
     const g: TabGroup = { kind: "tabs", id: "max", tabs: [p.maximized], active: p.maximized };
     return (
-      <div className="dock">
+      <div className="dock" ref={box}>
         <Group g={g} p={p} />
       </div>
     );
   }
   return (
-    <div className="dock">
+    <div className="dock" ref={box}>
       <Node n={p.layout} p={p} />
+      {overlay}
     </div>
   );
 }
@@ -78,15 +165,11 @@ function SplitView({ s, p }: { s: Split; p: DockProps }) {
     const total = s.dir === "row" ? rect.width : rect.height;
     const sum = s.sizes.reduce((a, b) => a + b, 0);
     const start = s.dir === "row" ? ev.clientX : ev.clientY;
-    const [a0, b0] = [s.sizes[i], s.sizes[i + 1]];
-    const min = Math.min(8, (a0 + b0) / 4);
+    const start0 = [...s.sizes];
     const move = (m: PointerEvent) => {
+      // block i follows the pointer; the blocks after the gutter are pushed from the last one back (layout.ts resizeAt)
       const d = (((s.dir === "row" ? m.clientX : m.clientY) - start) / total) * sum;
-      const a = Math.min(a0 + b0 - min, Math.max(min, a0 + d));
-      const sizes = [...s.sizes];
-      sizes[i] = +a.toFixed(3);
-      sizes[i + 1] = +(a0 + b0 - a).toFixed(3);
-      p.onLayout(setSizes(p.layout, s.id, sizes));
+      p.onLayout(setSizes(p.layout, s.id, resizeAt(start0, i, d)));
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -98,11 +181,7 @@ function SplitView({ s, p }: { s: Split; p: DockProps }) {
     window.addEventListener("pointerup", up);
   };
   const nudge = (i: number, d: number) => {
-    const sizes = [...s.sizes];
-    const a = Math.min(sizes[i] + sizes[i + 1] - 8, Math.max(8, sizes[i] + d));
-    sizes[i + 1] = sizes[i] + sizes[i + 1] - a;
-    sizes[i] = a;
-    p.onLayout(setSizes(p.layout, s.id, sizes));
+    p.onLayout(setSizes(p.layout, s.id, resizeAt(s.sizes, i, d)));
   };
   return (
     <div className={`dock-split ${s.dir}`} ref={box} data-split={s.id}>
@@ -138,8 +217,6 @@ function SplitView({ s, p }: { s: Split; p: DockProps }) {
 }
 
 function Group({ g, p }: { g: TabGroup; p: DockProps }) {
-  const { active } = useDndContext();
-  const dragging = (active?.data.current as { type?: string } | undefined)?.type === "tab";
   const bar = useDroppable({ id: `bar:${g.id}`, data: { type: "bar", group: g.id } });
   const isMax = p.maximized !== null;
   return (
@@ -168,13 +245,6 @@ function Group({ g, p }: { g: TabGroup; p: DockProps }) {
             {p.render(t)}
           </div>
         ))}
-        {dragging && !isMax && (
-          <div className="dock-zones">
-            {(["left", "right", "top", "bottom", "center"] as Zone[]).map((z) => (
-              <DropZone key={z} group={g.id} zone={z} />
-            ))}
-          </div>
-        )}
       </div>
     </section>
   );
@@ -211,9 +281,4 @@ function Tab({ panel, g, p }: { panel: string; g: TabGroup; p: DockProps }) {
       </button>
     </div>
   );
-}
-
-function DropZone({ group, zone }: { group: string; zone: Zone }) {
-  const d = useDroppable({ id: `zone:${group}:${zone}`, data: { type: "zone", group, zone } });
-  return <div ref={d.setNodeRef} className={`dock-zone ${zone}${d.isOver ? " over" : ""}`} data-zone={zone} />;
 }

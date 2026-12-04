@@ -1,5 +1,5 @@
 // One 3D preview panel: its own LOD, view angle and display options (kept in the preferences), over a shared build.
-import { Box, Camera, Contrast, GitBranch, Grid3x3, Images, Layers, RotateCw, Scan, Sun } from "lucide-react";
+import { Box, Camera, Contrast, Flame, GitBranch, Grid3x3, Images, Layers, RotateCw, Scan, Sun } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useEffect, useState } from "react";
 import { api } from "../api";
@@ -29,6 +29,7 @@ export default function ViewportPanel({
   failed,
   impostor,
   baking,
+  onBake,
   lodCount,
   lang,
   name,
@@ -41,6 +42,8 @@ export default function ViewportPanel({
   failed: boolean;
   impostor: ImpostorView | null;
   baking: boolean;
+  /** bake the impostor again (it is cached; an edit only marks it stale) */
+  onBake: () => void;
   lodCount: number;
   lang: Lang;
   name: string;
@@ -82,6 +85,7 @@ export default function ViewportPanel({
         background={cfg.background}
         turntable={cfg.turntable}
       />
+      <div className="vp-top">
       <div className="vp-bar">
         <span className={`status ${failed ? "error" : working ? "building" : "ready"}`}>
           {working && <Spinner size={11} />}
@@ -156,6 +160,17 @@ export default function ViewportPanel({
       </div>
       {isImp && (
         <div className="vp-bar second">
+          <button
+            type="button"
+            className={`bake-btn${impostor?.stale ? " stale" : ""}`}
+            disabled={baking || !impostor?.stale}
+            title={t(lang, baking ? "baking" : impostor?.stale ? "bakeStaleHelp" : "bakeFreshHelp")}
+            onClick={onBake}
+            data-imp="bake"
+          >
+            {baking ? <Spinner size={12} /> : <Flame size={13} />}
+            {t(lang, impostor?.stale ? "bakeAgain" : "bakeUpToDate")}
+          </button>
           {(["blend", "parallax", "frames", "compare", "debug"] as const).map((k) => (
             <label key={k}>
               <input type="checkbox" data-imp={k} checked={cfg[k]} onChange={(e) => onCfg({ [k]: e.target.checked })} />
@@ -165,7 +180,8 @@ export default function ViewportPanel({
         </div>
       )}
       <AxisGizmo id={id} lang={lang} onView={(view) => onCfg({ view })} />
-      {isImp && impostor && cfg.debug && <ImpostorDebug id={id} impostor={impostor} lang={lang} />}
+      </div>
+      {isImp && impostor && cfg.debug && <ImpostorDebug id={id} impostor={impostor} lang={lang} blend={cfg.blend} parallax={cfg.parallax} />}
       {slow && (
         <div className="vp-loading" data-loading>
           <Spinner size={22} />

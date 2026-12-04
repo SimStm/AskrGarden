@@ -326,8 +326,13 @@ def wind_meaning() -> dict:
 
 
 def export(doc: dict, fmt: str | list[str], out_dir: str, base_dir: str = ".", result: TreeResult | None = None,
-           fbx_via: str = "native", textures: bool = True, atlas: bool = False, cards: dict | None = None) -> dict:
+           fbx_via: str = "native", textures: bool = True, atlas: bool = False, cards: dict | None = None,
+           impostor: bool | None = None) -> dict:
     """Build (unless ``result`` is given) and write files. Returns ``{"files": [...], "warnings": [...]}``.
+
+    ``impostor``: ``None`` follows ``tree_output.impostor.enabled``; ``True`` bakes and exports it even when the
+    node has it off; ``False`` leaves it out. When it is left out only because the node has it off, the result
+    carries a warning saying so.
 
     ``textures=False``: no texture files and no texture links in the materials (factors only); the impostor, whose
     atlases are textures, is left out too.
@@ -351,9 +356,17 @@ def export(doc: dict, fmt: str | list[str], out_dir: str, base_dir: str = ".", r
         cards = normalize_options(cards)  # fail before the (slow) build on bad options
     if result is None:
         only_cards = bool(cards and cards["only"])
-        result = build(doc, base_dir=base_dir, impostor=False if (not textures or only_cards) else None,
+        result = build(doc, base_dir=base_dir, impostor=False if (not textures or only_cards) else impostor,
                        lods=[0] if only_cards else None)
-    return ex.write_all(result, fmts, out_dir, fbx_via=fbx_via, textures=textures, atlas=atlas, cards=cards)
+    else:
+        only_cards = False
+    info = ex.write_all(result, fmts, out_dir, fbx_via=fbx_via, textures=textures, atlas=atlas, cards=cards)
+    if impostor is None and textures and not only_cards and result.impostor is None:
+        info.setdefault("warnings", []).append({
+            "node": None,
+            "message": "impostor not exported: 'Export the impostor' is off on the tree output node "
+                       "(turn it on, or use 'Include impostor' in the export dialog / --impostor)"})
+    return info
 
 
 def build_preview_glb(doc: dict, base_dir: str = ".", lod: int = 0, cache: graph.Cache | None = _CACHE) -> tuple[bytes, dict]:

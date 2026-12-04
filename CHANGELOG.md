@@ -9,6 +9,34 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- Impostor preview: live debug panels (view dome, active atlas frames, nearest frame with parallax, overlap, card
+  strips and a 3D wireframe of the card), a bake cache with a **Bake impostor again** button, and one explained
+  control per impostor setting on the output node. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
+- Library folders by kind and category (`trees|bushes|grass/<category>/`, `textures`, `exports`, `layouts`,
+  `thumbnails`), with a save dialog that asks the category. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
+- Named window layouts saved as JSON in `<library>/layouts`, with import and export; a new default layout (the old
+  one stays as "Classic"). [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
+- Texture packs (`.pbrpack`): `treegen pack-textures`, `treegen import`, `POST /api/texpack` and **Import texture
+  pack…** on the PBR material node. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
+- **Include impostor** in the export dialog (`impostor` on `POST /api/export` and `api.export`), and a warning
+  when an export leaves the impostor out or a format gets no card. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
+- Vegetation cards can render their own back side (`--card-back render`). [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
+
+### Changed
+
+- The impostor preview is lit like the mesh preview (it was darker and more saturated), and the purple card tint
+  is gone. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
+- Every sample and species graph uses the editor's automatic layout. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
+- Dragging a panel border pushes the neighbouring panels; a tab dropped on a window edge takes the whole side.
+  [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
+
+### Fixed
+
+- A node dragged from the Nodes panel lands under the pointer. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
+- In a narrow preview the toolbar rows no longer cover each other or the gizmo. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
+
+### Added
+
 - Trees are saved, opened and exported anywhere on the computer through the editor's own file dialog; the default
   folder is `<Documents>/AskrGarden` (Preferences → Files, `treegen serve --library`). Each save writes a
   thumbnail beside the tree. [OKF](knowledge/changes/2026-12-03/files-viewport-and-export-options/README.md)

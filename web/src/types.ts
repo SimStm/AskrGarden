@@ -23,6 +23,19 @@ export interface ParamSpec {
   group: string;
   label: Text;
   help: Text;
+  /** kind "object": one labelled control per key */
+  fields?: ObjectFieldSpec[];
+}
+
+export interface ObjectFieldSpec {
+  name: string;
+  kind: "bool" | "int" | "float" | "enum";
+  label: Text;
+  help: Text;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: (string | number)[];
 }
 
 export interface NodeSpec {

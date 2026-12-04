@@ -29,7 +29,7 @@ def test_ui_smoke():
     if not any(b and Path(b).exists() for b in BROWSERS):
         pytest.skip("no Edge or Chrome found (set TREEGEN_BROWSER)")
     proc = subprocess.run(
-        [node, str(ROOT / "scripts" / "ui_smoke.mjs")], cwd=ROOT, capture_output=True, text=True, timeout=180
+        [node, str(ROOT / "scripts" / "ui_smoke.mjs")], cwd=ROOT, capture_output=True, text=True, timeout=300
     )
     lines = [ln for ln in proc.stdout.splitlines() if ln.startswith("{")]
     report = json.loads(lines[-1]) if lines else {}

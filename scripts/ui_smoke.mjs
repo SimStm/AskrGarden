@@ -281,6 +281,8 @@ async function main() {
     await cdp.click('[data-menu="file"]');
     await cdp.until(`!!document.querySelector('[data-cmd="saveAs"]')`, 3000, "file menu");
     await cdp.click('[data-cmd="saveAs"]');
+    await cdp.until(`!!document.querySelector('[data-save="name"]')`, 8000, "save tree dialog"); // the dialog grows when the library loads: wait, or the click misses
+    await cdp.click('[data-save="other"]'); // "Other folder…": the free file dialog, where a full path can be typed
     await cdp.until(`!!document.querySelector('[data-file="name"]')`, 5000, "save as box");
     await cdp.setValue('[data-file="name"]', ABS("out/ui-smoke/smoke.treegen.json"));
     await cdp.until(`!!document.querySelector('[data-file="ok"]:not(:disabled)')`, 10000, "folder listed"); // the button waits for the folder
@@ -385,10 +387,17 @@ async function main() {
     await cdp.until(`${state}.doc.graph.nodes.length === ${n0}`, 3000, "undo paste");
 
     // 6d. drag a node from the library onto the graph (dnd-kit)
+    // the default layout keeps Nodes as a tab behind Properties: bring it forward for the drag
+    await cdp.click('[data-tab="library"]');
+    await cdp.until(`!!document.querySelector('.lib-item[data-node-type="wobble"]') && document.querySelector('.lib-item[data-node-type="wobble"]').offsetParent !== null`, 3000, "nodes tab");
     const lib = await cdp.point('.lib-item[data-node-type="wobble"] .lib-label');
     await cdp.drag(lib, [box[0] + box[2] / 2, box[1] + box[3] - 90]);
     await cdp.until(`${state}.doc.graph.nodes.length === ${n0 + 1} && ${state}.doc.graph.nodes.some(n => n.type === "wobble")`, 4000, "library drop");
-    check("library drag and drop adds a node where it is dropped", true);
+    const dropAt = [box[0] + box[2] / 2, box[1] + box[3] - 90];
+    await cdp.until(`!!document.querySelector('[data-node-id="' + ${state}.doc.graph.nodes.find(n => n.type === "wobble").id + '"]')`, 3000, "dropped node drawn");
+    const centre = await cdp.eval(`(() => { const r = document.querySelector('[data-node-id="' + ${state}.doc.graph.nodes.find(n => n.type === "wobble").id + '"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    check("library drag and drop puts the node under the pointer", Math.abs(centre[0] - dropAt[0]) < 45 && Math.abs(centre[1] - dropAt[1]) < 45, { centre, dropAt });
+    await cdp.click('[data-tab="inspector"]');
     await cdp.key("z", 2);
     await cdp.until(`${state}.doc.graph.nodes.length === ${n0}`, 3000, "undo drop");
 
@@ -413,14 +422,14 @@ async function main() {
     await cdp.until(`document.querySelectorAll("[data-viewport]").length === 1`, 5000, "default layout");
     const groups0 = await count("[data-group]");
     const tab = await cdp.point('[data-tab="problems"]');
-    const target = await cdp.eval(`(() => { const r = document.querySelector('[data-panel="graph"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height - 30]; })()`);
+    const target = await cdp.eval(`(() => { const r = document.querySelector('[data-panel="graph"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height * 0.85]; })()`); // the lower part of a group: split it at the bottom
     await cdp.drag(tab, target);
     await cdp.until(`document.querySelectorAll("[data-group]").length === ${groups0 + 1}`, 4000, "tab docked as a new split");
     check("dragging a tab to a panel edge splits it", true);
     const gut = await cdp.eval(`(() => { const g = document.querySelector('.dock-split.row > .dock-cell > [data-gutter]'); const r = g.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-    const w0 = await cdp.eval(`document.querySelector('[data-panel="library"]').getBoundingClientRect().width`);
+    const w0 = await cdp.eval(`document.querySelector('[data-panel="viewport:1"]').getBoundingClientRect().width`);
     await cdp.drag(gut, [gut[0] + 90, gut[1]]);
-    const w1 = await cdp.eval(`document.querySelector('[data-panel="library"]').getBoundingClientRect().width`);
+    const w1 = await cdp.eval(`document.querySelector('[data-panel="viewport:1"]').getBoundingClientRect().width`);
     check("dragging a gutter resizes the panels", w1 > w0 + 60, { w0, w1 });
     const layoutSaved = await cdp.eval(`JSON.stringify(JSON.parse(localStorage.getItem("treegen.prefs")).layout)`);
     await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/smoke.treegen.json` });
@@ -478,6 +487,8 @@ async function main() {
     await cdp.until(`(() => { const i = document.querySelector('[data-param="base_color"] img[data-tex-preview]'); return !!i && i.complete && i.naturalWidth > 1; })()`, 10000, "texture preview");
     check("inspector previews the selected image", true);
     await run("saveAs");
+    await cdp.until(`!!document.querySelector('[data-save="name"]')`, 8000, "save tree dialog"); // the dialog grows when the library loads: wait, or the click misses
+    await cdp.click('[data-save="other"]'); // "Other folder…": the free file dialog, where a full path can be typed
     await cdp.until(`!!document.querySelector('[data-file="name"]')`, 5000, "save as box");
     await cdp.setValue('[data-file="name"]', ABS("out/ui-smoke/textured.treegen.json"));
     await cdp.until(`!!document.querySelector('[data-file="ok"]:not(:disabled)')`, 10000, "folder listed"); // the button waits for the folder

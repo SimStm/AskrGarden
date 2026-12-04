@@ -7,7 +7,7 @@ tags: [roadmap, unreal, shader, wind, impostors]
 
 # Unreal Engine materials for wind, leaves and impostors
 
-**Status:** pending · **Priority:** — · **Created:** 2026-12-03 · **Updated:** 2026-12-03 · **Depends on:** unity-wind-shader (shares the maths) · **Origin:** owner request (2026-12-03): shaders for Unity, Unreal and Godot
+**Status:** pending · **Priority:** — · **Created:** 2026-12-03 · **Updated:** 2026-12-03 · **Depends on:** vegetation-shader-research, unity-wind-shader and unity-impostor-shader (shares the maths) · **Origin:** owner request (2026-12-03): shaders for Unity, Unreal and Godot
 
 ## Goal
 

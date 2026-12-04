@@ -55,6 +55,8 @@ const Prefs = z.object({
       cards: z.number().int().min(0).max(4).default(0),
       cardPx: z.number().int().min(128).max(2048).default(512),
       cardsOnly: z.boolean().default(false),
+      cardBack: z.boolean().default(false),
+      impostor: z.boolean().default(false),
     })
     .prefault({}),
   gallery: z

@@ -10,6 +10,8 @@ export interface ImpostorMeta {
   radius: number;
   bake_ms?: number;
   card_triangles?: number;
+  /** per frame (k = j * grid + i) two uint32: the left / right bounds of the 8 strip rows (treegen/impostor.py) */
+  strip_bounds?: number[][];
 }
 
 export interface ImpostorOptions {
@@ -21,7 +23,7 @@ export interface ImpostorOptions {
   frames: boolean;
   /** draw the impostor beside the mesh instead of in its place */
   compare: boolean;
-  /** tint the empty part of the quad, to see the card the engine draws */
+  /** draw the wireframe of the card's strips (debug) */
   quad?: boolean;
 }
 
@@ -53,8 +55,8 @@ uniform int hemi;
 uniform int blend;
 uniform int parallax;
 uniform int showFrames;
-uniform int showQuad;
 uniform vec3 lightDir;
+uniform vec3 shade;
 uniform vec3 shift;
 varying vec3 vPos;
 
@@ -142,19 +144,17 @@ void main() {
   if (w.y <= 0.0) n1 = n0;
   if (w.z <= 0.0) n2 = n0;
   float alpha = c0.a * w.x + c1.a * w.y + c2.a * w.z;
-  if (alpha < 0.5) {
-    if (showQuad == 0) discard;
-    gl_FragColor = vec4(0.95, 0.25, 0.75, 1.0) * 0.13; // the card's overdraw
-    return;
-  }
+  if (alpha < 0.5) discard;
   // colour weighted by coverage so frames that miss this texel do not darken it
   vec3 wc = w * vec3(c0.a, c1.a, c2.a);
   float ws = max(wc.x + wc.y + wc.z, 1e-4);
   vec3 albedo = (c0.rgb * wc.x + c1.rgb * wc.y + c2.rgb * wc.z) / ws;
   vec3 n = normalize((n0.rgb * 2.0 - 1.0) * wc.x + (n1.rgb * 2.0 - 1.0) * wc.y + (n2.rgb * 2.0 - 1.0) * wc.z);
-  float lambert = max(dot(n, lightDir), 0.0);
+  // Foliage is thin and lit from both sides, and the viewport adds a bright environment: wrapped sun light, a
+  // strong sky term and a little sheen, fitted to the mesh preview (shade = ambient, sun, sheen).
+  float wrap = clamp(dot(n, lightDir) * 0.5 + 0.5, 0.0, 1.0);
   float sky = 0.5 + 0.5 * n.y;
-  vec3 col = albedo * (0.12 + 0.22 * sky + 0.75 * lambert); // roughly the viewport's sun + sky, no shadows
+  vec3 col = albedo * (shade.x * (0.6 + 0.4 * sky) + shade.y * wrap * wrap) + vec3(shade.z) * (0.4 + 0.6 * sky);
   if (showFrames == 1) {
     vec2 cell = blend == 1 ? (w.x >= max(w.y, w.z) ? f0 : (w.y >= w.z ? f1 : f2)) : f0;
     vec3 tint = vec3(fract(cell.x * 0.37 + 0.1), fract(cell.y * 0.53 + 0.3), fract((cell.x + cell.y) * 0.29));
@@ -164,6 +164,124 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
+
+// ---- the same maths in JavaScript, for the debug panels and the card wireframe ------------------------------------
+
+/** grid point (i, j) -> unit direction from the centre to that frame's camera (shader gridDir) */
+export function gridDirection(meta: ImpostorMeta, i: number, j: number): THREE.Vector3 {
+  const n = Math.max(meta.grid - 1, 1);
+  const ex = (i / n) * 2 - 1;
+  const ey = (j / n) * 2 - 1;
+  const d = new THREE.Vector3();
+  if (meta.layout !== "full") {
+    const px = (ex + ey) * 0.5;
+    const py = (ex - ey) * 0.5;
+    d.set(px, 1 - Math.abs(px) - Math.abs(py), -py);
+  } else {
+    d.set(ex, 1 - Math.abs(ex) - Math.abs(ey), -ey);
+    if (d.y < 0) {
+      const x = (1 - Math.abs(d.z)) * (d.x >= 0 ? 1 : -1);
+      const z = (1 - Math.abs(d.x)) * (d.z >= 0 ? 1 : -1);
+      d.x = x;
+      d.z = z;
+    }
+  }
+  return d.normalize();
+}
+
+export interface BlendFrame {
+  cell: [number, number];
+  w: number;
+  /** 0, 1, 2: which of the three blended frames this is (a fixed colour in the debug panels) */
+  tint: number;
+}
+
+/** direction (centre -> camera) -> continuous grid coordinates and the frames the shader blends, with weights */
+export function viewBlend(meta: ImpostorMeta, dir: THREE.Vector3, blend = true): { g: [number, number]; frames: BlendFrame[] } {
+  const hemi = meta.layout !== "full";
+  const d = dir.clone();
+  if (hemi) d.y = Math.max(d.y, 0);
+  const q = d.divideScalar(Math.max(Math.abs(d.x) + Math.abs(d.y) + Math.abs(d.z), 1e-6));
+  let ex: number;
+  let ey: number;
+  if (hemi) {
+    ex = q.x - q.z;
+    ey = q.x + q.z;
+  } else {
+    ex = q.x;
+    ey = -q.z;
+    if (q.y < 0) [ex, ey] = [(1 - Math.abs(ey)) * (ex >= 0 ? 1 : -1), (1 - Math.abs(ex)) * (ey >= 0 ? 1 : -1)];
+  }
+  const top = meta.grid - 1 - 1e-4;
+  const g: [number, number] = [
+    THREE.MathUtils.clamp((ex + 1) * 0.5 * (meta.grid - 1), 0, top),
+    THREE.MathUtils.clamp((ey + 1) * 0.5 * (meta.grid - 1), 0, top),
+  ];
+  if (!blend) return { g, frames: [{ cell: [Math.floor(g[0] + 0.5), Math.floor(g[1] + 0.5)], w: 1, tint: 0 }] };
+  const f0: [number, number] = [Math.floor(g[0]), Math.floor(g[1])];
+  const tx = g[0] - f0[0];
+  const ty = g[1] - f0[1];
+  return {
+    g,
+    frames: [
+      { cell: f0, w: 1 - Math.max(tx, ty), tint: 0 },
+      { cell: tx > ty ? [f0[0] + 1, f0[1]] : [f0[0], f0[1] + 1], w: Math.abs(tx - ty), tint: 1 },
+      { cell: [f0[0] + 1, f0[1] + 1], w: Math.min(tx, ty), tint: 2 },
+    ],
+  };
+}
+
+/** right and up of a frame looking along -d (shader frameSample) */
+export function frameBasis(d: THREE.Vector3): [THREE.Vector3, THREE.Vector3] {
+  const right = Math.abs(d.y) > 0.9999 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0).cross(d).normalize();
+  return [right, d.clone().cross(right)];
+}
+
+/** right and up of the camera-facing card (vertex shader) */
+export function cameraBasis(toCam: THREE.Vector3): [THREE.Vector3, THREE.Vector3] {
+  const up = Math.abs(toCam.y) > 0.999 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+  const right = up.cross(toCam).normalize();
+  return [right, toCam.clone().cross(right)];
+}
+
+/** The strips of one frame's card: u0..u1 across and v0..v1 down, in 0..1 of the frame (empty rows left out). */
+export function stripRows(meta: ImpostorMeta, i: number, j: number): { u0: number; u1: number; v0: number; v1: number }[] {
+  const words = meta.strip_bounds?.[j * meta.grid + i];
+  if (!words) return [{ u0: 0, u1: 1, v0: 0, v1: 1 }];
+  const out = [];
+  for (let r = 0; r < 8; r++) {
+    const byte = (words[r >> 2] >>> (8 * (r & 3))) & 255;
+    const left = byte & 15;
+    const right = (byte >> 4) + 17;
+    if (left === 15 && right === 17) continue;
+    out.push({ u0: left / 32, u1: right / 32, v0: r / 8, v1: (r + 1) / 8 });
+  }
+  return out;
+}
+
+/** Line segments of the card of the frame nearest to the camera, facing the camera (the debug wireframe). */
+export function cardWireframe(meta: ImpostorMeta, camera: THREE.Vector3, shift: THREE.Vector3): Float32Array {
+  const centre = new THREE.Vector3(...meta.centre);
+  const dir = camera.clone().sub(shift).sub(centre).normalize();
+  const near = viewBlend(meta, dir).frames.reduce((a, f) => (f.w > a.w ? f : a));
+  const [right, up] = cameraBasis(dir);
+  const at = (u: number, v: number) =>
+    centre.clone().add(shift).addScaledVector(right, (u * 2 - 1) * meta.radius).addScaledVector(up, (1 - v * 2) * meta.radius);
+  const pts: number[] = [];
+  const line = (a: THREE.Vector3, b: THREE.Vector3) => pts.push(a.x, a.y, a.z, b.x, b.y, b.z);
+  for (const r of stripRows(meta, near.cell[0], near.cell[1])) {
+    const a = at(r.u0, r.v0);
+    const b = at(r.u1, r.v0);
+    const c = at(r.u1, r.v1);
+    const d = at(r.u0, r.v1);
+    line(a, b);
+    line(b, c);
+    line(c, d);
+    line(d, a);
+    line(d, b);
+  }
+  return new Float32Array(pts);
+}
 
 /** Build the impostor quad from the baked atlases. Textures load with flipY off: PNG row 0 is atlas row 0. */
 export async function makeImpostor(meta: ImpostorMeta, colorUrl: string, ndUrl: string): Promise<THREE.Mesh> {
@@ -190,14 +308,13 @@ export async function makeImpostor(meta: ImpostorMeta, colorUrl: string, ndUrl: 
       blend: { value: 1 },
       parallax: { value: 1 },
       showFrames: { value: 0 },
-      showQuad: { value: 0 },
+      shade: { value: new THREE.Vector3(0.7, 0.2, 0.06) },
       lightDir: { value: new THREE.Vector3(6, 12, 5).normalize() },
       shift: { value: new THREE.Vector3() },
     },
     vertexShader: VERT,
     fragmentShader: FRAG,
     side: THREE.DoubleSide,
-    premultipliedAlpha: true,
   });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
   quad.frustumCulled = false; // the vertex shader moves the quad
@@ -211,14 +328,9 @@ export function setImpostorOptions(quad: THREE.Mesh, o: ImpostorOptions) {
   u.blend.value = o.blend ? 1 : 0;
   u.parallax.value = o.parallax ? 1 : 0;
   u.showFrames.value = o.frames ? 1 : 0;
-  u.showQuad.value = o.quad ? 1 : 0;
-  const mat = quad.material as THREE.ShaderMaterial;
-  if (mat.transparent !== !!o.quad) {
-    mat.transparent = !!o.quad; // only the debug tint needs blending
-    mat.needsUpdate = true;
-  }
-  const r = (quad.userData.impostor as ImpostorMeta).radius;
-  (u.shift.value as THREE.Vector3).set(o.compare ? 2.1 * r : 0, 0, 0);
+  // side by side: just clear of the mesh (its width, not the capture sphere, which is much wider for a tall tree)
+  const side = (quad.userData.width as number | undefined) ?? 2 * (quad.userData.impostor as ImpostorMeta).radius;
+  (u.shift.value as THREE.Vector3).set(o.compare ? side * 1.1 : 0, 0, 0);
 }
 
 export function disposeImpostor(quad: THREE.Mesh) {

@@ -20,6 +20,7 @@ import { api } from "../api";
 import { linearToHex } from "../color";
 import { connectionProblem, edgeId, reachesOutput, specOf, splitRef } from "../docOps";
 import { TYPE_COLORS, category, t, tr } from "../i18n";
+import { GRID, layoutGraph } from "../graphLayout";
 import { CATEGORY_ICON, NodeIcon } from "../nodeIcons";
 import { setPrefs, type Prefs } from "../prefs";
 import type { Catalog, DocNode, Issue, Lang, TreeDoc } from "../types";
@@ -28,7 +29,6 @@ import TreeNode, { type NodeActions, type NodePreview, type TreeFlowNode } from 
 
 const nodeTypes = { tree: TreeNode };
 const CATEGORY_ORDER = ["generators", "modifiers", "foliage", "meshers", "materials", "output"];
-const GRID = 10;
 
 export interface GraphApi {
   center: () => [number, number];
@@ -134,27 +134,11 @@ export default function Graph(p: Props) {
       const ELK = (await import("elkjs/lib/elk.bundled.js")).default;
       const d = live.current.doc;
       const sizes = new Map(flow.getNodes().map((n) => [n.id, n.measured]));
-      const res = await new ELK().layout({
-        id: "root",
-        layoutOptions: {
-          "elk.algorithm": "layered",
-          "elk.direction": "RIGHT",
-          "elk.layered.spacing.nodeNodeBetweenLayers": "64",
-          "elk.spacing.nodeNode": "28",
-          "elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX",
-          "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
-          "elk.separateConnectedComponents": "true",
-          "elk.spacing.componentComponent": "60",
-        },
-        children: d.graph.nodes.map((n) => ({
-          id: n.id,
-          width: sizes.get(n.id)?.width ?? 190,
-          height: sizes.get(n.id)?.height ?? 96,
-        })),
-        edges: d.graph.edges.map((e) => ({ id: edgeId(e), sources: [splitRef(e.from)[0]], targets: [splitRef(e.to)[0]] })),
-      });
-      const moved: Record<string, [number, number]> = {};
-      for (const c of res.children ?? []) moved[c.id] = [Math.round((c.x ?? 0) / GRID) * GRID, Math.round((c.y ?? 0) / GRID) * GRID];
+      const moved = await layoutGraph(
+        new ELK(),
+        d.graph.nodes.map((n) => ({ id: n.id, width: sizes.get(n.id)?.width ?? 190, height: sizes.get(n.id)?.height ?? 96 })),
+        d.graph.edges,
+      );
       live.current.onMoved(moved, true);
       window.setTimeout(() => flow.fitView({ padding: 0.15, duration: 300 }), 60);
     } finally {

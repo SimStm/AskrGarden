@@ -95,7 +95,8 @@ _SOURCE_TO_SLOT = {
 }
 _ROLE_TO_SLOT = {"base_color": "base_color", "albedo": "base_color", "normal": "normal", "occlusion": "occlusion",
                  "ao": "occlusion", "height": "height", "roughness": "roughness", "smoothness": "roughness",
-                 "metallic": "metallic"}
+                 "metallic": "metallic", "opacity": "opacity", "translucency": "translucency",
+                 "tint_mask": "tint_mask", "emissive": "emissive"}  # the last four: texture packs (leaf sets)
 
 # maps PBRGenerator writes that a tree material has no slot for; skipped without a warning
 _KNOWN_UNUSED = {"curvature", "cavity", "edge", "id", "mask", "packed_unused"}
@@ -108,7 +109,11 @@ def read_manifest(manifest_path: str, rel_dir: str) -> tuple[dict, dict, list[st
     folder ``rel_dir``), extras holds e.g. ``tile_size_m``; notes lists rows that were skipped.
     """
     data = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
-    folder = os.path.dirname(os.path.abspath(manifest_path))
+    return manifest_slots(data, os.path.dirname(os.path.abspath(manifest_path)), rel_dir)
+
+
+def manifest_slots(data: dict, folder: str, rel_dir: str) -> tuple[dict, dict, list[str]]:
+    """``read_manifest`` for an already parsed manifest whose files sit in ``folder``."""
     slots: dict = {}
     notes: list[str] = []
     for row in data.get("files", []):

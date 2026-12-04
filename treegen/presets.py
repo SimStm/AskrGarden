@@ -56,7 +56,7 @@ def broadleaf(name: str = "Broadleaf") -> dict:
     edges = _edges(("trunk.skeleton", "boughs.parent"), ("boughs.skeleton", "twigs.parent"),
                    ("twigs.skeleton", "radius.skeleton"), *_meshing_edges("radius", "leaves"))
     editor = _layout(["trunk", "boughs", "twigs", "radius", "leaves"], MESHING_ROW)
-    return new_document(name, 1234, nodes, edges, editor)
+    return new_document(name, 1234, nodes, edges, editor, layout="preset:broadleaf")
 
 
 def conifer(name: str = "Conifer") -> dict:
@@ -84,7 +84,7 @@ def conifer(name: str = "Conifer") -> dict:
     edges = _edges(("trunk.skeleton", "whorls.parent"), ("whorls.skeleton", "sprigs.parent"),
                    ("sprigs.skeleton", "radius.skeleton"), *_meshing_edges("radius", "needles"))
     editor = _layout(["trunk", "whorls", "sprigs", "radius", "needles"], MESHING_ROW)
-    return new_document(name, 77, nodes, edges, editor)
+    return new_document(name, 77, nodes, edges, editor, layout="preset:conifer")
 
 
 def colonized(name: str = "Colonized") -> dict:
@@ -108,7 +108,7 @@ def colonized(name: str = "Colonized") -> dict:
                    ("grow.skeleton", "radius.skeleton"), *_meshing_edges("radius", "leaves"))
     editor = _layout(["trunk", "grow", "radius", "leaves"], MESHING_ROW)
     editor["positions"]["crown"] = [0, -200]
-    return new_document(name, 4321, nodes, edges, editor)
+    return new_document(name, 4321, nodes, edges, editor, layout="preset:colonized")
 
 
 def birch(name: str = "Birch") -> dict:
@@ -137,7 +137,7 @@ def birch(name: str = "Birch") -> dict:
     edges = _edges(("trunk.skeleton", "boughs.parent"), ("boughs.skeleton", "twigs.parent"),
                    ("twigs.skeleton", "radius.skeleton"), *_meshing_edges("radius", "leaves"))
     editor = _layout(["trunk", "boughs", "twigs", "radius", "leaves"], MESHING_ROW)
-    return new_document(name, 2024, nodes, edges, editor)
+    return new_document(name, 2024, nodes, edges, editor, layout="preset:birch")
 
 
 def bush(name: str = "Bush") -> dict:
@@ -162,7 +162,7 @@ def bush(name: str = "Bush") -> dict:
     edges = _edges(("stems.skeleton", "shoots.parent"), ("shoots.skeleton", "radius.skeleton"),
                    *_meshing_edges("radius", "leaves"))
     editor = _layout(["stems", "shoots", "radius", "leaves"], MESHING_ROW)
-    return new_document(name, 99, nodes, edges, editor)
+    return new_document(name, 99, nodes, edges, editor, layout="preset:bush")
 
 
 BASE_PRESETS = {"broadleaf": broadleaf, "conifer": conifer, "colonized": colonized, "birch": birch, "bush": bush}

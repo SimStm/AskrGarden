@@ -51,8 +51,15 @@ export const FIXED_PANELS = ["library", "graph", "inspector", "problems"] as con
 export const isViewport = (id: string) => id.startsWith("viewport:");
 
 export const PRESETS: Record<string, () => LayoutNode> = {
-  /** nodes left, graph in the middle, preview over properties on the right */
+  /** preview on the left | properties + nodes in the middle | graph + problems on the right */
   default: () =>
+    split("row", [28, 18, 54], [
+      group(["viewport:1"]),
+      group(["inspector", "library"], "inspector"),
+      group(["graph", "problems"], "graph"),
+    ]),
+  /** the first default: nodes left, graph in the middle, preview over properties on the right */
+  classic: () =>
     split("row", [15, 51, 34], [
       group(["library"]),
       group(["graph"]),
@@ -176,6 +183,128 @@ export function dockPanel(root: LayoutNode, panel: string, targetId: string, zon
   return normalize(placed) ?? root;
 }
 
+/** The share of the dock a panel dropped on a window edge takes: a column (left / right) or a row (top / bottom). */
+export const EDGE_SHARE = { row: 0.25, col: 0.3 } as const;
+
+/** Put `panel` (removed from wherever it is) in a new full-height column or full-width row at the root. */
+export function dockPanelAtEdge(root: LayoutNode, panel: string, edge: Exclude<Zone, "center">): LayoutNode {
+  const without = normalize(
+    mapNode(root, (n) => (n.kind === "tabs" && n.tabs.includes(panel) ? { ...n, tabs: n.tabs.filter((t) => t !== panel) } : n)),
+  );
+  if (!without) return root; // the panel was the only one
+  const dir = edge === "left" || edge === "right" ? "row" : "col";
+  const share = EDGE_SHARE[dir] * 100;
+  const first = edge === "left" || edge === "top";
+  const fresh = group([panel]);
+  return normalize(split(dir, first ? [share, 100 - share] : [100 - share, share], first ? [fresh, without] : [without, fresh])) ?? root;
+}
+
+/**
+ * Drag a gutter: block `i` of a split changes by `delta` (the same unit as `sizes`, positive = grows) and the space
+ * comes from, or goes to, the LAST block; when that one is at its minimum the next one before it gives (cascade), so
+ * the blocks between the gutter and the end keep their size as long as the last ones can absorb it. `sizes` are the
+ * sizes at the start of the drag; a block already below `min` is never pushed further down.
+ */
+export function resizeAt(sizes: number[], i: number, delta: number, min = 8): number[] {
+  const n = sizes.length;
+  if (i < 0 || i >= n - 1) return sizes;
+  const floor = (j: number) => Math.min(min, sizes[j]);
+  const out = [...sizes];
+  if (delta >= 0) {
+    let room = 0;
+    for (let j = i + 1; j < n; j++) room += sizes[j] - floor(j);
+    let left = Math.min(delta, room);
+    out[i] += left;
+    for (let j = n - 1; j > i && left > 1e-9; j--) {
+      const take = Math.min(left, sizes[j] - floor(j));
+      out[j] -= take;
+      left -= take;
+    }
+  } else {
+    const give = Math.min(-delta, sizes[i] - floor(i));
+    out[i] -= give;
+    out[n - 1] += give;
+  }
+  return out.map((v) => +v.toFixed(3));
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export type DropTarget =
+  | { kind: "group"; group: string; zone: Zone }
+  | { kind: "edge"; zone: Exclude<Zone, "center"> };
+
+/** Outer share of a group (per side) that splits it on that side; the middle joins as a tab. */
+export const GROUP_EDGE = 0.28;
+
+/**
+ * Where a tab dropped at the point (px, py) goes, or null (outside the dock, on a tab bar: the sortable tabs take
+ * that). Priority: a band along the dock's own edges (a new column / row at the root), then the group under the
+ * point: its outer 28% per side splits it on that side (the nearest side wins in corners), the middle joins.
+ * `groups` give each group's rect and the height of its tab bar.
+ */
+export function dropTargetAt(px: number, py: number, dock: Rect, groups: { id: string; rect: Rect; header: number }[]): DropTarget | null {
+  if (px < dock.x || py < dock.y || px > dock.x + dock.w || py > dock.y + dock.h) return null;
+  const inside = (c: { rect: Rect }) => px >= c.rect.x && px <= c.rect.x + c.rect.w && py >= c.rect.y && py <= c.rect.y + c.rect.h;
+  if (groups.some((c) => inside(c) && py < c.rect.y + c.header)) return null; // a tab bar: tabs take it
+  const band = (len: number) => Math.min(72, Math.max(36, len * 0.08));
+  const bx = band(dock.w);
+  const by = band(dock.h);
+  // the top band starts under the tab bars of the groups along the top edge, so it never covers them
+  const topInset = Math.max(0, ...groups.filter((c) => c.rect.y - dock.y < 8).map((c) => c.header));
+  const edges: [Exclude<Zone, "center">, number][] = [
+    ["left", (px - dock.x) / bx],
+    ["right", (dock.x + dock.w - px) / bx],
+    ["top", (py - dock.y - topInset) / by],
+    ["bottom", (dock.y + dock.h - py) / by],
+  ];
+  const near = edges.filter(([, d]) => d <= 1).sort((a, b) => a[1] - b[1])[0];
+  if (near) return { kind: "edge", zone: near[0] };
+  const g = groups.find(inside);
+  if (!g) return null;
+  const r = g.rect;
+  const bodyH = Math.max(1, r.h - g.header);
+  const rx = (px - r.x) / r.w;
+  const ry = (py - r.y - g.header) / bodyH;
+  const sides: [Zone, number][] = [
+    ["left", rx],
+    ["right", 1 - rx],
+    ["top", ry],
+    ["bottom", 1 - ry],
+  ];
+  const side = sides.sort((a, b) => a[1] - b[1])[0];
+  return { kind: "group", group: g.id, zone: side[1] < GROUP_EDGE ? side[0] : "center" };
+}
+
+/** The screen area a drop would give the panel (what the dock highlights). */
+export function dropRect(t: DropTarget, dock: Rect, groups: { id: string; rect: Rect; header: number }[]): Rect | null {
+  if (t.kind === "edge") {
+    const horizontal = t.zone === "left" || t.zone === "right";
+    const share = EDGE_SHARE[horizontal ? "row" : "col"];
+    if (horizontal) return { x: t.zone === "left" ? dock.x : dock.x + dock.w * (1 - share), y: dock.y, w: dock.w * share, h: dock.h };
+    return { x: dock.x, y: t.zone === "top" ? dock.y : dock.y + dock.h * (1 - share), w: dock.w, h: dock.h * share };
+  }
+  const g = groups.find((c) => c.id === t.group);
+  if (!g) return null;
+  const { x, y, w, h } = g.rect;
+  switch (t.zone) {
+    case "left":
+      return { x, y, w: w / 2, h };
+    case "right":
+      return { x: x + w / 2, y, w: w / 2, h };
+    case "top":
+      return { x, y, w, h: h / 2 };
+    case "bottom":
+      return { x, y: y + h / 2, w, h: h / 2 };
+    default:
+      return { x, y: y + g.header, w, h: h - g.header };
+  }
+}
+
 /** Add a panel that is not in the layout yet, beside (or as a tab of) a sensible neighbour. */
 export function addPanel(root: LayoutNode, panel: string): LayoutNode {
   if (panelsOf(root).includes(panel)) return setActive(root, panel);
@@ -197,16 +326,75 @@ export function nextViewportId(root: LayoutNode): string {
   for (let i = 1; ; i++) if (!used.has(`viewport:${i}`)) return `viewport:${i}`;
 }
 
-/** A stored layout, or the default when it is missing, malformed or lost the graph. */
-export function loadLayout(stored: unknown): LayoutNode {
+/** A panel id the editor knows: one of the fixed panels or `viewport:<n>`. */
+export const isKnownPanel = (id: string) => (FIXED_PANELS as readonly string[]).includes(id) || /^viewport:[1-9]\d*$/.test(id);
+
+/** Most previews one layout may hold. */
+export const MAX_VIEWPORTS = 6;
+
+/** A well-formed layout (known panels, each in one place, at most six previews), normalised, or null. */
+export function checkLayout(stored: unknown): LayoutNode | null {
   const p = LayoutSchema.safeParse(stored);
-  if (!p.success) return PRESETS.default();
+  if (!p.success) return null;
   const n = normalize(p.data);
-  if (!n) return PRESETS.default();
+  if (!n) return null;
   const seen = new Set<string>();
   for (const id of panelsOf(n)) {
-    if (seen.has(id)) return PRESETS.default(); // a panel can be in one place only
+    if (seen.has(id) || !isKnownPanel(id)) return null; // a panel can be in one place only
     seen.add(id);
   }
+  if ([...seen].filter(isViewport).length > MAX_VIEWPORTS) return null;
   return n;
+}
+
+/** A stored layout, or the default when it is missing or malformed. */
+export function loadLayout(stored: unknown): LayoutNode {
+  return checkLayout(stored) ?? PRESETS.default();
+}
+
+// ---- layout files ---------------------------------------------------------------------------------------------------
+// A saved layout as a file (`<library>/layouts/<name>.json`, or one picked from the computer):
+//
+//   { "format": "treegen-layout", "version": 1, "name": "My layout",
+//     "layout": <the dock tree above>,
+//     "viewports": { "viewport:1": { "view": "front", ... } }   // optional: each preview's own settings
+//   }
+//
+// `version` is bumped only when an older reader would misread the file; a newer version is refused.
+
+export const LAYOUT_FORMAT = "treegen-layout";
+export const LAYOUT_VERSION = 1;
+
+const LayoutFile = z.object({
+  format: z.literal(LAYOUT_FORMAT),
+  version: z.number().int().min(1),
+  name: z.string().trim().min(1).max(80),
+  layout: z.unknown(),
+  viewports: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
+});
+
+export interface LayoutDoc {
+  name: string;
+  layout: LayoutNode;
+  /** raw per-preview settings; the caller parses them with its own schema */
+  viewports: Record<string, Record<string, unknown>>;
+}
+
+export type LayoutFileError = "format" | "version" | "layout";
+
+/** The file's JSON for this layout (`viewports` only for the previews the layout holds). */
+export function layoutFile(name: string, layout: LayoutNode, viewports: Record<string, unknown> = {}) {
+  const ids = new Set(panelsOf(layout).filter(isViewport));
+  const own = Object.fromEntries(Object.entries(viewports).filter(([id]) => ids.has(id)));
+  return { format: LAYOUT_FORMAT, version: LAYOUT_VERSION, name: name.trim(), layout, viewports: own };
+}
+
+/** Validate a parsed JSON value as a layout file. */
+export function parseLayoutFile(raw: unknown): { ok: true; doc: LayoutDoc } | { ok: false; error: LayoutFileError } {
+  const p = LayoutFile.safeParse(raw);
+  if (!p.success) return { ok: false, error: "format" };
+  if (p.data.version > LAYOUT_VERSION) return { ok: false, error: "version" };
+  const layout = checkLayout(p.data.layout);
+  if (!layout) return { ok: false, error: "layout" };
+  return { ok: true, doc: { name: p.data.name, layout, viewports: p.data.viewports ?? {} } };
 }
