@@ -303,10 +303,12 @@ async function main() {
     await cdp.until(`!!document.querySelector('[data-file="ok"]:not(:disabled)')`, 10000, "folder listed"); // the button waits for the folder
     await cdp.click('[data-file="ok"]');
     await cdp.until(`${state}.path === "out/ui-smoke/smoke.treegen.json" && !${state}.dirty`, 10000, "save");
-    const saved = await cdp.eval(`JSON.stringify(${state}.doc)`);
+    // saving stamps the running version in "generator"; the sample may have been written by an older one
+    const docText = `JSON.stringify({ ...${state}.doc, generator: null })`;
+    const saved = await cdp.eval(docText);
     await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/smoke.treegen.json` });
     await cdp.until(`${ready} && ${state}.path === "out/ui-smoke/smoke.treegen.json"`, 30000, "reopen");
-    check("reopen gives the same document", (await cdp.eval(`JSON.stringify(${state}.doc)`)) === saved);
+    check("reopen gives the same document", (await cdp.eval(docText)) === saved);
 
     // 4. export to a folder from the dialog; the GLB equals the CLI export of the same file
     await cdp.click('[data-tb="export"]');

@@ -52,6 +52,11 @@ tags: [desktop-app, packaging, pyinstaller, installer, release, github-actions, 
   for macOS, kept out of the Dock (`LSUIElement`) because the window is the browser's. Zips stay for people who do
   not want to install, and Linux gets the zip only. No PATH entry or file association yet: they need uninstall
   logic that could not be tried locally (Inno Setup is not installed on this machine).
+- **Tests survive a version bump.** The workflow writes the new version before the tests, and the samples keep the
+  `generator` they were written with, so the library check, the example-save test and the UI smoke "reopen" check
+  now leave the `"generator"` stamp out of their comparisons (found by the second release run, 47350206837). The
+  workflow also creates `.cache/` for pytest's temp folder, and uses Node 24, which runs the editor's TypeScript
+  tests directly (Node 22 could not; first run 47349836735).
 - **Versioning:** `v1.0.0` was tagged by hand before the workflow existed, so the first workflow run bumps from it.
 
 ## Checks

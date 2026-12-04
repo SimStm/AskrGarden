@@ -107,7 +107,10 @@ jobs:
         # skipped here, where a runner's browser set-up would only add a way to fail.
         env:
           TREEGEN_SKIP_UI_SMOKE: "1"
-        run: python -m pytest -q tests
+        # pytest.ini puts the temp folder in .cache/, which a fresh checkout does not have.
+        run: |
+          mkdir -p .cache
+          python -m pytest -q tests
       - name: Build askrgarden and askrgarden-cli
         run: python -m PyInstaller --noconfirm --clean packaging/askrgarden.spec
       - name: Smoke test the build
