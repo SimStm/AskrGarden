@@ -5,6 +5,27 @@ All notable changes to **AskrGarden** (formerly TreeGenerator) are documented he
 Deep detail lives in OKF bundles under `knowledge/changes/<yyyy-MM-dd>/<feature-or-fix-name>/`.
 Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+
+- **Desktop programs** `askrgarden` (the editor in its own window; one instance; the server stops when the window
+  closes) and `askrgarden-cli` (the command line), built with PyInstaller (`packaging/askrgarden.spec`). Launchers
+  `askrgarden.cmd` / `.sh` and `askrgarden-cli.cmd` / `.sh` run them from a checkout; `treegen` keeps working.
+- **Release workflow** (`.github/workflows/release.yml`, run by hand with patch / minor / major): builds the editor,
+  tests, builds and smoke-tests Windows, Linux and macOS zips, then tags and publishes the GitHub release with
+  SHA-256 sums. `scripts/release.py` decides the version and writes it with the CHANGELOG.
+- **Help > Leave your feedback**: name, e-mail, kind, 1–5 stars and comments, relayed by the local server to the
+  author's feedback API (`treegen/feedback.py`, `POST /api/feedback`); only the API's fields leave the computer.
+- `serve --exit-when-closed`; `POST /api/heartbeat` and `/api/bye`; `/api/settings` reports the name and version.
+
+### Changed
+
+- `--version` prints `AskrGarden <version>`; `serve` without `--root` uses the folder AskrGarden runs from.
+- The About dialog says the editor is offline except for feedback.
+
+Details: [knowledge/changes/2026-12-04/desktop-release-and-feedback](knowledge/changes/2026-12-04/desktop-release-and-feedback/README.md).
+
 ## [1.0.0] - 2026-12-04
 
 First release. `treegen --version`, the editor's About box, exported files (`generator`) and the Unity and

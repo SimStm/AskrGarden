@@ -34,8 +34,9 @@ planejado. Cada item cita a entrada do roadmap no repositório (`knowledge/roadm
 
 ### Programas {#programs}
 
-- Ainda não há programa instalável (`desktop-app`, veja [Aplicativo desktop](./desktop)), nem versão web pública
-  (`web-publication`).
+- Os [programas para desktop](./desktop) vêm em zip, sem assinatura e sem instalador; os builds de Linux e macOS
+  são testados pelo workflow de release, mas ainda não foram abertos numa área de trabalho (`desktop-app`). Sem
+  versão web pública (`web-publication`).
 - O servidor MCP para agentes de IA ([MCP](./mcp/)) passa nos próprios testes, mas ainda não foi usado por cada
   cliente de IA (`mcp-server`).
 - Criar texturas com o PBrokkR pelo editor foi testado com um programa substituto, ainda não com o PBrokkR de verdade

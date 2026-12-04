@@ -117,3 +117,11 @@ the browser; the default folder is stored for your user account.
 ![The Preferences dialog](/images/editor/preferences.png)
 
 ![The light theme](/images/editor-light.png)
+
+## Leave your feedback {#feedback}
+
+**Help > Leave your feedback** sends a note to the author: your name and e-mail, the kind (general, bug report,
+feature idea, other suggestion, complaint, other), 1 to 5 stars and your comments, plus optional "what you liked"
+and "what you did not like". It is the only time AskrGarden talks to the internet, and only when you press
+**Send**; the dialog lists exactly what is sent. Your name and e-mail are remembered on this computer for the next
+time. If there is no connection, the text stays in the form and you can try again.

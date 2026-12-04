@@ -338,17 +338,18 @@ Run the local editor.
 **Usage**
 
 ```text
-treegen serve [-h] [--host HOST] [--port PORT] [--root ROOT] [--library LIBRARY] [--open] [--app]
+treegen serve [-h] [--host HOST] [--port PORT] [--root ROOT] [--library LIBRARY] [--open] [--app] [--exit-when-closed]
 ```
 
 | Argument | Default | Choices | What it does |
 | --- | --- | --- | --- |
 | `--host` | `127.0.0.1` | — |  |
 | `--port` | `8770` | — |  |
-| `--root` | `.` | — | app folder (examples, bundled textures) |
+| `--root` | — | — | app folder (examples, bundled textures; default: the folder AskrGarden runs from) |
 | `--library` | — | — | folder for saved trees and exports (default: the saved setting, else Documents/AskrGarden) |
 | `--open` | — | — | open the browser |
 | `--app` | — | — | open the editor in an app window (Edge or Chrome --app); falls back to the browser |
+| `--exit-when-closed` | — | — | stop the server once the editor page is closed (what the askrgarden program does) |
 
 **Examples**
 

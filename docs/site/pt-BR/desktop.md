@@ -1,36 +1,61 @@
-# Aplicativo desktop (planejado)
+# Programas para desktop
 
-::: warning Planejado, não construído
-Ainda não existe um AskrGarden instalável. Esta página descreve o plano (roadmap `desktop-app`), que pode mudar. Hoje
-você executa o AskrGarden a partir da pasta do código-fonte: [Instalar e executar](./guide/install).
-:::
+O AskrGarden vem como dois programas numa pasta, para **Windows, Linux e macOS**. Você não precisa de Python, Node
+nem instalador: baixe, descompacte e dê dois cliques.
 
-## O que existe hoje {#today}
+## Baixar {#download}
 
-O editor já se comporta como um programa desktop dentro do navegador: menus, painéis, atalhos, janelas de diálogo, a
-sua própria pasta em `Documents/AskrGarden`. `treegen serve --app` o abre na própria janela (Microsoft Edge ou Chrome
-em modo app), sem as barras do navegador.
+Abra a [página de releases](https://github.com/SimStm/TreeGenerator/releases) e escolha o zip do seu sistema:
 
-![O editor rodando como uma janela de aplicativo](/images/editor-layout.png)
-
-## O plano {#plan}
-
-Quem não tem Python nem Node instala o AskrGarden no **Windows, macOS ou Linux** e recebe dois programas num só
-pacote:
-
-| Programa | Tipo | Faz |
-| --- | --- | --- |
-| `AskrGarden` | uma janela, sem console | inicia o servidor local numa porta livre e abre o editor; encerra o servidor quando a janela fecha |
-| `treegen` | a linha de comando | os mesmos comandos de hoje |
-
-Os dois compartilham uma cópia do Python e do numpy, empacotada com o PyInstaller (modo pasta, para que nada seja
-extraído numa pasta temporária a cada início).
-
-| Sistema | Entrega planejada |
+| Arquivo | Sistema |
 | --- | --- |
-| Windows | um instalador com entrada no menu Iniciar, associação de arquivos `.treegen.json` / `.treegenz` e uma opção para pôr o `treegen` no PATH; também um zip simples |
-| macOS | `AskrGarden.app` num `.dmg`; um link de uma linha, documentado, para pôr o `treegen` no PATH |
-| Linux | um `.tar.gz` (talvez um AppImage), um arquivo `.desktop` e um link em `~/.local/bin` |
+| `askrgarden-<versão>-windows-x64.zip` | Windows 10 ou 11, 64 bits |
+| `askrgarden-<versão>-linux-x64.zip` | Linux, 64 bits |
+| `askrgarden-<versão>-macos-arm64.zip` | macOS com Apple Silicon (M1 ou mais novo) |
 
-A primeira versão só avisa quando existe uma versão mais nova; ela não se atualiza sozinha. Suas árvores ficam em
-`Documents/AskrGarden`, fora do programa.
+O `SHA256SUMS.txt` ao lado serve para conferir se o download veio inteiro. Descompacte a pasta onde quiser, por
+exemplo `D:\Programas\AskrGarden`.
+
+## Os dois programas {#programs}
+
+| Programa | O que faz |
+| --- | --- |
+| `askrgarden` (`askrgarden.exe` no Windows) | o editor na própria janela (Edge ou Chrome em modo app, senão o seu navegador). Fechar a janela encerra o programa. Abrir de novo com ele aberto só abre outra janela no mesmo editor. |
+| `askrgarden-cli` (`askrgarden-cli.exe`) | a linha de comando: todos os comandos da [referência da linha de comando](./reference/cli), com `askrgarden-cli` no lugar de `treegen` |
+
+```powershell
+.\askrgarden-cli.exe --version
+.\askrgarden-cli.exe new D:\Arvores\carvalho.treegen.json --preset broadleaf
+.\askrgarden-cli.exe export D:\Arvores\carvalho.treegen.json -f glb,fbx -o D:\Arvores\carvalho
+```
+
+Os exemplos, o editor e os pacotes de engine vão dentro da pasta (`_internal`). Suas árvores, exportações e
+configurações ficam fora dela (`Documentos/AskrGarden` e a pasta de configurações do sistema), então uma versão nova
+pode simplesmente substituir a pasta antiga.
+
+### Primeira vez no Windows e no macOS {#first-start}
+
+Os programas ainda não são assinados, então o sistema pergunta uma vez:
+
+- **Windows:** o SmartScreen mostra "O Windows protegeu o computador": clique em **Mais informações** e depois em
+  **Executar assim mesmo**.
+- **macOS:** clique com o botão direito em `askrgarden` > **Abrir**, e **Abrir** de novo. Se o macOS ainda recusar,
+  tire a marca de download uma vez no Terminal: `xattr -dr com.apple.quarantine <a pasta descompactada>`.
+
+## Rodando pelo código-fonte {#from-source}
+
+Numa cópia do código-fonte ([Instalar e executar](./guide/install)) os mesmos dois programas abrem com
+`askrgarden.cmd` e `askrgarden-cli.cmd` (`askrgarden.sh` e `askrgarden-cli.sh` no macOS e no Linux). `treegen.cmd` e
+`python -m treegen` continuam funcionando como antes.
+
+## Como sai uma release {#releases}
+
+Uma release é feita por um workflow do GitHub Actions disparado à mão (**Actions > Release > Run workflow**,
+escolhendo `patch`, `minor` ou `major`). Ele decide a versão, monta o editor, roda os testes, gera e testa os três
+sistemas e, só quando todos passam, marca a versão e publica os zips com as notas do CHANGELOG.
+
+## O que ainda falta {#not-yet}
+
+Sem instalador (atalho no menu Iniciar, associação de arquivos, PATH), sem assinatura de código, sem aviso de
+atualização, e o macOS recebe uma pasta comum em vez de um `.app`. Os builds de Linux e macOS são testados pelo
+workflow de release, mas ainda não foram abertos numa área de trabalho.

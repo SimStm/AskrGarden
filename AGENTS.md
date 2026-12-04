@@ -9,8 +9,9 @@ extensions keep the short name `treegen` (`.treegen.json`, `.treegenz`), so exis
 unchanged. A tree is a graph of nodes (trunk, branches, leaves,
 meshers, PBR materials, output) saved as one JSON document (`.treegen.json`). A headless Python core evaluates the
 graph into meshes and writes GLB/glTF, FBX, OBJ and USD, with PBR textures bound to bark and leaves. Front ends: a
-CLI and a local web editor (React Flow graph + three.js preview). An MCP server, a desktop app and a public web
-version are designed but not built (`knowledge/roadmap/pending/`).
+CLI, a local web editor (React Flow graph + three.js preview), an MCP server (`treegen mcp`), engine packages for
+Unity, Godot and Unreal (`engine/`), and two released programs, `askrgarden` (the editor window) and `askrgarden-cli`
+(PyInstaller, `knowledge/product/desktop-release.md`). A public web version is designed but not built.
 
 It is **original**: other tools were studied for concepts only (`knowledge/rules/originality.md`). It is not a Unity
 package. Sibling repository: **PBRGenerator** (`pbr-generator`), whose `<prefix>_manifest.json` texture sets feed
@@ -20,8 +21,8 @@ TreeGenerator's materials (`knowledge/product/textures-and-materials.md`).
 **English**. The web UI is bilingual: Portuguese (pt-BR, default) and English. Chat with the owner may be in
 Portuguese; durable artifacts stay in English.
 
-**State (2026-12-03):** first version implemented (slices 1–9 of `knowledge/roadmap/README.md` done); later work
-lives in `knowledge/roadmap/pending/`.
+**State (2026-12-04):** version 1.0.0 tagged; releases are made by the manual GitHub Actions workflow
+`.github/workflows/release.yml` (never tag or release by hand). Later work lives in `knowledge/roadmap/`.
 
 ## Before you start
 
@@ -188,6 +189,7 @@ $env:PIP_CACHE_DIR = "$PWD\.cache\pip"
 .\treegen.cmd validate out\oak.treegen.json
 .\treegen.cmd export out\oak.treegen.json -f glb -o out\oak  # GLB (also gltf, fbx, obj, usda)
 .\treegen.cmd serve --open                                  # editor on http://127.0.0.1:8770
+.\askrgarden.cmd                                            # the editor in its own window (the released program)
 .venv\Scripts\python -m pytest -q tests
 cd web; npm install; npm run build; npm test
 ```

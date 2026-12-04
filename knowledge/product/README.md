@@ -25,3 +25,5 @@ tags: [product, index]
 | [`pbrokkr-integration.md`](./pbrokkr-integration.md) | make textures with PBrokkR from the editor: how it is found and run, routes, limits |
 | [`web-editor.md`](./web-editor.md) | editor layout, stack, server routes |
 | [`species-library.md`](./species-library.md) | 41 species presets, archetypes, library files, texture binding, LOD tuning |
+| [`desktop-release.md`](./desktop-release.md) | the `askrgarden` and `askrgarden-cli` programs (PyInstaller), window presence, the GitHub Actions release |
+| [`feedback.md`](./feedback.md) | Help > Leave your feedback: the dialog, the relay to the author's API, errors, privacy |

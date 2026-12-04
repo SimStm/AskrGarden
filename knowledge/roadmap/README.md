@@ -22,7 +22,7 @@ order, one change bundle each. Items without priority are designed for later.
 | [`impostor-lod`](done/impostor-lod/README.md) | done | 8 | Billboard / hemi-octahedral impostor final LOD. |
 | [`presets-and-docs`](done/presets-and-docs/README.md) | done | 9 | Sample trees, user guide and README screenshots. |
 | [`mcp-server`](in-validation/mcp-server/README.md) | in-validation | — | MCP server on stdio (`treegen mcp`): 27 tools, resources and prompts implemented; real-client check open. |
-| [`desktop-app`](pending/desktop-app/README.md) | pending | — | Installable app for Windows, macOS and Linux with PyInstaller: one package with the editor app and the `treegen` CLI. |
+| [`desktop-app`](recheck-in-future/desktop-app/README.md) | recheck-in-future | — | `askrgarden` + `askrgarden-cli` with PyInstaller, released as zips by a manual GitHub Actions workflow: delivered; installers, signing and non-Windows desktop checks left. |
 | [`web-publication`](pending/web-publication/README.md) | pending | — | Public web version (design only). |
 | [`impostor-other-formats`](in-validation/impostor-other-formats/README.md) | in-validation | — | Impostor card in FBX, OBJ and USDA exports: implemented; the FBX card joins the LOD Group in Unity 6000.6 (batch check), OBJ and USD not opened in a DCC yet. |
 | [`vegetation-shader-research`](done/vegetation-shader-research/README.md) | done | — | Study of what the vegetation and impostor shaders need, with a first-version feature cut: `knowledge/research/vegetation-shaders.md`. |

@@ -432,7 +432,7 @@ def test_cli_serve_passes_app(monkeypatch):
     got = {}
     monkeypatch.setattr(server, "serve", lambda *a, **kw: got.update(args=a, kw=kw))
     assert cli.main(["serve", "--app", "--port", "0"]) == 0
-    assert got["kw"] == {"app": True, "library": None}
+    assert got["kw"] == {"app": True, "library": None, "exit_when_closed": False}
 
 
 # ---- the user's library: saving on the computer, outside the app folder ------------------------------------------

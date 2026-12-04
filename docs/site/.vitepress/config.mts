@@ -61,7 +61,7 @@ const en: Labels = {
         'mcp/cursor': 'Cursor',
         'mcp/antigravity': 'Antigravity',
         'mcp/generic': 'Any stdio client',
-        'desktop': 'Desktop app (planned)',
+        'desktop': 'Desktop programs',
         'limitations': 'Limitations and roadmap',
     },
 };
@@ -111,7 +111,7 @@ const pt: Labels = {
         'mcp/cursor': 'Cursor',
         'mcp/antigravity': 'Antigravity',
         'mcp/generic': 'Qualquer cliente stdio',
-        'desktop': 'Aplicativo para desktop (planejado)',
+        'desktop': 'Programas para desktop',
         'limitations': 'Limitações e planos',
     },
 };

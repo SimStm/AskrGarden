@@ -1,13 +1,43 @@
 ---
 type: Reference
 title: desktop-app
-description: Installable AskrGarden for Windows, macOS and Linux, built with PyInstaller - one package with the app and the CLI.
-tags: [roadmap, pending, desktop, packaging]
+description: askrgarden and askrgarden-cli built with PyInstaller and released by a manual GitHub Actions workflow; delivered as zips, with installers, signing and non-Windows desktop checks left.
+tags: [roadmap, recheck-in-future, desktop, packaging, release]
 ---
 
 # desktop-app
 
-**Status:** pending · **Priority:** — · **Created:** 2026-12-03 · **Updated:** 2026-12-04 · **Depends on:** web-editor · **Origin:** Owner's future list / research, 2026-12-03; packaging route chosen by the owner on 2026-12-04 (PyInstaller, three systems; Tauri dropped because of its build weight)
+**Status:** recheck-in-future · **Priority:** — · **Created:** 2026-12-03 · **Updated:** 2026-12-04 · **Depends on:** web-editor · **Origin:** Owner's future list / research, 2026-12-03; packaging route chosen by the owner on 2026-12-04 (PyInstaller, three systems; Tauri dropped because of its build weight)
+
+## Delivered (2026-12-04)
+
+Product doc: `knowledge/product/desktop-release.md`. Change bundle:
+`knowledge/changes/2026-12-04/desktop-release-and-feedback/`. The same design as PBrokkR's, asked for by the owner.
+
+- Two programs in one PyInstaller one-folder build (`packaging/askrgarden.spec`): `askrgarden` (windowed: server +
+  editor window, single instance, stops when the window closes) and `askrgarden-cli` (the CLI under its release
+  name). `treegen` stays as the name from a checkout (`treegen.cmd`, `python -m treegen`).
+- Decisions on the open questions below: keep the Edge / Chrome app-mode window (no pywebview); publish on GitHub
+  Releases as zips; no installer, no auto-update and no code signing yet; PyInstaller accepted as a build-time
+  dependency (`requirements-build.txt`). The proposal's step 1 (a resource-lookup helper) was not needed: the bundle
+  keeps the repository's layout, so every existing lookup works unchanged.
+- `.github/workflows/release.yml`: manual run with patch / minor / major; builds the editor with Node, writes the
+  version into the app before the build; builds and smoke-tests on Windows, Linux and macOS; tags and releases only
+  when all pass.
+- Acceptance checked on Windows: a frozen GLB + FBX export is byte-identical to the source run; the frozen server
+  lists the examples and stops 15 s after the window's goodbye; the package holds no `bpy`, tests or
+  `node_modules` (92 MB).
+
+## Leftovers
+
+- The windowed `askrgarden` was not double-clicked on a machine without Python (the CI smoke test runs
+  `askrgarden-cli`).
+- Linux and macOS builds are only smoke-tested in CI, never opened on a desktop; macOS ships a plain folder, not a
+  `.app` bundle.
+- Unsigned programs: SmartScreen and Gatekeeper warn on first start. A certificate is an owner decision.
+- Installers (Start menu, `.treegenz` association, PATH) and an update check.
+
+The proposal below is kept as written.
 
 ## Goal
 

@@ -639,3 +639,18 @@ html[data-theme="light"] .about-logos img { filter: invert(1); }
 [cmdk-item][data-selected="true"] { background: var(--accent-soft); }
 [cmdk-item] svg { color: var(--muted); flex: none; }
 [cmdk-item] kbd { margin-left: auto; }
+
+/* Help > Leave your feedback (components/FeedbackDialog.tsx) */
+.feedback { display: flex; flex-direction: column; gap: 10px; }
+.feedback p { margin: 0; }
+.feedback textarea { width: 100%; resize: vertical; box-sizing: border-box; padding: 4px 6px; }
+.fb-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fb-req { color: var(--accent); }
+.fb-counter { align-self: flex-end; }
+.fb-stars-row { display: flex; align-items: center; gap: 10px; }
+.fb-stars { display: flex; gap: 2px; }
+.fb-star { border: 0; background: transparent; padding: 0 2px; font-size: 24px; line-height: 1; color: var(--line); cursor: pointer; min-height: 0; }
+.fb-star.on { color: #f2b632; }
+.fb-check { display: flex; align-items: center; gap: 7px; cursor: pointer; color: var(--muted); }
+.fb-check input { width: 15px; height: 15px; min-height: 0; accent-color: var(--accent); }
+.fb-privacy { font-size: 11px; }

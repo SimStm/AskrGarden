@@ -216,7 +216,8 @@ def cmd_unpack(a) -> int:
 def cmd_serve(a) -> int:
     from .server import serve
 
-    serve(a.host, a.port, a.root, a.open, app=a.app, library=a.library)
+    root = a.root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the checkout or the bundle
+    serve(a.host, a.port, root, a.open, app=a.app, library=a.library, exit_when_closed=a.exit_when_closed)
     return 0
 
 
@@ -226,14 +227,17 @@ def cmd_mcp(a) -> int:
     return run(a.root, a.library, a.allow)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, prog: str = "treegen") -> int:
+    """The command line. ``prog`` is the name shown in help: ``treegen`` from a checkout, ``askrgarden-cli`` in the
+    released program (``treegen/desktop.py``)."""
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
             pass
-    p = argparse.ArgumentParser(prog="treegen", description="Node-based tree generator for game engines and render.")
-    p.add_argument("--version", action="version", version=f"treegen {__version__}")
+    p = argparse.ArgumentParser(prog=prog, description="AskrGarden: node-based tree generator for game engines and "
+                                "render.")
+    p.add_argument("--version", action="version", version=f"AskrGarden {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("new", help="write a sample project")
@@ -340,12 +344,15 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("serve", help="run the local editor")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8770)
-    s.add_argument("--root", default=".", help="app folder (examples, bundled textures)")
+    s.add_argument("--root", default=None,
+                   help="app folder (examples, bundled textures; default: the folder AskrGarden runs from)")
     s.add_argument("--library", default=None,
                    help="folder for saved trees and exports (default: the saved setting, else Documents/AskrGarden)")
     s.add_argument("--open", action="store_true", help="open the browser")
     s.add_argument("--app", action="store_true",
                    help="open the editor in an app window (Edge or Chrome --app); falls back to the browser")
+    s.add_argument("--exit-when-closed", action="store_true",
+                   help="stop the server once the editor page is closed (what the askrgarden program does)")
     s.set_defaults(func=cmd_serve)
 
     s = sub.add_parser("mcp", help="run the MCP server on stdio (for AI agents; see knowledge/product/mcp-server.md)")

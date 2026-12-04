@@ -10,6 +10,7 @@ Sources (transparent PNG, as made by the owner): ``docs/brand/source/askrgarden-
 * ``docs/brand/``: trimmed logos for the README, each also as ``-dark`` (a thin light outline, for dark backgrounds);
 * ``web/public/``: ``favicon.ico`` (16, 32, 48), ``icon-192.png``, ``icon-512.png``, ``apple-touch-icon.png``
   (opaque) and ``manifest.webmanifest``;
+* ``packaging/``: ``askrgarden.ico`` and ``askrgarden.icns`` for the released programs;
 * ``web/public/brand/``: the icon, the wordmark and the logo for the editor's title bar and About dialog, as drawn.
 """
 
@@ -25,6 +26,7 @@ SRC = ROOT / "docs" / "brand" / "source"
 DOCS = ROOT / "docs" / "brand"
 PUBLIC = ROOT / "web" / "public"
 BRAND = PUBLIC / "brand"
+PACKAGING = ROOT / "packaging"
 PAPER = (244, 241, 232)  # warm off-white of the brand palette
 INK = (21, 23, 27)  # the editor's dark background
 
@@ -98,6 +100,7 @@ def main() -> None:
     print("web/public/favicon.ico")
     save(at(192), PUBLIC / "icon-192.png")
     save(at(512), PUBLIC / "icon-512.png")
+    packaging_icons(at)
     touch = Image.new("RGBA", (180, 180), PAPER + (255,))  # iOS draws transparency as black
     touch.alpha_composite(icon.resize((156, 156), Image.LANCZOS), (12, 12))
     save(touch.convert("RGB"), PUBLIC / "apple-touch-icon.png")
@@ -120,6 +123,15 @@ def main() -> None:
     save(at(128), BRAND / "askrgarden-icon.png")
     save(fit(word, height=96), BRAND / "askrgarden-wordmark.png")
     save(fit(logo, width=1200), BRAND / "askrgarden-logo.png")
+
+
+def packaging_icons(at) -> None:
+    """The released programs' icons (packaging/askrgarden.spec): Windows .ico and macOS .icns, from the tree icon."""
+    sizes = [16, 24, 32, 48, 64, 128, 256]
+    at(256).save(PACKAGING / "askrgarden.ico", sizes=[(n, n) for n in sizes], append_images=[at(n) for n in sizes[:-1]])
+    print("packaging/askrgarden.ico")
+    at(512).save(PACKAGING / "askrgarden.icns")
+    print("packaging/askrgarden.icns")
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 // built-in WebSocket, no npm package). Flow: open a sample, change a param (loading bar, rebuild), info popover,
 // save as from the menu, reopen, export to a folder (= CLI bytes) and as a download (file or zip), language, theme,
 // multi selection, auto layout, copy/paste, library drag and drop, dock layouts and tab dragging, command palette,
-// gallery with thumbnails, texture thumbnails and upload, impostor preview, engine package install, PBrokkR dialog.
+// gallery with thumbnails, texture thumbnails and upload, impostor preview, engine package install, PBrokkR dialog, feedback form.
 //
 //   node scripts/ui_smoke.mjs [--screenshot docs/images/editor.png] [--keep]
 //
@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import net from "node:net";
+import http from "node:http";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -186,10 +187,24 @@ async function main() {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
 
+  // A stand-in for the author's feedback API (treegen/feedback.py, ASKRGARDEN_FEEDBACK_URL): nothing leaves this computer.
+  const feedbackSeen = [];
+  const fakeApi = http.createServer((rq, rs) => {
+    let raw = "";
+    rq.on("data", (d) => (raw += d));
+    rq.on("end", () => {
+      feedbackSeen.push({ key: rq.headers["idempotency-key"], body: JSON.parse(raw || "{}") });
+      rs.writeHead(201, { "Content-Type": "application/json" });
+      rs.end(JSON.stringify({ _id: "smoke" }));
+    });
+  });
+  await new Promise((ok) => fakeApi.listen(0, "127.0.0.1", ok));
+
   const port = await freePort();
   const server = spawn(PY, ["-m", "treegen", "serve", "--port", String(port), "--root", ROOT, "--library", join(OUT, "library")], {
     cwd: ROOT,
     stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, ASKRGARDEN_FEEDBACK_URL: `http://127.0.0.1:${fakeApi.address().port}/feedbacks` },
   });
   let serverLog = "";
   server.stdout.on("data", (d) => (serverLog += d));
@@ -470,6 +485,29 @@ async function main() {
     await cdp.key("Escape");
     await cdp.until(`!document.querySelector('[data-engines="run"]')`, 3000, "engine dialog closed");
 
+    // 8d. Help > Leave your feedback: the form checks itself, then the server relays only the API's keys
+    await run("feedback");
+    await cdp.until(`!!document.querySelector('[data-feedback="send"]')`, 3000, "feedback dialog");
+    await cdp.click('[data-feedback="send"]');
+    await cdp.until(`!!document.querySelector('[data-feedback="note"]')`, 3000, "feedback form check");
+    const refusedLocally = feedbackSeen.length === 0;
+    await cdp.setValue('[data-feedback="name"]', "Smoke Test");
+    await cdp.setValue('[data-feedback="email"]', "smoke@example.com");
+    await cdp.setValue('[data-feedback="type"]', "feature");
+    await cdp.click('[data-star="4"]');
+    await cdp.setValue('[data-feedback="comment"]', "Sent by the UI smoke test to a local fake API.");
+    await cdp.click('[data-feedback="more"]');
+    await cdp.until(`!!document.querySelector('[data-feedback="liked"]')`, 2000, "optional feedback fields");
+    await cdp.setValue('[data-feedback="liked"]', "the impostor");
+    await cdp.click('[data-feedback="send"]');
+    await cdp.until(`!document.querySelector('[data-feedback="send"]')`, 10000, "feedback sent and dialog closed");
+    const fb = feedbackSeen[0]?.body ?? {};
+    const allowed = ["origin", "type", "rating", "liked", "disliked", "comment", "email", "name", "client"];
+    check("feedback dialog checks the form, then relays only the API's keys",
+      refusedLocally && feedbackSeen.length === 1 && fb.origin === "askrgarden" && fb.type === "feature" && fb.rating === 4 &&
+        fb.liked === "the impostor" && Object.keys(fb).every((k) => allowed.includes(k)) && /^[0-9a-f-]{36}$/.test(feedbackSeen[0].key ?? ""),
+      { count: feedbackSeen.length, body: fb });
+
     // 9. gallery: thumbnails, search, templates, open
     await cdp.key("o", 2);
     await cdp.until(`!!document.querySelector('[data-gallery-folder="@examples"]')`, 15000, "gallery opens");
@@ -591,6 +629,7 @@ async function main() {
       await Promise.race([b.send("Browser.close").catch(() => {}), sleep(2000)]);
       b.close();
     } catch {} // already gone
+    fakeApi.close();
     for (const child of [chrome, server]) {
       if (process.platform === "win32" && child.pid) spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"]);
       else child.kill();

@@ -1,36 +1,61 @@
-# Desktop app (planned)
+# Desktop programs
 
-::: warning Planned, not built
-There is no installable AskrGarden yet. This page describes the plan (roadmap `desktop-app`), which may change. Today
-you run AskrGarden from its source folder: [Install and run](./guide/install).
-:::
+AskrGarden ships as two programs in one folder, for **Windows, Linux and macOS**. You need no Python, no Node and no
+installer: download, unzip, double-click.
 
-## What exists today {#today}
+## Download {#download}
 
-The editor already behaves like a desktop program inside the browser: menus, panels, shortcuts, dialogs, your own
-folder in `Documents/AskrGarden`. `treegen serve --app` opens it in its own window (Microsoft Edge or Chrome in app
-mode), without the browser's bars.
+Open the [releases page](https://github.com/SimStm/TreeGenerator/releases) and pick the zip for your system:
 
-![The editor running as an app window](/images/editor-layout.png)
-
-## The plan {#plan}
-
-Someone with no Python and no Node installs AskrGarden on **Windows, macOS or Linux** and gets two programs in one
-package:
-
-| Program | Kind | Does |
-| --- | --- | --- |
-| `AskrGarden` | a window, no console | starts the local server on a free port and opens the editor; quits it when the window closes |
-| `treegen` | the command line | the same commands as today |
-
-Both share one copy of Python and numpy, packaged with PyInstaller (folder mode, so nothing is unpacked to a
-temporary folder on every start).
-
-| System | Planned delivery |
+| File | System |
 | --- | --- |
-| Windows | an installer with a Start menu entry, `.treegen.json` / `.treegenz` file association and an option to add `treegen` to the PATH; also a plain zip |
-| macOS | `AskrGarden.app` in a `.dmg`; a documented one-line link to put `treegen` on the PATH |
-| Linux | a `.tar.gz` (maybe an AppImage), a `.desktop` file and a link in `~/.local/bin` |
+| `askrgarden-<version>-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| `askrgarden-<version>-linux-x64.zip` | Linux, 64-bit |
+| `askrgarden-<version>-macos-arm64.zip` | macOS on Apple Silicon (M1 or newer) |
 
-The first version only tells you when a newer release exists; it does not update itself. Your trees stay in
-`Documents/AskrGarden`, outside the program.
+`SHA256SUMS.txt` next to them lets you check that a download is complete. Unzip the folder anywhere you like, for
+example `D:\Programs\AskrGarden`.
+
+## The two programs {#programs}
+
+| Program | What it does |
+| --- | --- |
+| `askrgarden` (`askrgarden.exe` on Windows) | the editor in its own window (Edge or Chrome in app mode, else your browser). Closing the window stops it. Starting it again while it is open just opens another window on the same editor. |
+| `askrgarden-cli` (`askrgarden-cli.exe`) | the command line: every command of the [command-line reference](./reference/cli), with `askrgarden-cli` in place of `treegen` |
+
+```powershell
+.\askrgarden-cli.exe --version
+.\askrgarden-cli.exe new D:\Trees\oak.treegen.json --preset broadleaf
+.\askrgarden-cli.exe export D:\Trees\oak.treegen.json -f glb,fbx -o D:\Trees\oak
+```
+
+The examples, the editor and the engine packages travel inside the folder (`_internal`). Your trees, exports and
+settings live outside it (`Documents/AskrGarden` and your system's settings folder), so a new version can simply
+replace the old folder.
+
+### First start on Windows and macOS {#first-start}
+
+The programs are not signed yet, so the system asks once:
+
+- **Windows:** SmartScreen shows "Windows protected your PC": click **More info**, then **Run anyway**.
+- **macOS:** right click `askrgarden` > **Open**, then **Open** again. If macOS still refuses, remove the download
+  mark once in Terminal: `xattr -dr com.apple.quarantine <the unzipped folder>`.
+
+## Running from source {#from-source}
+
+From a source checkout ([Install and run](./guide/install)) the same two programs start with `askrgarden.cmd` and
+`askrgarden-cli.cmd` (`askrgarden.sh` and `askrgarden-cli.sh` on macOS and Linux). `treegen.cmd` and
+`python -m treegen` keep working as before.
+
+## How a release is made {#releases}
+
+A release is made by a GitHub Actions workflow started by hand (**Actions > Release > Run workflow**, choosing
+`patch`, `minor` or `major`). It decides the version, builds the editor, runs the tests, builds and smoke-tests the
+three systems, and only when all of them pass tags the version and publishes the zips with the notes from the
+CHANGELOG.
+
+## Not there yet {#not-yet}
+
+No installer (Start menu entry, file association, PATH), no code signing, no update check, and macOS gets a plain
+folder rather than an `.app`. The Linux and macOS builds are tested by the release workflow but have not been opened
+on a desktop yet.
