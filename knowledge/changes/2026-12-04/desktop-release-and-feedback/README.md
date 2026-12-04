@@ -61,7 +61,7 @@ tags: [desktop-app, packaging, pyinstaller, installer, release, github-actions, 
 
 ## Checks
 
-- `python -m pytest -q tests`: see Results.
+- `python -m pytest -q tests`: 351 passed (with the UI smoke); also all passing with the version set to 1.1.0.
 - `web`: `npx tsc --noEmit`, `npm run build`, `npm test`; UI smoke 41 checks.
 - Local PyInstaller build on Windows (`.cache/pyi-dist`, 92 MB): `askrgarden-cli --version` = `AskrGarden 1.0.0`; a
   broadleaf GLB + FBX export from the frozen CLI is byte-identical to the source run; the frozen server finds the
@@ -71,7 +71,15 @@ tags: [desktop-app, packaging, pyinstaller, installer, release, github-actions, 
 
 ## Results
 
-(filled when the set is pushed and the workflow has run)
+- Commits on `main`: `f163935` (programs, workflow, feedback), `a8e98fc` (installers), `3ff7d25` (Node 24),
+  `e01edd6` (tests survive the version bump); the workflow added `8826deb` "Release v1.1.0" and the tag `v1.1.0`.
+- Release run 47352274485: all three builds and the publish job passed. https://github.com/SimStm/TreeGenerator/releases/tag/v1.1.0
+  holds `askrgarden-1.1.0-windows-x64-setup.exe` (52 MB), `askrgarden-1.1.0-macos-arm64.dmg` (59 MB), the Windows
+  (61 MB), Linux (82 MB) and macOS (55 MB) zips and `SHA256SUMS.txt`.
+- On the runners: the Windows installer installed silently, `askrgarden-cli --version` printed `AskrGarden 1.1.0`,
+  and it uninstalled cleanly; the app inside the mounted `.dmg` printed `AskrGarden 1.1.0` and exported a GLB.
+- Runs 47348039329 (cancelled for the installers), 47349836735 (Node 22) and 47350206837 (version-bump tests)
+  stopped before publishing anything.
 
 ## Open
 
