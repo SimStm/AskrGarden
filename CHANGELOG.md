@@ -7,6 +7,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.1.0] - 2026-12-04
+
 ### Added
 
 - **Desktop programs** `askrgarden` (the editor in its own window; one instance; the server stops when the window
