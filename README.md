@@ -25,8 +25,10 @@ filled, with the right colour space and normal convention.
 
 ## Download
 
-Each [release](https://github.com/SimStm/TreeGenerator/releases) has a zip per system: Windows (x64), Linux (x64)
-and macOS (Apple Silicon), with `SHA256SUMS.txt`. Unzip it anywhere; no Python, Node or installer needed.
+Each [release](https://github.com/SimStm/TreeGenerator/releases) has installers for Windows
+(`askrgarden-<v>-windows-x64-setup.exe`: Start menu entry, uninstaller, no administrator needed) and macOS
+(`askrgarden-<v>-macos-arm64.dmg`: drag AskrGarden to Applications), plus a zip per system (Windows x64, Linux x64,
+macOS Apple Silicon) to unzip anywhere, with `SHA256SUMS.txt`. No Python or Node needed.
 
 | Program | What it does |
 | --- | --- |
@@ -310,8 +312,9 @@ dialog lists what is sent ([details](knowledge/product/feedback.md)).
   impostor** is on in the export dialog (`--impostor` on the command line); the export says so when it is left
   out.
 - The MCP server passes its own tests but has not been driven by each AI client yet (`mcp-server`). There is no
-  public web version (`web-publication`). The programs ship as zips, unsigned and without an installer; the Linux
-  and macOS builds are only tested by the release workflow, not opened on a desktop (`desktop-app`).
+  public web version (`web-publication`). The programs are unsigned (the system warns on first start), have no
+  update check, and the Linux and macOS builds are only tested by the release workflow, not opened on a desktop
+  (`desktop-app`).
 - A stem cannot fork into several equal limbs yet (`stem-fork`); wide crowns use several branch levels instead.
 - A branch cannot be reshaped by dragging it in the 3D preview yet (`stem-hand-edit`); shape comes from the nodes.
 - Atlas export: mip levels above 2 mix neighbouring regions; the impostor stays a separate texture.
@@ -375,7 +378,9 @@ $env:PYINSTALLER_CONFIG_DIR = "$PWD\.cache\pyinstaller"
 
 A release is made by GitHub Actions: **Actions > Release > Run workflow**, pick `patch`, `minor` or `major`. The
 workflow decides the version from the tags, builds and tests on Windows, Linux and macOS, and only then commits
-`Release vX.Y.Z`, tags it and publishes the zips with the CHANGELOG notes. From a terminal:
+`Release vX.Y.Z`, tags it and publishes the installers (Inno Setup `.exe` from `packaging/askrgarden.iss`,
+macOS `.dmg` of `AskrGarden.app`) and the zips with the CHANGELOG notes. Each installer is installed and checked on
+its runner first. From a terminal:
 
 ```powershell
 gh workflow run release.yml -f bump=minor

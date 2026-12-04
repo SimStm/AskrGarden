@@ -4,6 +4,8 @@
 #   askrgarden-cli  the command line, `treegen` under its release name (treegen/desktop.py cli_main)
 # The built editor (web/dist), the examples (samples/), the engine packages (engine/) and the core's data files
 # travel with the same layout as in the repository, so treegen finds them the way it does from a checkout.
+# On macOS the same folder is also wrapped as dist/AskrGarden.app. Installers (packaging/askrgarden.iss for Windows,
+# a .dmg of the .app for macOS) are made from this output by the release workflow.
 # web/dist must be built first (cd web; npm ci; npm run build).
 #
 #   python -m PyInstaller --noconfirm --clean packaging/askrgarden.spec
@@ -23,6 +25,8 @@ DATAS = [
     (os.path.join(ROOT, "treegen", "layouts.json"), "treegen"),
     (os.path.join(ROOT, "treegen", "schema"), os.path.join("treegen", "schema")),
 ]
+with open(os.path.join(ROOT, "treegen", "__init__.py"), encoding="utf-8") as f:
+    VERSION = next(line.split('"')[1] for line in f if line.startswith("__version__"))
 ICON = {"win32": os.path.join(SPECPATH, "askrgarden.ico"),  # noqa: F821
         "darwin": os.path.join(SPECPATH, "askrgarden.icns")}.get(sys.platform)  # noqa: F821
 
@@ -41,5 +45,13 @@ gui_exe = EXE(  # noqa: F821
 cli_exe = EXE(  # noqa: F821
     PYZ(cli.pure), cli.scripts, [], exclude_binaries=True, name="askrgarden-cli", console=True,  # noqa: F821
     icon=ICON, upx=False, contents_directory="_internal")
-COLLECT(  # noqa: F821
+folder = COLLECT(  # noqa: F821
     gui_exe, cli_exe, gui.binaries, gui.datas, cli.binaries, cli.datas, name="askrgarden", upx=False)
+
+if sys.platform == "darwin":
+    # macOS also gets dist/AskrGarden.app (the .dmg installer is made from it): the same folder as an app bundle.
+    # LSUIElement keeps it out of the Dock: the program is a local server, and its window is the browser's.
+    BUNDLE(  # noqa: F821
+        folder, name="AskrGarden.app", icon=ICON, bundle_identifier="br.dev.sims.askrgarden", version=VERSION,
+        info_plist={"CFBundleName": "AskrGarden", "CFBundleDisplayName": "AskrGarden",
+                    "CFBundleShortVersionString": VERSION, "LSUIElement": True, "NSHighResolutionCapable": True})

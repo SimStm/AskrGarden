@@ -1,8 +1,8 @@
 ---
 type: change
 title: Desktop programs, manual GitHub Actions release and in-app feedback
-description: askrgarden and askrgarden-cli built with PyInstaller, a hand-started release workflow for Windows, Linux and macOS, and Help > Leave your feedback relayed to the author's API - the same set as PBrokkR's.
-tags: [desktop-app, packaging, pyinstaller, release, github-actions, feedback, privacy]
+description: askrgarden and askrgarden-cli built with PyInstaller, Windows and macOS installers, a hand-started release workflow for Windows, Linux and macOS, and Help > Leave your feedback relayed to the author's API - the same set as PBrokkR's.
+tags: [desktop-app, packaging, pyinstaller, installer, release, github-actions, feedback, privacy]
 ---
 
 # Desktop programs, release workflow and feedback
@@ -13,8 +13,10 @@ tags: [desktop-app, packaging, pyinstaller, release, github-actions, feedback, p
   by GitHub Actions) for AskrGarden", following PBrokkR's behaviour. No issue id.
 - **Repositories:** TreeGenerator (this set). PBRGenerator has the bundle of the same name (commits `b103df2`,
   `2afd18b`), which this set mirrors; nothing here edits it.
-- **Roadmap:** `desktop-app` moved from `pending` to `recheck-in-future` (delivered as zips; installers, signing and
-  non-Windows desktop checks left).
+- **Roadmap:** `desktop-app` moved from `pending` to `recheck-in-future` (delivered as installers and zips; signing,
+  file association and non-Windows desktop checks left).
+- **Follow-up (same day):** the owner asked for Windows and macOS installers, not only zips. The first release run
+  (47348039329) was cancelled before it published anything, so the first workflow release carries them.
 
 ## What changed
 
@@ -25,6 +27,7 @@ tags: [desktop-app, packaging, pyinstaller, release, github-actions, feedback, p
 | Presence | `server.Presence`, `watch_presence`, `running_instance`; `POST /api/heartbeat`, `/api/bye`; the editor beats every 15 s and says goodbye on `pagehide`; `serve --exit-when-closed`; `/api/settings` reports `name` and `version` |
 | Programs | `treegen/desktop.py` (`gui_main`, `cli_main`, `app_root`), launchers `askrgarden.cmd/.sh`, `askrgarden-cli.cmd/.sh`; `cli.main(prog=...)`; `--version` prints `AskrGarden <v>`; `serve` without `--root` uses the folder AskrGarden runs from |
 | Packaging | `packaging/askrgarden.spec`, entry scripts, icons (`.ico`, `.icns`, from `scripts/make_brand_assets.py`), `requirements-build.txt` (PyInstaller 6.22.3) |
+| Installers | `packaging/askrgarden.iss` (Inno Setup: Windows setup `.exe`); `BUNDLE` in the spec (macOS `AskrGarden.app`), packed as a `.dmg` by `hdiutil` in the workflow |
 | Release | `.github/workflows/release.yml`, `scripts/release.py`; CHANGELOG has an `Unreleased` section again |
 | Tests | `tests/test_feedback.py` (relay, errors, route, presence, the two entry points), `tests/test_release.py`, UI smoke step 8d (feedback to a fake API in Node), `TREEGEN_SKIP_UI_SMOKE` for the workflow |
 | Docs | `knowledge/product/feedback.md`, `desktop-release.md`, `web-editor.md` routes; README (Download, Feedback, Building and releasing); docs site: Desktop programs, install, editor tour, limitations, CLI reference, both languages; AGENTS.md state and commands |
@@ -44,6 +47,11 @@ tags: [desktop-app, packaging, pyinstaller, release, github-actions, feedback, p
   machine before each commit; on a runner it would add a way to fail without testing anything platform-specific.
 - **Feedback origin `askrgarden`:** checked against the real API with an invalid rating (the API refused the rating,
   not the origin, and stored nothing; an unknown origin is refused as "origin inválido").
+- **Installers:** Inno Setup (free, a build tool on the runner only, nothing bundled) for Windows, installing per
+  user without administrator rights by default, with a fixed `AppId` for upgrades; a `.dmg` with `AskrGarden.app`
+  for macOS, kept out of the Dock (`LSUIElement`) because the window is the browser's. Zips stay for people who do
+  not want to install, and Linux gets the zip only. No PATH entry or file association yet: they need uninstall
+  logic that could not be tried locally (Inno Setup is not installed on this machine).
 - **Versioning:** `v1.0.0` was tagged by hand before the workflow existed, so the first workflow run bumps from it.
 
 ## Checks
@@ -64,4 +72,5 @@ tags: [desktop-app, packaging, pyinstaller, release, github-actions, feedback, p
 
 - The windowed `askrgarden` was not double-clicked on a machine without Python; the Linux and macOS builds are only
   smoke-tested by the workflow.
-- Unsigned programs (SmartScreen, Gatekeeper), no installer, no update check, macOS ships a folder, not an `.app`.
+- Unsigned programs (SmartScreen, Gatekeeper), no update check, no file association or PATH entry, no Linux
+  package. The installers were built and checked only in the workflow, not run by hand on a desktop.

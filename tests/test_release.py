@@ -53,3 +53,23 @@ def test_cli_next_runs():
     out = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "release.py"), "next", "--bump", "patch"],
                          capture_output=True, text=True, check=True).stdout.strip()
     release.parse(out)
+
+
+def _read(*parts):
+    with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_installers_match_the_workflow():
+    """The Windows installer script, the macOS bundle in the spec and the workflow agree on names and versions."""
+    iss = _read("packaging", "askrgarden.iss")
+    spec = _read("packaging", "askrgarden.spec")
+    workflow = _read(".github", "workflows", "release.yml")
+    # The AppId must never change: Windows finds the installed program by it on upgrade and uninstall.
+    assert "AppId={{14E7BF3B-0D26-4F17-A09C-F9D649E257AB}" in iss
+    assert "OutputBaseFilename=askrgarden-{#AppVersion}-windows-x64-setup" in iss
+    assert r"release\askrgarden-$env:VERSION-windows-x64-setup.exe" in workflow
+    assert r"packaging\askrgarden.iss" in workflow
+    assert 'name="AskrGarden.app"' in spec and "VERSION" in spec
+    assert "release/askrgarden-${VERSION}-macos-arm64.dmg" in workflow
+    assert "path: release/*\n" in workflow and 'gh release create "v${VERSION}" release/*' in workflow

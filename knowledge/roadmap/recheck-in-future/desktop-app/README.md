@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: desktop-app
-description: askrgarden and askrgarden-cli built with PyInstaller and released by a manual GitHub Actions workflow; delivered as zips, with installers, signing and non-Windows desktop checks left.
+description: askrgarden and askrgarden-cli built with PyInstaller and released by a manual GitHub Actions workflow; delivered as a Windows installer, a macOS .dmg and zips, with signing, file association and non-Windows desktop checks left.
 tags: [roadmap, recheck-in-future, desktop, packaging, release]
 ---
 
@@ -18,7 +18,8 @@ Product doc: `knowledge/product/desktop-release.md`. Change bundle:
   editor window, single instance, stops when the window closes) and `askrgarden-cli` (the CLI under its release
   name). `treegen` stays as the name from a checkout (`treegen.cmd`, `python -m treegen`).
 - Decisions on the open questions below: keep the Edge / Chrome app-mode window (no pywebview); publish on GitHub
-  Releases as zips; no installer, no auto-update and no code signing yet; PyInstaller accepted as a build-time
+  Releases as zips, plus installers for Windows (Inno Setup) and macOS (`.dmg` of an `.app`), asked for by the
+  owner on 2026-12-04; no auto-update and no code signing yet; PyInstaller accepted as a build-time
   dependency (`requirements-build.txt`). The proposal's step 1 (a resource-lookup helper) was not needed: the bundle
   keeps the repository's layout, so every existing lookup works unchanged.
 - `.github/workflows/release.yml`: manual run with patch / minor / major; builds the editor with Node, writes the
@@ -32,10 +33,10 @@ Product doc: `knowledge/product/desktop-release.md`. Change bundle:
 
 - The windowed `askrgarden` was not double-clicked on a machine without Python (the CI smoke test runs
   `askrgarden-cli`).
-- Linux and macOS builds are only smoke-tested in CI, never opened on a desktop; macOS ships a plain folder, not a
-  `.app` bundle.
+- Linux and macOS builds are only smoke-tested in CI, never opened on a desktop; the Windows installer and the
+  macOS `.app` are checked by the workflow only (silent install, `--version`, export).
 - Unsigned programs: SmartScreen and Gatekeeper warn on first start. A certificate is an owner decision.
-- Installers (Start menu, `.treegenz` association, PATH) and an update check.
+- `.treegenz` file association and a PATH entry from the installer, a Linux package, and an update check.
 
 The proposal below is kept as written.
 

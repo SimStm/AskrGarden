@@ -34,8 +34,9 @@ planejado. Cada item cita a entrada do roadmap no repositório (`knowledge/roadm
 
 ### Programas {#programs}
 
-- Os [programas para desktop](./desktop) vêm em zip, sem assinatura e sem instalador; os builds de Linux e macOS
-  são testados pelo workflow de release, mas ainda não foram abertos numa área de trabalho (`desktop-app`). Sem
+- Os [programas para desktop](./desktop) não são assinados (o sistema avisa na primeira vez) e não avisam de
+  atualização; os builds de Linux e macOS são testados pelo workflow de release, mas ainda não foram abertos numa
+  área de trabalho (`desktop-app`). Sem
   versão web pública (`web-publication`).
 - O servidor MCP para agentes de IA ([MCP](./mcp/)) passa nos próprios testes, mas ainda não foi usado por cada
   cliente de IA (`mcp-server`).
