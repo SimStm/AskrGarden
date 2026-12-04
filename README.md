@@ -10,8 +10,9 @@
 A node-based tree generator for game engines and render: a command line and a local web editor with a live 3D
 preview. The command line, the Python package and the project files keep the short name `treegen`.
 
-> Status (2026-12-03): first version. Working: the core, the CLI, the web editor, PBR textures, export to GLB/glTF,
-> FBX, OBJ and USD, import of GLB/glTF/OBJ/FBX meshes, LODs with wind data, octahedral impostors, five presets.
+> Status (2026-12-04): version 1. Working: the core, the CLI, the web editor, PBR textures, export to GLB/glTF,
+> FBX, OBJ and USD, import of GLB/glTF/OBJ/FBX meshes, LODs with wind data, octahedral impostors, the species
+> library, engine packages for Unity, Godot and Unreal, an MCP server, and programs for Windows, macOS and Linux.
 > Planned next: [Known limitations](#known-limitations) and `knowledge/roadmap/README.md`.
 
 A tree is a graph of nodes: a trunk, levels of branches, leaves, bark and leaf meshers, PBR materials and an output.
@@ -22,7 +23,21 @@ roughness, AO, height, opacity, translucency) and engine data (wind vertex data,
 Works with **PBRGenerator**: point a material at a PBRGenerator `<prefix>_manifest.json` and every texture slot is
 filled, with the right colour space and normal convention.
 
-## Quick start
+## Download
+
+Each [release](https://github.com/SimStm/TreeGenerator/releases) has a zip per system: Windows (x64), Linux (x64)
+and macOS (Apple Silicon), with `SHA256SUMS.txt`. Unzip it anywhere; no Python, Node or installer needed.
+
+| Program | What it does |
+| --- | --- |
+| `askrgarden` (`askrgarden.exe`) | the editor in its own window (Edge or Chrome in app mode, else your browser); closing the window stops it |
+| `askrgarden-cli` (`askrgarden-cli.exe`) | the command line: everything under [Command line](#command-line), with `askrgarden-cli` in place of `treegen` |
+
+The programs are not signed yet: Windows SmartScreen asks once (**More info > Run anyway**), and macOS needs a right
+click > **Open** the first time. Trees, exports and settings live outside the program folder, so a new version can
+replace the old folder.
+
+## Quick start (from source)
 
 Needs Python 3.12+ and, for the editor build, Node 22+. Everything installs inside the repository folder.
 
@@ -32,7 +47,11 @@ py -3.13 -m venv .venv
 cd web; npm install; npm run build; cd ..
 .\treegen.cmd serve --open                                       # editor on http://127.0.0.1:8770
 .\treegen.cmd export samples\broadleaf.treegen.json -f glb -o out\oak   # or from the command line
+.\askrgarden.cmd                                                 # the editor in its own window, as the released program
 ```
+
+`askrgarden.cmd` / `askrgarden.sh` and `askrgarden-cli.cmd` / `askrgarden-cli.sh` run the same entry points as the
+released programs; `treegen.cmd` / `treegen.sh` stay as they were.
 
 ## The editor
 
@@ -267,12 +286,18 @@ cd docs/site; npm install --cache ../../.cache/npm; npm run docs:dev
 .\treegen.cmd export out\oak.treegen.json --cards 2 --card-back render   # cards with their own back picture
 .\treegen.cmd pack out\oak.treegen.json                             # .treegenz with every file it uses
 .\treegen.cmd unpack oak.treegenz -o shared\oak
-.\treegen.cmd serve --open                                          # the editor (--port, --root, --app, --library)
+.\treegen.cmd serve --open                                          # the editor (--port, --root, --app, --library, --exit-when-closed)
 .\treegen.cmd engine-package unity D:\MyGame                        # install the Unity package (godot, unreal; --zip, --list)
 .\treegen.cmd mcp --root D:\trees                                   # MCP server for AI agents (--library, --allow)
 ```
 
-On macOS / Linux use `./treegen.sh` the same way.
+On macOS / Linux use `./treegen.sh` the same way. The released `askrgarden-cli` takes the same commands.
+
+## Feedback
+
+**Help > Leave your feedback** sends a note to the author: kind (bug, feature, …), 1 to 5 stars and comments, with
+your name and e-mail. It is the only time AskrGarden talks to the internet, and only when you press **Send**; the
+dialog lists what is sent ([details](knowledge/product/feedback.md)).
 
 ## Known limitations
 
@@ -285,8 +310,8 @@ On macOS / Linux use `./treegen.sh` the same way.
   impostor** is on in the export dialog (`--impostor` on the command line); the export says so when it is left
   out.
 - The MCP server passes its own tests but has not been driven by each AI client yet (`mcp-server`). There is no
-  public web version (`web-publication`). The editor behaves like a desktop app in the browser, but there is no
-  installable program yet (`desktop-app`).
+  public web version (`web-publication`). The programs ship as zips, unsigned and without an installer; the Linux
+  and macOS builds are only tested by the release workflow, not opened on a desktop (`desktop-app`).
 - A stem cannot fork into several equal limbs yet (`stem-fork`); wide crowns use several branch levels instead.
 - A branch cannot be reshaped by dragging it in the 3D preview yet (`stem-hand-edit`); shape comes from the nodes.
 - Atlas export: mip levels above 2 mix neighbouring regions; the impostor stays a separate texture.
@@ -335,6 +360,28 @@ The logo files live in [`docs/brand/`](docs/brand/): the tree icon, the wordmark
 - Impostors: [`knowledge/product/impostors.md`](knowledge/product/impostors.md)
 - Species library: [`knowledge/product/species-library.md`](knowledge/product/species-library.md)
 - Research and sources: [`knowledge/research/`](knowledge/research/README.md)
+
+## Building and releasing
+
+Build the programs locally (PyInstaller is a build-time dependency in `requirements-build.txt`; everything stays in
+`.cache`):
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements-build.txt
+cd web; npm ci; npm run build; cd ..
+$env:PYINSTALLER_CONFIG_DIR = "$PWD\.cache\pyinstaller"
+.venv\Scripts\python -m PyInstaller --noconfirm --clean --distpath .cache\pyi-dist --workpath .cache\pyi-build packaging\askrgarden.spec
+```
+
+A release is made by GitHub Actions: **Actions > Release > Run workflow**, pick `patch`, `minor` or `major`. The
+workflow decides the version from the tags, builds and tests on Windows, Linux and macOS, and only then commits
+`Release vX.Y.Z`, tags it and publishes the zips with the CHANGELOG notes. From a terminal:
+
+```powershell
+gh workflow run release.yml -f bump=minor
+```
+
+Details: [knowledge/product/desktop-release.md](knowledge/product/desktop-release.md).
 
 ## For contributors and agents
 

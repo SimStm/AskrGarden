@@ -533,6 +533,7 @@ export function AboutDialog({ open, lang, onClose, version, root }: { open: bool
           <p className="about-slogan">{t(lang, "slogan")}</p>
         </div>
         <p>{t(lang, "aboutText")}</p>
+        <p className="muted">{t(lang, "aboutOffline")}</p>
         <section>
           <h4>{t(lang, "aboutName")}</h4>
           <p>{t(lang, "aboutOrigin")}</p>

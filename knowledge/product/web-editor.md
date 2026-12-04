@@ -170,9 +170,11 @@ and mesh extensions. All JSON, all through `treegen.api`:
 | --- | --- |
 | `GET /api/nodes` | node catalog (ports, params with kind, group, range and varying flag, defaults, pt/en help) |
 | `GET /api/presets` | `{presets, version, root, categories}`: preset names for the New menu; `categories` maps preset → category when `treegen.presets.PRESET_CATEGORIES` exists, else `{}` |
-| `GET /api/settings` / `POST /api/settings` | `{library, library_default, library_exists, library_fixed, root, examples, settings_file}`; POST `{library}` changes the library (`""` = back to the default) |
+| `GET /api/settings` / `POST /api/settings` | `{name, version, library, library_default, library_exists, library_fixed, root, examples, settings_file}`; POST `{library}` changes the library (`""` = back to the default) |
 | `GET /api/browse?dir=&ext=` | one folder for the file dialog → `{dir, parent, missing, dirs, files, places}`; `ext` filters the files (`""` = folders only) |
 | `POST /api/reveal` | `{path}`: shows a folder in the system's file manager |
+| `POST /api/feedback` | Help > Leave your feedback, relayed to the author's feedback API (`feedback.md`); 201 `{status, id}` or `{error, detail, retry_after}` |
+| `POST /api/heartbeat`, `POST /api/bye` | the page is open / closing (every 15 s and on `pagehide`); the desktop program stops when its window is gone (`desktop-release.md`) |
 | `GET /api/projects` | `.treegen.json` files under the root (Open menu) |
 | `GET /api/library` | the library's kinds for the Save dialog: `{root, exists, kinds: {trees|bushes|grass: {categories: [{name, files}], files, suggestions}}}` (`files` = project names without the extension, to detect a replacement) |
 | `GET /api/layouts` | the saved dock layouts: `{dir, layouts: [{name, file, modified, data}]}` from `<library>/layouts/*.json` (`data` = the file as stored; unreadable files are skipped; the editor validates) |

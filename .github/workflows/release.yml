@@ -1,0 +1,185 @@
+# Release of AskrGarden: started by hand (Actions > Release > Run workflow), choosing which part of the version rises.
+# With no v* tag yet, the first release is the version already in treegen/__init__.py; after that, the highest v* tag
+# is bumped.
+#
+#   version  decides the version (scripts/release.py next)
+#   build    on Windows, Linux and macOS: writes the version into the app, builds the editor (web/dist), runs the
+#            tests, builds askrgarden and askrgarden-cli with PyInstaller (packaging/askrgarden.spec), smoke-tests the
+#            build and zips it
+#   release  only when every build passed: commits "Release vX.Y.Z" to main, tags it and publishes the GitHub
+#            release with the zips, their SHA-256 sums and the CHANGELOG section as notes
+#
+# Nothing is tagged or released when any step fails. Details: knowledge/product/desktop-release.md.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version part to raise (patch: fixes, minor: features, major: breaking changes)"
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.13"
+  NODE_VERSION: "22"
+  PYTHONUTF8: "1"
+
+jobs:
+  version:
+    name: Decide the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - id: next
+        name: Next version
+        run: |
+          version="$(python scripts/release.py next --bump '${{ inputs.bump }}')"
+          if git rev-parse -q --verify "refs/tags/v${version}" >/dev/null; then
+            echo "::error::tag v${version} already exists"; exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "### AskrGarden ${version} (${{ inputs.bump }})" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build (${{ matrix.platform }})
+    needs: version
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows-x64
+            tests: true
+          - os: ubuntu-latest
+            platform: linux-x64
+            tests: true
+          - os: macos-latest
+            platform: macos-arm64
+            tests: false
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-build.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: python -m pip install -r requirements-build.txt
+      - name: Write the version into the app
+        run: python scripts/release.py apply "$VERSION"
+      - name: Build the editor (web/dist)
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm test
+      - name: Tests
+        if: matrix.tests
+        # The UI smoke test drives a headless browser; it runs before every commit on a developer machine and is
+        # skipped here, where a runner's browser set-up would only add a way to fail.
+        env:
+          TREEGEN_SKIP_UI_SMOKE: "1"
+        run: python -m pytest -q tests
+      - name: Build askrgarden and askrgarden-cli
+        run: python -m PyInstaller --noconfirm --clean packaging/askrgarden.spec
+      - name: Smoke test the build
+        run: |
+          dir=dist/askrgarden
+          cli="$dir/askrgarden-cli"
+          test -f "$dir/askrgarden" || test -f "$dir/askrgarden.exe"
+          shown="$("$cli" --version | tr -d '\r')"
+          echo "$shown"
+          test "$shown" = "AskrGarden $VERSION"
+          mkdir -p smoke
+          "$cli" new smoke/oak.treegen.json
+          "$cli" validate smoke/oak.treegen.json
+          "$cli" export smoke/oak.treegen.json -f glb,fbx -o smoke/out
+          "$cli" engine-package --list unity > /dev/null
+          ls -R smoke
+          test -f smoke/out/broadleaf.glb
+          test -f smoke/out/broadleaf.fbx
+      - name: Zip
+        run: |
+          name="askrgarden-${VERSION}-${{ matrix.platform }}"
+          mkdir -p release
+          mv dist/askrgarden "dist/${name}"
+          cp README.md CHANGELOG.md LICENSE* "dist/${name}/" 2>/dev/null || true
+          cd dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a -tzip "../release/${name}.zip" "${name}" > /dev/null
+          else
+            zip -qry "../release/${name}.zip" "${name}"
+          fi
+          ls -l ../release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: askrgarden-${{ matrix.platform }}
+          path: release/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Tag and publish
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Commit the version and tag it
+        run: |
+          python scripts/release.py apply "$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add treegen/__init__.py CHANGELOG.md
+          git diff --cached --quiet || git commit -m "Release v${VERSION}"
+          git tag -a "v${VERSION}" -m "AskrGarden ${VERSION}"
+          git push origin "HEAD:${GITHUB_REF_NAME}" "v${VERSION}"
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          pattern: askrgarden-*
+          merge-multiple: true
+      - name: Publish the release
+        run: |
+          cd release
+          sha256sum *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          cd ..
+          python scripts/release.py notes "$VERSION" > notes.md
+          gh release create "v${VERSION}" release/*.zip release/SHA256SUMS.txt \
+            --title "AskrGarden ${VERSION}" --notes-file notes.md --verify-tag
+          echo "Released: $(gh release view "v${VERSION}" --json url -q .url)" >> "$GITHUB_STEP_SUMMARY"

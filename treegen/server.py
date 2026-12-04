@@ -7,6 +7,10 @@ Two folders: the *app folder* (``root``: examples, bundled textures, the base of
 A path in a request is relative to the app folder (and confined to it) or absolute (anywhere on this computer, as a
 desktop application would allow). Requests whose Host or Origin is not local are refused (protection against DNS
 rebinding and against other web pages calling the server).
+
+Besides the routes in ``ROUTES``: ``POST /api/feedback`` relays Help > Leave your feedback to the author's API
+(``treegen/feedback.py``); ``POST /api/heartbeat`` and ``POST /api/bye`` say the page is open or closing, so the
+desktop program (``serve(exit_when_closed=True)``, ``treegen/desktop.py``) stops once its window is gone.
 """
 
 from __future__ import annotations
@@ -33,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import api, pbrgen, project, texpack
+from . import __version__, api, feedback, pbrgen, project, texpack
 
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -124,6 +128,33 @@ def default_config_dir() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / APP_NAME.lower()
 
 
+class Presence:
+    """When the page last said it was open (``POST /api/heartbeat``) and whether it said it was closing (``/api/bye``)."""
+
+    def __init__(self):
+        self.started = time.monotonic()
+        self.last_beat: float | None = None
+        self.bye_at: float | None = None
+
+    def beat(self) -> None:
+        self.last_beat, self.bye_at = time.monotonic(), None
+
+    def bye(self) -> None:
+        self.bye_at = time.monotonic()
+
+    def gone(self, now: float | None = None, idle_s: float = 150.0, bye_grace_s: float = 10.0,
+             first_s: float = 180.0) -> bool:
+        """True when no page is left: a goodbye not followed by a heartbeat within ``bye_grace_s`` (a reload sends a
+        heartbeat at once), no heartbeat for ``idle_s`` (background windows throttle timers to about one a minute),
+        or no page at all ``first_s`` after the start."""
+        now = time.monotonic() if now is None else now
+        if self.bye_at is not None and now - self.bye_at > bye_grace_s:
+            return True
+        if self.last_beat is None:
+            return now - self.started > first_s
+        return now - self.last_beat > idle_s
+
+
 class State:
     def __init__(self, root: str, library: str | None = None, config_dir: str | None = None):
         self.root = Path(root).resolve()
@@ -142,6 +173,7 @@ class State:
         self.blobs: OrderedDict[str, tuple[bytes, str]] = OrderedDict()  # preview GLBs and impostor atlases
         self.pbrgen_lock = threading.Lock()  # one PBRGenerator run at a time
         self.pbrgen_job: dict | None = None  # the run in progress: {name, started, lines}
+        self.presence = Presence()  # the page's heartbeats (the desktop program stops when its window is gone)
 
     # ---- paths ---------------------------------------------------------------------------------------------------
 
@@ -276,7 +308,7 @@ def _places(st) -> list[dict]:
 
 
 def r_settings_get(st, q, body):
-    return {"library": st.library.as_posix(), "library_default": (documents_dir() / APP_NAME).as_posix(),
+    return {"name": APP_NAME, "version": __version__, "library": st.library.as_posix(), "library_default": (documents_dir() / APP_NAME).as_posix(),
             "library_exists": st.library.is_dir(), "library_fixed": st.fixed_library is not None,
             "root": st.root.as_posix(), "examples": st.examples.as_posix() if st.examples else None,
             "settings_file": (st.config_dir / "settings.json").as_posix(),
@@ -1385,6 +1417,14 @@ def make_handler(st: State):
                     return self._json(200, r_upload(st, q, self._body()))
                 if url.path == "/api/texpack" and method == "POST":
                     return self._json(200, r_texpack(st, q, self._body()))
+                if url.path == "/api/heartbeat" and method == "POST":
+                    st.presence.beat()
+                    return self._json(200, {"ok": True})
+                if url.path == "/api/bye" and method == "POST":
+                    st.presence.bye()
+                    return self._json(200, {"ok": True})
+                if url.path == "/api/feedback" and method == "POST":
+                    return self._feedback()
                 fn = ROUTES.get((method, url.path))
                 if fn is None:
                     if url.path.startswith("/api/"):
@@ -1405,6 +1445,18 @@ def make_handler(st: State):
             except Exception as e:  # noqa: BLE001 - report, keep serving
                 traceback.print_exc()
                 self._json(500, {"error": f"{type(e).__name__}: {e}"})
+
+        def _feedback(self):
+            try:
+                form = json.loads(self._body().decode("utf-8") or "{}")
+            except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                raise ApiError(400, f"bad JSON: {e}")
+            if not isinstance(form, dict):
+                raise ApiError(400, "bad JSON: expected an object")
+            try:
+                return self._json(201, feedback.send(form))
+            except feedback.FeedbackError as e:
+                return self._json(e.status, {"error": e.code, "detail": e.detail, "retry_after": e.retry_after})
 
         def _body(self) -> bytes:
             try:
@@ -1515,14 +1567,43 @@ def open_editor(url: str, app: bool = False) -> str:
     return "browser"
 
 
+def running_instance(port: int) -> str | None:
+    """The URL of an AskrGarden editor already answering on this port, else None."""
+    import urllib.request
+
+    url = f"http://127.0.0.1:{port}/"
+    try:
+        with urllib.request.urlopen(url + "api/settings", timeout=2) as response:  # noqa: S310 - local
+            return url if json.loads(response.read()).get("name") == APP_NAME else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def watch_presence(srv: ThreadingHTTPServer, period_s: float = 5.0, **limits) -> threading.Thread:
+    """Stops the server once its page is gone (``Presence.gone``); runs in a daemon thread."""
+
+    def loop():
+        while not srv.state.presence.gone(**limits):
+            time.sleep(period_s)
+        srv.shutdown()
+
+    thread = threading.Thread(target=loop, name="presence", daemon=True)
+    thread.start()
+    return thread
+
+
 def serve(host: str = "127.0.0.1", port: int = 8770, root: str = ".", open_browser: bool = False,
-          app: bool = False, library: str | None = None) -> None:
+          app: bool = False, library: str | None = None, exit_when_closed: bool = False) -> None:
+    """Runs the editor. ``exit_when_closed`` (the desktop program): stop when the editor window is closed."""
     srv = make_server(host, port, root, library)
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
-    print(f"treegen editor on {url}  (app folder: {Path(root).resolve()}; trees are saved in "
-          f"{srv.state.library})  Ctrl+C to stop", flush=True)
+    stop = "close the window to stop" if exit_when_closed else "Ctrl+C to stop"
+    print(f"{APP_NAME} editor on {url}  (app folder: {Path(root).resolve()}; trees are saved in "
+          f"{srv.state.library})  {stop}", flush=True)
     if open_browser or app:
         threading.Timer(0.5, open_editor, args=(url, app)).start()
+    if exit_when_closed:
+        watch_presence(srv)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

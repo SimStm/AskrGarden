@@ -21,6 +21,8 @@ BROWSERS = [
 
 
 def test_ui_smoke():
+    if os.environ.get("TREEGEN_SKIP_UI_SMOKE"):
+        pytest.skip("TREEGEN_SKIP_UI_SMOKE is set (the release workflow: the editor is the same on every system)")
     node = shutil.which("node")
     if not node:
         pytest.skip("node not found")

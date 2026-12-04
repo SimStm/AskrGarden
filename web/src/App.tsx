@@ -34,11 +34,13 @@ import {
   Undo2,
   Workflow,
   Shapes,
+  MessageSquareHeart,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "./api";
 import { AboutDialog, ExportDialog, PrefsDialog, ShortcutsDialog } from "./components/Dialogs";
 import EngineDialog from "./components/EngineDialog";
+import FeedbackDialog from "./components/FeedbackDialog";
 import Dock, { layoutAfterDrop } from "./components/Dock";
 import { invalidateFiles } from "./components/Fields";
 import { dirName, isAbsPath, joinDir, pickPath } from "./components/FileDialog";
@@ -75,7 +77,7 @@ import { isImage, uploadTexture } from "./upload";
 import { setValidationLang } from "./validation";
 
 type Status = "idle" | "building" | "ready" | "error";
-type DialogName = "export" | "engines" | "prefs" | "shortcuts" | "about" | "palette" | "gallery-projects" | "gallery-templates";
+type DialogName = "export" | "engines" | "feedback" | "prefs" | "shortcuts" | "about" | "palette" | "gallery-projects" | "gallery-templates";
 
 const MAX_VIEWPORTS = 6;
 const NO_ISSUES: Issue[] = [];
@@ -177,6 +179,20 @@ export default function App() {
     invalidateFiles();
     window.setTimeout(() => graphApi.current?.fit(), 120); // another tree: frame its nodes
   };
+
+  // Presence: the desktop program (askrgarden) stops its server once no window has sent a heartbeat for a while, or
+  // shortly after the last window says goodbye (treegen/server.py, Presence). A plain `treegen serve` ignores both.
+  useEffect(() => {
+    const beat = () => void fetch("/api/heartbeat", { method: "POST" }).catch(() => {});
+    const bye = () => navigator.sendBeacon?.("/api/bye");
+    beat();
+    const timer = window.setInterval(beat, 15000);
+    window.addEventListener("pagehide", bye);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pagehide", bye);
+    };
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -761,6 +777,7 @@ export default function App() {
     lang: { id: "lang", group: G.view, label: lang === "pt" ? "English" : "Português", icon: <Languages size={14} />, run: () => setPrefs({ lang: lang === "pt" ? "en" : "pt" }) },
     palette: { id: "palette", group: G.help, label: T("commandPalette"), shortcut: "Ctrl+K", icon: <Search size={14} />, run: () => setDialog("palette"), menuOnly: true },
     shortcuts: { id: "shortcuts", group: G.help, label: T("shortcuts"), shortcut: "F1", run: () => setDialog("shortcuts") },
+    feedback: { id: "feedback", group: G.help, label: T("feedback") + "…", icon: <MessageSquareHeart size={14} />, run: () => setDialog("feedback") },
     about: { id: "about", group: G.help, label: T("about"), run: () => setDialog("about") },
   };
   const panelCmds: Command[] = [...FIXED_PANELS, ...viewports].map((p) => ({
@@ -837,7 +854,7 @@ export default function App() {
         c.lang,
       ],
     },
-    { id: "help", label: G.help, items: [c.palette, c.shortcuts, c.about] },
+    { id: "help", label: G.help, items: [c.palette, c.shortcuts, "sep", c.feedback, "sep", c.about] },
   ];
 
   const live = useRef({ c, dialog });
@@ -1164,6 +1181,7 @@ export default function App() {
         onLibrary={(library) => setServer((x) => ({ ...x, library }))}
       />
       <ShortcutsDialog open={dialog === "shortcuts"} lang={lang} onClose={() => setDialog(null)} commands={commands} />
+      <FeedbackDialog open={dialog === "feedback"} lang={lang} version={server.version} onClose={() => setDialog(null)} />
       <AboutDialog open={dialog === "about"} lang={lang} onClose={() => setDialog(null)} version={server.version} root={server.root} />
       <CommandPalette open={dialog === "palette"} onClose={() => setDialog((d) => (d === "palette" ? null : d))} commands={commands} lang={lang} />
     </DndContext>

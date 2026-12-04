@@ -1,8 +1,9 @@
 # Install and run
 
-Today AskrGarden runs from its source folder. An installable program is planned
-([Desktop app](../desktop)). Everything is installed **inside the repository folder**: nothing goes into your
-system's Python or Node.
+The easiest way is the ready-made program: download the zip for your system from the
+[releases page](https://github.com/SimStm/TreeGenerator/releases), unzip it and open `askrgarden`. No Python or Node
+needed; see [Desktop programs](../desktop). The rest of this page runs AskrGarden from its source folder, where
+everything is installed **inside the repository folder**: nothing goes into your system's Python or Node.
 
 ## What you need {#requirements}
 
@@ -43,6 +44,8 @@ PIP_CACHE_DIR="$PWD/.cache/pip" .venv/bin/python -m pip install -r requirements.
 ```
 
 The editor opens at `http://127.0.0.1:8770`. On macOS and Linux use `./treegen.sh` the same way.
+`.\askrgarden.cmd` (`./askrgarden.sh`) starts it the way the released program does: in its own window, stopping when
+the window is closed.
 
 | Option | What it does |
 | --- | --- |
@@ -50,6 +53,7 @@ The editor opens at `http://127.0.0.1:8770`. On macOS and Linux use `./treegen.s
 | `--app` | opens the editor in its own window, without the browser's bars (Edge or Chrome; otherwise the browser) |
 | `--port 8780` | another port, if 8770 is taken |
 | `--library D:\Trees` | use this folder for your trees and exports for this run |
+| `--exit-when-closed` | stop the server once the editor window is closed |
 
 The server listens only on your own computer (`127.0.0.1`). It has no accounts and is not meant to be put on a
 network.
