@@ -54,7 +54,8 @@ tags: [desktop-app, cli, path, installer, packaging, feedback, docs, release]
 
 ## Checks
 
-- `python -m pytest -q tests` (with the UI smoke): see Results.
+- `python -m pytest -q tests` (with the UI smoke): 353 passed (five server tests first failed only because a second
+  pytest run shared `.cache/pytest-tmp` at the same time; alone they pass).
 - `web`: `npx tsc --noEmit`, `npm run build`, `npm test` (18 passed).
 - `askrgarden-cli.cmd --version` and the `treegen.cmd` / `treegen.sh` aliases print `AskrGarden <v>`;
   `add-to-path.sh` and `add-to-path.cmd` tried locally (the latter with the user PATH restored afterwards).
@@ -63,4 +64,12 @@ tags: [desktop-app, cli, path, installer, packaging, feedback, docs, release]
 
 ## Results
 
-(filled after the release run)
+- Commit `08040a1` on `main`; the workflow added `51545da` "Release v1.1.1" and the tag `v1.1.1`.
+- Release run 47375898996 passed every job on the first try: https://github.com/SimStm/TreeGenerator/releases/tag/v1.1.1
+  holds `askrgarden-1.1.1-windows-x64-setup.exe` (49 MB), `askrgarden-1.1.1-macos-arm64.dmg` (56 MB), the Windows
+  (57 MB), Linux (78 MB) and macOS (52 MB) zips and `SHA256SUMS.txt`.
+- On the runners: the installer put its folder on the user PATH and the uninstaller took it out; `add-to-path.cmd`
+  added and removed the zip folder; `add-to-path.sh` did the same on Linux and macOS; the dmg's `.command` found the
+  app in a fake `~/Applications` and a login `zsh` then ran `askrgarden-cli --version` = `AskrGarden 1.1.1`.
+- Not checked by a person: the installer's PATH box in the wizard, double-clicking the `.command` (Gatekeeper may ask
+  first) and `add-to-path.cmd` from Explorer.
