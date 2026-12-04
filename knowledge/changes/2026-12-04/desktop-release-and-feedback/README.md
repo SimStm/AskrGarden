@@ -41,7 +41,7 @@ tags: [desktop-app, packaging, pyinstaller, installer, release, github-actions, 
 - **No resource-lookup helper.** The roadmap proposal planned one; the bundle keeps the repository's layout
   (`web/dist`, `samples`, `engine`, `treegen/layouts.json`, `treegen/schema`) under `_internal`, so every
   `Path(__file__).parent.parent` lookup works unchanged.
-- **The editor is built in the workflow** (Node 22, `npm ci`, `npm run build`, `npm test`) before PyInstaller; the
+- **The editor is built in the workflow** (Node 24, `npm ci`, `npm run build`, `npm test`) before PyInstaller; the
   spec refuses to build without `web/dist`.
 - **The browser smoke test is skipped in the workflow** (`TREEGEN_SKIP_UI_SMOKE=1`): it runs on the developer
   machine before each commit; on a runner it would add a way to fail without testing anything platform-specific.
