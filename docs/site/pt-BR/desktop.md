@@ -1,20 +1,30 @@
 # Programas para desktop
 
-O AskrGarden vem como dois programas numa pasta, para **Windows, Linux e macOS**. Você não precisa de Python, Node
-nem instalador: baixe, descompacte e dê dois cliques.
+O AskrGarden vem como dois programas numa pasta, para **Windows, Linux e macOS**. Você não precisa de Python nem de
+Node: rode o instalador (Windows, macOS) ou descompacte a pasta onde quiser.
 
 ## Baixar {#download}
 
-Abra a [página de releases](https://github.com/SimStm/TreeGenerator/releases) e escolha o zip do seu sistema:
+Abra a [página de releases](https://github.com/SimStm/TreeGenerator/releases) e escolha o arquivo do seu sistema:
 
 | Arquivo | Sistema |
 | --- | --- |
-| `askrgarden-<versão>-windows-x64.zip` | Windows 10 ou 11, 64 bits |
+| `askrgarden-<versão>-windows-x64-setup.exe` | Windows 10 ou 11, 64 bits: instalador |
+| `askrgarden-<versão>-macos-arm64.dmg` | macOS com Apple Silicon (M1 ou mais novo): imagem de disco com o `AskrGarden.app` |
+| `askrgarden-<versão>-windows-x64.zip` | Windows, o mesmo programa sem instalar |
 | `askrgarden-<versão>-linux-x64.zip` | Linux, 64 bits |
-| `askrgarden-<versão>-macos-arm64.zip` | macOS com Apple Silicon (M1 ou mais novo) |
+| `askrgarden-<versão>-macos-arm64.zip` | macOS, a pasta do programa sem o `.app` |
 
-O `SHA256SUMS.txt` ao lado serve para conferir se o download veio inteiro. Descompacte a pasta onde quiser, por
-exemplo `D:\Programas\AskrGarden`.
+O `SHA256SUMS.txt` ao lado serve para conferir se o download veio inteiro.
+
+- **Instalador do Windows:** instala para o seu usuário, sem precisar de administrador (a primeira tela também
+  oferece "todos os usuários"), põe o AskrGarden no menu Iniciar (e na área de trabalho, se você marcar) e em
+  **Configurações > Aplicativos**, de onde ele é desinstalado. Um instalador mais novo instala por cima da versão
+  antiga.
+- **Imagem de disco do macOS:** abra o `.dmg` e arraste o **AskrGarden** para **Aplicativos**. O AskrGarden não
+  aparece no Dock: a janela dele é a do navegador. A linha de comando fica dentro do app:
+  `/Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli`.
+- **Zip:** descompacte a pasta onde quiser, por exemplo `D:\Programas\AskrGarden`.
 
 ## Os dois programas {#programs}
 
@@ -39,8 +49,9 @@ Os programas ainda não são assinados, então o sistema pergunta uma vez:
 
 - **Windows:** o SmartScreen mostra "O Windows protegeu o computador": clique em **Mais informações** e depois em
   **Executar assim mesmo**.
-- **macOS:** clique com o botão direito em `askrgarden` > **Abrir**, e **Abrir** de novo. Se o macOS ainda recusar,
-  tire a marca de download uma vez no Terminal: `xattr -dr com.apple.quarantine <a pasta descompactada>`.
+- **macOS:** clique com o botão direito em **AskrGarden** (ou em `askrgarden`, no zip) > **Abrir**, e **Abrir** de
+  novo. Se o macOS ainda recusar, tire a marca de download uma vez no Terminal:
+  `xattr -dr com.apple.quarantine /Applications/AskrGarden.app` (ou a pasta descompactada).
 
 ## Rodando pelo código-fonte {#from-source}
 
@@ -52,10 +63,11 @@ Numa cópia do código-fonte ([Instalar e executar](./guide/install)) os mesmos 
 
 Uma release é feita por um workflow do GitHub Actions disparado à mão (**Actions > Release > Run workflow**,
 escolhendo `patch`, `minor` ou `major`). Ele decide a versão, monta o editor, roda os testes, gera e testa os três
-sistemas e, só quando todos passam, marca a versão e publica os zips com as notas do CHANGELOG.
+sistemas, faz o instalador do Windows e a imagem de disco do macOS e instala cada um uma vez para conferir, e só
+quando todos passam marca a versão e publica os instaladores e os zips com as notas do CHANGELOG.
 
 ## O que ainda falta {#not-yet}
 
-Sem instalador (atalho no menu Iniciar, associação de arquivos, PATH), sem assinatura de código, sem aviso de
-atualização, e o macOS recebe uma pasta comum em vez de um `.app`. Os builds de Linux e macOS são testados pelo
-workflow de release, mas ainda não foram abertos numa área de trabalho.
+Sem assinatura de código, sem aviso de atualização, sem associação de arquivos nem PATH pelo instalador, e sem
+pacote para Linux (`.deb`, AppImage). Os builds de Linux e macOS são testados pelo workflow de release, mas ainda não
+foram abertos numa área de trabalho.

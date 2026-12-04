@@ -1,8 +1,8 @@
 ---
 type: Concept
 title: "Desktop programs and the release workflow"
-description: "askrgarden and askrgarden-cli built with PyInstaller, window presence, single instance, and the manual GitHub Actions release that versions, builds, tags and publishes."
-tags: [desktop-app, packaging, pyinstaller, release, github-actions, versioning]
+description: "askrgarden and askrgarden-cli built with PyInstaller, window presence, single instance, the Windows installer and macOS disk image, and the manual GitHub Actions release that versions, builds, tags and publishes."
+tags: [desktop-app, packaging, pyinstaller, installer, inno-setup, dmg, release, github-actions, versioning]
 ---
 
 # Desktop programs and the release workflow
@@ -78,22 +78,35 @@ Manual only (`workflow_dispatch`, input `bump`: patch / minor / major). Nothing 
    feedback `appVersion` all read it) before the build; Node 22 builds `web/dist` and runs `npm test`; pytest
    (Windows and Linux, with `TREEGEN_SKIP_UI_SMOKE=1`: the browser smoke test runs on a developer machine before each
    commit); PyInstaller; smoke test (`--version` equals `AskrGarden <v>`, `new`, `validate`, a GLB + FBX `export`,
-   `engine-package --list`); zip `askrgarden-<v>-<platform>.zip` holding the folder `askrgarden-<v>-<platform>/` plus
-   README and CHANGELOG; uploaded as a workflow artifact.
+   `engine-package --list`); the installer (below), installed and checked on the runner; zip
+   `askrgarden-<v>-<platform>.zip` holding the folder `askrgarden-<v>-<platform>/` plus README and CHANGELOG; all
+   uploaded as a workflow artifact.
 3. **release**, only when every build passed: `release.py apply` again, commit `Release v<v>` to the branch the
-   workflow ran on (when anything changed), annotated tag `v<v>`, push both, then `gh release create` with the zips,
-   `SHA256SUMS.txt` and the CHANGELOG section of `<v>` as notes (`release.py notes`).
+   workflow ran on (when anything changed), annotated tag `v<v>`, push both, then `gh release create` with the
+   installers, the zips, `SHA256SUMS.txt` and the CHANGELOG section of `<v>` as notes (`release.py notes`).
 
 `release.py apply` turns the `## [Unreleased]` notes into `## [<v>] - <date>` and leaves a fresh `Nothing yet.`; a
 version that already has a section is left as it is; an empty Unreleased becomes "Maintenance release". The workflow
 token needs `contents: write` (declared in the workflow). Sample projects keep the `generator` they were written with:
 a release does not rewrite them.
 
-Tests: `tests/test_release.py` (bump, first-release rule, numeric tag order, CHANGELOG rewrite and notes),
+## Installers
+
+| System | File | Made by | What it does |
+| --- | --- | --- | --- |
+| Windows | `askrgarden-<v>-windows-x64-setup.exe` | Inno Setup 6 (`packaging/askrgarden.iss`, on the runner; installed with Chocolatey if the image lacks it) | installs the PyInstaller folder for the current user by default (`{autopf}`, no administrator; the first page offers all users), Start menu entry, optional desktop icon, uninstaller in Settings > Apps, English or Portuguese wizard. A fixed `AppId` makes a newer installer replace the old version; `_internal` is cleared first so two versions' libraries never mix. Trees, exports and settings live outside the program folder and are never touched |
+| macOS | `askrgarden-<v>-macos-arm64.dmg` | `hdiutil` from `dist/AskrGarden.app` (the spec's `BUNDLE`, macOS only) | disk image with `AskrGarden.app` and an `Applications` link to drag it onto. `LSUIElement` keeps the app out of the Dock (it is a local server; the window is the browser's). Both programs are in `Contents/MacOS`; PyInstaller places the data under `Contents/Resources` with links from `Contents/Frameworks`, so `app_root()` lookups work unchanged |
+
+The workflow checks each installer before release: Windows installs silently (`/VERYSILENT /CURRENTUSER`) into the
+runner's temp folder, runs the installed `askrgarden-cli --version`, uninstalls and checks the folder is gone; macOS
+mounts the `.dmg` and runs `--version`, `new` and a GLB `export` from the app inside it. Linux keeps the zip only.
+
+Tests: `tests/test_release.py` (bump, first-release rule, numeric tag order, CHANGELOG rewrite and notes; the
+installer script, the spec and the workflow agree on names and the fixed `AppId`),
 `tests/test_feedback.py` (presence, the two entry points, `serve --exit-when-closed`).
 
 ## Open points
 
-Code signing (SmartScreen / Gatekeeper warnings), a macOS `.app` bundle, an installer with file association and PATH
-entry, auto-update, and opening the Linux and macOS builds on a desktop are not done: roadmap item
+Code signing (SmartScreen / Gatekeeper warnings), file association and a PATH entry from the installer, a Linux
+package, auto-update, and opening the Linux and macOS builds on a desktop are not done: roadmap item
 `recheck-in-future/desktop-app`.

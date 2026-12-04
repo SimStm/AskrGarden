@@ -33,8 +33,8 @@ item names its roadmap entry in the repository (`knowledge/roadmap/`).
 
 ### Programs {#programs}
 
-- The [desktop programs](./desktop) ship as zips, unsigned and without an installer; the Linux and macOS builds are
-  tested by the release workflow but not yet opened on a desktop (`desktop-app`). No public web version
+- The [desktop programs](./desktop) are unsigned (the system warns on first start) and have no update check; the
+  Linux and macOS builds are tested by the release workflow but not yet opened on a desktop (`desktop-app`). No public web version
   (`web-publication`).
 - The MCP server for AI agents ([MCP](./mcp/)) passes its own tests but has not been driven by each AI client yet
   (`mcp-server`).

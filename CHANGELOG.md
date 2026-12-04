@@ -13,8 +13,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
   closes) and `askrgarden-cli` (the command line), built with PyInstaller (`packaging/askrgarden.spec`). Launchers
   `askrgarden.cmd` / `.sh` and `askrgarden-cli.cmd` / `.sh` run them from a checkout; `treegen` keeps working.
 - **Release workflow** (`.github/workflows/release.yml`, run by hand with patch / minor / major): builds the editor,
-  tests, builds and smoke-tests Windows, Linux and macOS zips, then tags and publishes the GitHub release with
-  SHA-256 sums. `scripts/release.py` decides the version and writes it with the CHANGELOG.
+  tests, builds and smoke-tests Windows, Linux and macOS, then tags and publishes the GitHub release with
+  SHA-256 sums.
+- **Installers**: `askrgarden-<v>-windows-x64-setup.exe` (Inno Setup, `packaging/askrgarden.iss`: per-user install
+  with no administrator, Start menu, uninstaller) and `askrgarden-<v>-macos-arm64.dmg` (`AskrGarden.app` to drag to
+  Applications), next to the zips. The workflow installs each one and checks it before publishing. `scripts/release.py` decides the version and writes it with the CHANGELOG.
 - **Help > Leave your feedback**: name, e-mail, kind, 1–5 stars and comments, relayed by the local server to the
   author's feedback API (`treegen/feedback.py`, `POST /api/feedback`); only the API's fields leave the computer.
 - `serve --exit-when-closed`; `POST /api/heartbeat` and `/api/bye`; `/api/settings` reports the name and version.
