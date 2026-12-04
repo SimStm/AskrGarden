@@ -41,7 +41,7 @@ replace the old folder.
 
 ## Quick start (from source)
 
-Needs Python 3.12+ and, for the editor build, Node 22+. Everything installs inside the repository folder.
+Needs Python 3.12+ and, for the editor build, Node 24+. Everything installs inside the repository folder.
 
 ```powershell
 py -3.13 -m venv .venv

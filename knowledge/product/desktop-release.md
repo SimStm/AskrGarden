@@ -75,7 +75,7 @@ Manual only (`workflow_dispatch`, input `bump`: patch / minor / major). Nothing 
    before the workflow existed, so the first workflow run bumps from it.)
 2. **build** on `windows-latest`, `ubuntu-latest`, `macos-latest` (arm64): `release.py apply <v>` writes the version
    into `treegen/__init__.py` (the About dialog, `--version`, exported files' `generator`, the MCP server info and the
-   feedback `appVersion` all read it) before the build; Node 22 builds `web/dist` and runs `npm test`; pytest
+   feedback `appVersion` all read it) before the build; Node 24 builds `web/dist` and runs `npm test`; pytest
    (Windows and Linux, with `TREEGEN_SKIP_UI_SMOKE=1`: the browser smoke test runs on a developer machine before each
    commit); PyInstaller; smoke test (`--version` equals `AskrGarden <v>`, `new`, `validate`, a GLB + FBX `export`,
    `engine-package --list`); the installer (below), installed and checked on the runner; zip
