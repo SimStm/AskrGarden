@@ -110,6 +110,10 @@ def write_all(result, fmts: list[str], out_dir: str, fbx_via: str = "native", te
     imp = getattr(result, "impostor", None)
     if imp is not None:
         files += imp.write(out_dir)
+        no_card = [f for f in fmts_tree if f not in ("glb", "gltf")]
+        if no_card:
+            warnings.append({"node": None, "message": "impostor: " + ", ".join(no_card) + " get the atlases and the "
+                             "metadata but no card mesh yet (GLB and glTF have it)"})
     files += card_files
     write_manifest = manifest
     manifest = {

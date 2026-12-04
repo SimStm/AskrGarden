@@ -12,13 +12,13 @@ every front end. They compose: `--atlas --cards 3` writes the merged tree and th
 
 ```python
 api.export(doc, fmt, out_dir, base_dir=".", result=None, fbx_via="native", textures=True,
-           atlas=False, cards=None)           # cards = {"planes": 1-4, "px": 128-2048, "only": False}
+           atlas=False, cards=None)           # cards = {"planes": 1-4, "px": 128-2048, "only": False, "back": "mirror"|"render"}
 export.write_all(result, fmts, out_dir, fbx_via="native", textures=True, atlas=False, cards=None, manifest=True)
 ```
 
 ```
 treegen export tree.treegen.json -f glb,obj --atlas
-treegen export tree.treegen.json -f glb --cards 3 --card-px 512 [--cards-only]
+treegen export tree.treegen.json -f glb --cards 3 --card-px 512 [--cards-only] [--card-back render]
 ```
 
 Both need textures: with `textures=False` / `--no-textures` they are left out with a warning in `warnings`.
@@ -82,8 +82,27 @@ Files:
 - Manifest `"cards"`: `planes`, `px`, `frame_px`, `frame_size_m`, `atlas_px`, `gutter_px`, `uv_frames`,
   `azimuths_deg`, `ground_y`, `files`, `normal_convention`, material and wind notes.
 
+### Back side (`back`, `--card-back`)
+
+`back="mirror"` (default) renders one frame per plane; a viewer behind the plane sees that frame mirrored, through the
+double-sided material. `back="render"` renders the back of every plane as its own frame, the plant seen from the
+opposite side (camera at `-d`, so surfaces hidden from the front can show), and changes the output like this:
+
+- The atlas holds `2 * planes` frames: front frames `0 .. planes-1` (identical pixels to `mirror`), then back frames
+  `planes .. 2*planes-1` (back of plane `i` = frame `planes + i`). Same frame size, same 4 px gutters; `uv_frames` lists
+  all of them. The normal map is rendered the same way: each back frame in the tangent space of its own camera.
+- Each plane gets a second quad at the same position: same corners, **reversed winding**, vertex normal = `-d` blended
+  50% toward +Y, tangent = `-right`, same wind layout, and the back frame's UVs (a viewer behind the plane sees world
+  `-right` on their right, so the frame runs the other way). 4 triangles per plane.
+- The card material is **single-sided** (`double_sided: false`), otherwise the front quad would show through from
+  behind over the back quad. Engines must keep back-face culling on for the card.
+- Manifest `"cards"` gains `"back": "render"`, `"frames"` (`2 * planes`), `"back_frames"`, `"back_uv_rule"`, and the
+  `backface` note and `material.double_sided` change. With `mirror` none of these keys is written and the files are
+  byte-identical to before. `azimuths_deg` still lists the `planes` front azimuths.
+- Costs twice the render time and twice the atlas width.
+
 `only=True` writes just the card files and the manifest (the build is limited to LOD 0, no impostor).
 
-Limits: one render per plane, so the back of a plane shows the same frame mirrored; frames are as wide as the plant's
+Limits: with `back="mirror"` one render per plane, so the back of a plane shows the same frame mirrored; frames are as wide as the plant's
 largest radius so a tall narrow plant gets a narrow frame; a frame holds one LOD 0 render, so lighting inside the
 engine is the card's, not the plant's; the 8-bit normal map of a leafy plant is noisy by nature.

@@ -26,10 +26,34 @@ development, `npm run dev` proxies `/api` to the Python server.
   palette shortcut (≤1500 px), the palette text (≤1360), the path (≤1240), the "Seed" label (≤1120), the wordmark
   (≤1000), the Export text and the open / save buttons (≤880), undo / redo (≤720; all still in the menus).
 - **Dock**: every block is a panel in a layout tree of splits and tab groups (`web/src/layout.ts`): Nodes (library),
-  Graph, Preview (one or more, up to 6), Properties (inspector), Problems. Drag a tab onto another group (centre =
-  join as a tab, edges = split left / right / top / bottom), reorder tabs, drag the gutters to resize, double-click
-  a tab to maximise it, close a panel and bring it back from the View menu. Presets: default, large preview, three
-  columns, four previews (perspective, front, right, top). The global `DndContext` lives in `App.tsx`.
+  Graph, Preview (one or more, up to 6), Properties (inspector), Problems. Double-click a tab to maximise it, close a
+  panel and bring it back from the View menu. The global `DndContext` lives in `App.tsx`; `components/Dock.tsx` renders
+  the tree.
+  - **Resizing**: dragging a gutter moves block `i` (the one before the gutter) and the blocks after it are pushed
+    from the **last** one back (`resizeAt`): in `A | B | C`, the gutter between A and B grows or shrinks A and takes
+    the space from, or gives it to, C; B keeps its size; when C is at its minimum (8 % of the split, or its current
+    size when already smaller) B gives the rest (cascade). Same rule for vertical splits and the arrow keys on a
+    focused gutter (2 % steps); double-click equalises the two blocks around the gutter.
+  - **Docking** (drag a tab): over a tab or a tab bar = join that group (reorder inside a group). Over a panel
+    body the dock works out the drop from the pointer (`dropTargetAt`, pure and tested): a band along the dock's
+    own edges (8 % of the dock, 36-72 px; the top band starts under the tab bars) = a new full-height column or
+    full-width row at the root (`dockPanelAtEdge`: 25 % wide, 30 % high); otherwise the outer 28 % of the hovered
+    group on a side = split that group on that side (50 / 50; the nearest side wins in corners) and the middle =
+    join as a tab. The area the panel will take is shown as one large translucent block (`.dock-drop`, with
+    `data-drop-zone` left / right / top / bottom / center and `data-drop-kind` group / edge): half of the group, its
+    whole body, or the edge band. Dropping a panel on its own group (or splitting a group of one tab) changes
+    nothing and shows no block. Keyboard drags only reorder / join through tabs and tab bars.
+  - **Layouts**: Default (new): Preview | Properties + Nodes (Properties active) | Graph + Problems (Graph active),
+    28 / 18 / 54 %; Classic (the previous default: Nodes | Graph | Preview over Properties + Problems), Big preview,
+    Side by side, Four views. A stored layout is kept as it is. **Saved layouts** (View > Layout and the palette):
+    "Save layout as…" asks a name, "Import layout…" picks a `.json` from the computer (validated, applied and stored),
+    "Export layout" downloads the current one (`askrgarden.layout.json`), saved ones are applied, renamed and deleted
+    from the same menu (`layout:user:<name>`, `layoutRename:<name>`, `layoutDelete:<name>`). They live in
+    `<library>/layouts/<name>.json`:
+    `{"format": "treegen-layout", "version": 1, "name", "layout": <dock tree>, "viewports": {"viewport:1": <settings>}}`
+    (`viewports` optional: each preview's settings, kept only for the previews the layout holds). Validation
+    (`parseLayoutFile` in `layout.ts`, Zod): format and version, known panel ids only (`library`, `graph`,
+    `inspector`, `problems`, `viewport:<n>`), each panel once, at most 6 previews; a bad file is refused with a message.
 - **Status bar**: build state, counts (vertices, triangles, stems, leaves, build time) and the number of problems.
 - **Command palette** (Ctrl+K): every menu command, the panels, layout presets and recent files, searchable.
 - **Dialogs**: gallery (open / new), export, preferences, shortcuts, about; confirm and prompt boxes replace the
@@ -59,20 +83,53 @@ Two folders, never mixed:
   (`%APPDATA%/AskrGarden`, `~/Library/Application Support/AskrGarden`, `$XDG_CONFIG_HOME/AskrGarden`; override
   with `ASKRGARDEN_CONFIG_DIR`), or fixed for one run by `treegen serve --library <folder>`.
 
+  Layout of the library (folders are created on demand, by the first save or export that needs them):
+
+  ```
+  AskrGarden/
+    trees/<category>/<name>.treegen.json     bushes/<category>/…     grass/<category>/…
+    textures/        shared texture sets and imported packs (a source of the texture picker)
+    exports/<name>/  exports (the default destination)
+    layouts/         saved window layouts
+    thumbnails/      one PNG per saved tree, mirroring its path: thumbnails/trees/oak/my_oak.png
+    .cache/          caches (impostor bakes in .cache/impostors)
+    .trash/          deleted trees
+  ```
+
+  `textures`, `exports`, `layouts`, `thumbnails` (at the library's root) and dot folders hold no trees: the gallery
+  skips them. A tree that already sits at the root or in any other folder is still listed.
+
 API paths are relative to the app folder (confined to it) or absolute (anywhere on the computer). Documents
 themselves never hold absolute paths.
 
 - **Save / Save as / Open** use the editor's own file dialog (`web/src/components/FileDialog.tsx`,
   `pickPath({mode: "save" | "open" | "folder"})` over `GET /api/browse`): places (library, documents, home, drives),
   folder list, new folder, a name box that also takes a full path, replace confirmation. A tree opened from the
-  computer saves straight back to its file (Ctrl+S); a new tree or an example opens the dialog in the library.
-  File → "Open from computer…" (Ctrl+Shift+O) and the gallery button open any `.treegen.json`.
+  computer saves straight back to its file (Ctrl+S). File → "Open from computer…" (Ctrl+Shift+O) and the gallery
+  button open any `.treegen.json`.
+- **Save tree dialog** (`web/src/components/SaveDialog.tsx`, `askSaveTree`): a new tree or an example (and "Save as"
+  of a saved tree, pre-filled with its kind, category and name) files the tree as
+  `<library>/<kind>/<category>/<name>.treegen.json`. Fields: name; **kind** (tree, bush, grass; guessed from the
+  species through the presets' categories and from the name, else tree); **category**, a combobox (native datalist
+  plus chips) over the existing folders of that kind and some suggestions (`CATEGORY_SUGGESTIONS` in `server.py`),
+  where a new name is slugified (`[a-z0-9_]`) and its folder is created by the save; the resulting path; a warning and
+  a confirmation before replacing an existing file. "Other folder…" opens the file dialog above for a free location
+  (an example saved there keeps working as before). Hooks: `data-save="name|kind|category|path|other|cancel|ok"`,
+  `data-save-cat=<category>` on the chips. Over `GET /api/library`.
 - **Saving into another folder** keeps relative references that still resolve (same library); otherwise the server
   copies the referenced textures, manifests (with the maps they list) and meshes into `<new folder>/textures` or
   `/meshes` and rewrites the paths (`localize` in `server.py`); the answer lists `copied`.
-- **Thumbnail sidecar**: every save writes `<name>.treegen.png` (256 px) beside the project about a second later,
-  in a background thread. The gallery uses it, and renders one only when it is missing or older than the project.
-  Rename, move, duplicate and delete carry the sidecar along.
+- **Thumbnails**: every save writes a 256 px PNG about a second later, in a background thread. A project inside the
+  library keeps it at `<library>/thumbnails/<relative path without .treegen.json>.png`; one saved outside the library
+  keeps the sidecar `<name>.treegen.png` beside it. The gallery uses it, and renders one only when it is missing or
+  older than the project. Rename, move, duplicate and delete carry it along (to the new relative place). An old
+  sidecar inside the library is used and moved to `thumbnails/` the first time it is read.
+- **Textures of a tree saved outside the app folder**: the texture picker (and the manifest / mesh path pickers) lists
+  three sources, grouped and labelled: the project's own folder, `<library>/textures/**`, and the app's bundled
+  textures (`samples/`, `textures/` of the app folder). A pick the project can reach by a relative path (inside its
+  folder, or inside the library for a project in the library, or inside the app folder for an app project) stays a
+  relative reference; any other (bundled textures from a saved tree, another place) is copied into
+  `<project folder>/textures/` when picked (a manifest brings the maps it lists), through `POST /api/adopt`.
 
 ### Preferences (localStorage)
 
@@ -82,6 +139,9 @@ layout, one config per viewport (LOD, wireframe, skeleton, vertex channel, view,
 turntable, impostor toggles and debug panels), graph options (snap to grid, minimap, minimap folded, edge style, animated edges, background, node
 previews), the last export choices, gallery view / sort / thumbnail size, inspector options, autosave and recent
 files. The node clipboard is `localStorage["treegen.clip"]`, so copy and paste works between projects and tabs.
+
+Saved dock layouts are files in the library folder (see Dock > Layouts), not preferences; only the layout in use is in
+`treegen.prefs.layout`.
 
 ### Gallery (open / new)
 
@@ -114,18 +174,24 @@ and mesh extensions. All JSON, all through `treegen.api`:
 | `GET /api/browse?dir=&ext=` | one folder for the file dialog → `{dir, parent, missing, dirs, files, places}`; `ext` filters the files (`""` = folders only) |
 | `POST /api/reveal` | `{path}`: shows a folder in the system's file manager |
 | `GET /api/projects` | `.treegen.json` files under the root (Open menu) |
-| `GET /api/gallery` | walks the library; also returns `examples` (the app folder's projects, each with `example: true`) and `exists`. `{root, folders, projects: [{path, name, file, folder, species, modified, bytes, nodes, error?}]}`; skips the usual folders plus `.trash` and `out`; `folders` = folders holding projects, their ancestors and empty folders (sorted); an unreadable project is listed with `error` |
+| `GET /api/library` | the library's kinds for the Save dialog: `{root, exists, kinds: {trees|bushes|grass: {categories: [{name, files}], files, suggestions}}}` (`files` = project names without the extension, to detect a replacement) |
+| `GET /api/layouts` | the saved dock layouts: `{dir, layouts: [{name, file, modified, data}]}` from `<library>/layouts/*.json` (`data` = the file as stored; unreadable files are skipped; the editor validates) |
+| `POST /api/layouts` | `{name, layout}`: stores the JSON object `layout` as `<library>/layouts/<name>.json` (overwrites) → `{name, file, created}`; the name is cleaned to a safe file stem (no `<>:"/\|?*` or control characters, no reserved Windows names, ≤ 60 chars; empty or reserved → 400); a non-object `layout` → 400. The server does not check the layout itself |
+| `POST /api/layouts/delete` / `POST /api/layouts/rename` | `{name}` → `{ok, name}` (404 if missing) / `{name, to}` → `{ok, name, from}` (409 if `to` exists; the `name` key inside the file follows) |
+| `GET /api/gallery` | walks the library; also returns `examples` (the app folder's projects, each with `example: true`) and `exists`. `{root, folders, projects: [{path, name, file, folder, species, modified, bytes, nodes, error?}]}`; skips the usual folders, `out`, dot folders and (at the library root only) `textures`, `exports`, `layouts`, `thumbnails`; `folders` = folders holding projects, their ancestors and empty folders (sorted); an unreadable project is listed with `error` |
 | `GET /api/thumb?path=&size=` / `?preset=&size=` | PNG thumbnail (see Thumbnails); `size` 64–512 (clamped), default 256; `Cache-Control: private, max-age=3600` |
 | `POST /api/upload?name=&project=&kind=` | raw file bytes as the body (not JSON, max 64 MB); `kind` texture (`.png`, PNG signature checked), mesh (`.glb .gltf .obj .fbx`) or manifest (`.json`); written to `<project folder>/textures/` or `/meshes/` (`<root>/uploads/…` without a project); name sanitised (`[A-Za-z0-9._-]`, no leading dot, ≤ 100 chars); same name + same bytes is reused, other bytes get `_2`, `_3`… → `{path (relative to the project folder or root), root_path, bytes, reused}` |
+| `POST /api/texpack?name=&project=` | raw bytes of a texture pack (`.pbrpack` or `.zip`, max 64 MB) as the body; unpacked into `<project folder>/textures/<pack name>/` (`<root>/uploads/textures/…` without a project; zip-slip, member count/size and PNG signature checked) → `{manifest, params, files, name, kind, folder, reused, notes, skipped}` (`manifest` is the material's `pbrgen_manifest`; format in `textures-and-materials.md`) |
 | `POST /api/fs` | `{op, path, to}`; `rename` / `move` / `duplicate` only `.treegen.json` → `.treegen.json` (409 if `to` exists, parents created) → `{ok, path, from, rewritten_paths}`: relative texture, manifest and mesh paths are rewritten (`api.rebase_paths`) when the folder changes, files themselves stay; `delete` moves to `<root>/.trash/<timestamp>_<name>` → `{ok, path, trashed, from}`; `mkdir` (no dot names, no skipped folder names) → `{ok, path, created}` |
-| `GET /api/files?ext=.png,.json&project=` | files for pickers; paths relative to the project's folder when given |
+| `GET /api/files?ext=.png,.json&project=` | files for pickers → `{files, groups, base}`: `groups` = `[{id: "project" \| "library" \| "app", files: [{path, abs}]}]` (each file once, in that order); `path` is what a document may store (relative to the project's folder) or `null` when the project cannot reach it; `abs` is the full path (previews, adopt); `files` = the flat list of the non-null `path`s |
+| `POST /api/adopt` | `{project, source}`: `source` (full path, inside the library or the app folder; a texture, mesh or `*_manifest.json`) is copied into `<project folder>/textures` or `/meshes` (a manifest with the maps it lists; `<root>/uploads/…` without a project), reusing identical files → `{path (relative to the project folder), copied}`; `copied: false` when the project could already reach it |
 | `GET /api/project?path=` / `POST /api/project` | open / save; save validates first and refuses blocking errors. Save body `{path, doc, from}`: when `from` (the file the document came from, `null` = never saved) is present and the folder changes, relative file paths are rewritten → `{path, saved, rewritten, doc?}` (`doc` only when something was rewritten) |
 | `POST /api/new` | a preset document (`{preset}`), not saved |
 | `POST /api/validate` | `{ok, errors, warnings}`, each with node id and param path |
 | `POST /api/build` | `{doc, path, lod}` → `{ok, glb, bytes, stats, warnings, skeleton, server_ms}` or `{ok: false, errors}` |
-| `POST /api/impostor` | `{doc, path}` → `{ok, metadata, base_color, normal_depth, server_ms}`: bakes the impostor as on export (even with `impostor.enabled` off); the ids are blobs |
+| `POST /api/impostor` | `{doc, path, bake}` → `{ok, metadata, base_color, normal_depth, stale, baked, key, server_ms}`: the impostor as on export (even with `impostor.enabled` off), from the bake cache when it can; `stale: true` = the previous bake of an edited tree; `bake: true` bakes now (`impostors.md`, Bake cache); the ids are blobs |
 | `GET /api/blob/<id>?name=` | a result kept in memory (the last 12): build GLBs, impostor atlas PNGs, export downloads; `name` adds `Content-Disposition: attachment` with the sanitised name; `GET /api/glb/<id>` is the same route |
-| `POST /api/export` | `{doc, path, formats, out_dir, textures, delivery, archive}`. `textures: false` → no texture files, materials with factors only, no impostor (`api.export(…, textures=False)`; CLI `export --no-textures`). `atlas: true` packs all materials into one texture set and `cards: {planes, px, only}` adds crossed vegetation cards (`export-options.md`; bad values answer 400). `delivery: "folder"` (default) writes `<library>/exports/<name>/` (or `out_dir`) → `{delivery, out_dir, files, warnings}`; `"download"` exports into `<root>/.cache/tmp/` (removed after) → `{delivery, download (blob id), filename, bytes, files, warnings}`: `archive: "auto"` gives the single file when there is one besides `_export.json`, else `<name>.zip`; `"zip"` always zips (manifest included). Zips are deterministic (sorted, 1980-01-01, deflate) |
+| `POST /api/export` | `{doc, path, formats, out_dir, textures, delivery, archive}`. `textures: false` → no texture files, materials with factors only, no impostor (`api.export(…, textures=False)`; CLI `export --no-textures`). `impostor: true / false` exports the impostor or not, whatever the output node says (left out = as the node says; the dialog's **Include impostor** toggle, `data-export="impostor"`, starts on when the node has it on or it was on in the last export). `atlas: true` packs all materials into one texture set and `cards: {planes, px, only}` adds crossed vegetation cards (`export-options.md`; bad values answer 400). `delivery: "folder"` (default) writes `<library>/exports/<name>/` (or `out_dir`) → `{delivery, out_dir, files, warnings}`; `"download"` exports into `<root>/.cache/tmp/` (removed after) → `{delivery, download (blob id), filename, bytes, files, warnings}`: `archive: "auto"` gives the single file when there is one besides `_export.json`, else `<name>.zip`; `"zip"` always zips (manifest included). Zips are deterministic (sorted, 1980-01-01, deflate) |
 | `POST /api/import` | reads a mesh or a PBRGenerator manifest, returns what was found |
 | `GET /api/file?path=&project=` | serves a file under the root (textures); with `project`, `path` is relative to that project's folder |
 | anything else | static files from `web/dist/` (SPA fallback to `index.html`) |
@@ -141,7 +207,7 @@ textures and alpha masks, 2x2 supersampling, Lambert + ambient light): orthograp
 above, framed to the tree's outline, transparent background, deterministic bytes. The server caches PNGs in
 `<root>/.cache/thumbs/<sha256(file bytes or preset JSON + size + treegen version)>.png` for examples and presets
 (texture edits do not bust it; the editor adds `&v=<modified>`); a saved project uses its sidecar
-`<name>.treegen.png` instead (Files and folders); at most two render at a time. A project that cannot be read or has blocking
+its saved thumbnail instead (`<library>/thumbnails/…`, or the sidecar outside the library; Files and folders); at most two render at a time. A project that cannot be read or has blocking
 errors answers a 1×1 transparent PNG (status 200) with `X-Treegen-Error: <message>`. Sample trees take about
 0.2–0.7 s at 256 px.
 
@@ -175,8 +241,10 @@ front, back, left, right, top, bottom), background, grid, shadows, turntable, wi
 editor asks the server for one build per distinct LOD on screen (`builds: Record<lod, BuildInfo>`, cached per
 document key), so four previews of LOD 0 cost one build.
 
-The LOD selector ends with **Impostor**: the server bakes the impostor (`POST /api/impostor`, seconds; the status
-says "Baking impostor…") only when a preview shows it, and that preview draws it with the shader in
+The bars and the axis gizmo stack in one column (`.vp-top`), so a bar that wraps in a narrow preview pushes the
+rest down. The LOD selector ends with **Impostor**: the server bakes the impostor (`POST /api/impostor`, seconds; the
+status says "Baking impostor…") only when a preview shows it and no bake is cached; after an edit the cached one
+stays and the **Bake impostor again** button (`data-imp="bake"`) is enabled, and that preview draws it with the shader in
 `web/src/impostor.ts` instead of the mesh. Toggles: blend 3 views, parallax, show views, side by side, debug
 (`impostors.md`, Display and Debug panels). `window.__treegenView` (first preview) and `window.__treegenViews[id]` hold the three.js
 objects for the smoke test and console debugging; `window.__treegen` exposes the editor state and `run(commandId)`.
@@ -206,6 +274,7 @@ objects for the smoke test and console debugging; `window.__treegen` exposes the
   already in the project (thumbnails of the files under the project folder). Any image the browser can read (JPEG,
   WebP…) is converted to PNG in the browser (`web/src/upload.ts`) and sent to `POST /api/upload`, which stores it
   in `<project folder>/textures/`. Colour space, channel, normal convention and invert stay per slot.
+- **Import texture pack…** under a PBR material's manifest field (`data-path="import-pack"`, file input `data-pack-input`, `.pbrpack` / `.zip`), or a pack dropped on a material node in the graph: `POST /api/texpack`, then the manifest and the params the pack brings are set in **one** undoable edit and a toast lists what was set.
 - Save as into another folder: the server rewrites the relative texture, manifest and mesh paths
   (`api.rebase_paths`) and returns the rewritten document, so the textures still resolve.
 - Undo / redo (edits to one param within 800 ms merge), autosave (optional, for a project that has a file), recent
@@ -222,7 +291,7 @@ impostor is skipped. Copy CLI gives the same export as a command.
 
 ## Tests
 
-- `web/tests/*.test.ts` (`npm test`, Node's own runner with type stripping): graph edit rules.
+- `web/tests/*.test.ts` (`npm test`, Node's own runner with type stripping): graph edit rules; dock rules (gutter resize, drop targets and highlights, edge docking, default layout, layout files).
 - `scripts/ui_smoke.mjs` (wrapped by `tests/test_ui_smoke.py`, skipped without node, a browser or `web/dist`): starts
   the server and a headless Edge/Chrome through the DevTools protocol (no extra npm package) and drives the editor
   with real mouse and key events: a sample builds, the shell is there, a param edit rebuilds with the loading bar,

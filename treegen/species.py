@@ -676,7 +676,7 @@ def species_document(species_id: str, name: str | None = None, textures_dir: str
         editor["positions"][vid] = [x * 205, -200]
     for x, nid in enumerate(side_row):
         editor["positions"][nid] = [x * 205, 380]
-    doc = new_document(name, spec["seed"], nodes, _edges(*pairs), editor)
+    doc = new_document(name, spec["seed"], nodes, _edges(*pairs), editor, layout=f"species:{species_id}")
     if textures_dir:
         _bind(doc["graph"]["nodes"], spec, textures_dir)
     return doc

@@ -1,4 +1,4 @@
-"""Command line: ``treegen new | validate | nodes | build | export | import | pack | unpack | serve``."""
+"""Command line: ``treegen new | validate | nodes | build | export | import | pack-textures | pack | unpack | serve``."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 import os
 import sys
 
-from . import __version__, api, project
+from . import __version__, api, project, texpack
 
 
 def _load(path: str) -> dict:
@@ -92,7 +92,7 @@ def cmd_export(a) -> int:
     textures = not a.no_textures
     cards = None
     if a.cards:
-        cards = {"planes": a.cards, "px": a.card_px, "only": a.cards_only}
+        cards = {"planes": a.cards, "px": a.card_px, "only": a.cards_only, "back": a.card_back}
     elif a.cards_only:
         print("error: --cards-only needs --cards N", file=sys.stderr)
         return 1
@@ -116,10 +116,35 @@ def cmd_export(a) -> int:
 
 def cmd_import(a) -> int:
     base = os.path.dirname(os.path.abspath(a.project)) if a.project else os.getcwd()
-    if a.path.endswith("_manifest.json"):
+    if a.path.lower().endswith(texpack.EXTENSIONS):
+        try:
+            if a.extract:
+                with open(a.path, "rb") as fh:
+                    info = texpack.import_pack(fh.read(), a.extract, base_dir=a.extract)
+            else:
+                info = texpack.describe_pack(a.path)
+        except (texpack.PackError, OSError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print(json.dumps(info, indent=2))
+    elif a.path.endswith("_manifest.json"):
         print(json.dumps(api.import_manifest_info(os.path.abspath(a.path), base), indent=2))
     else:
         print(json.dumps(api.import_mesh_info(a.path), indent=2))
+    return 0
+
+
+def cmd_pack_textures(a) -> int:
+    material = {k: v for k, v in (("tile_size_m", a.tile_size), ("alpha_mode", a.alpha_mode),
+                                  ("alpha_cutoff", a.alpha_cutoff)) if v is not None}
+    if a.double_sided is not None:
+        material["double_sided"] = a.double_sided == "yes"
+    out = a.out or os.path.splitext(a.manifest)[0].removesuffix("_manifest") + ".pbrpack"
+    try:
+        print(texpack.write_pack(a.manifest, out, kind=a.kind, name=a.name, material=material or None))
+    except (texpack.PackError, OSError, ValueError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -193,13 +218,29 @@ def main(argv: list[str] | None = None) -> int:
                    help="also write vegetation cards: N crossed textured planes (1 = billboard), "
                         "<name>_Card.<ext> + <name>_Card_BaseColor.png / _Normal.png")
     s.add_argument("--card-px", type=int, default=512, help="long side of one card frame in pixels, 128-2048")
+    s.add_argument("--card-back", default="mirror", choices=("mirror", "render"),
+                   help="back of each card plane: mirror the front frame (default) or render its own frame "
+                        "(the plant seen from the other side; 2N frames, single-sided material)")
     s.add_argument("--cards-only", action="store_true", help="write only the card files and the manifest")
     s.set_defaults(func=cmd_export)
 
-    s = sub.add_parser("import", help="inspect a mesh or a PBRGenerator manifest")
+    s = sub.add_parser("import", help="inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip)")
     s.add_argument("path")
     s.add_argument("--project", help="project file the manifest paths are relative to")
+    s.add_argument("--extract", metavar="DIR", help="texture pack: unpack into DIR/<pack name> and print the "
+                   "pbr_material params, instead of only describing it")
     s.set_defaults(func=cmd_import)
+
+    s = sub.add_parser("pack-textures", help="write a .pbrpack from a PBRGenerator manifest and the maps it lists")
+    s.add_argument("manifest", help="<prefix>_manifest.json (the maps sit beside it)")
+    s.add_argument("-o", "--out", help="output file (default: <prefix>.pbrpack beside the manifest)")
+    s.add_argument("--kind", default="generic", choices=texpack.KINDS)
+    s.add_argument("--name", help="pack and material name (default: the manifest's output prefix)")
+    s.add_argument("--tile-size", type=float, help="physical size of one tile in meters")
+    s.add_argument("--alpha-mode", choices=("opaque", "mask"))
+    s.add_argument("--alpha-cutoff", type=float)
+    s.add_argument("--double-sided", choices=("yes", "no"))
+    s.set_defaults(func=cmd_pack_textures)
 
     s = sub.add_parser("pack", help="zip a project and its files into .treegenz")
     s.add_argument("path")

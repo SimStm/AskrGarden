@@ -111,8 +111,81 @@ Leaves: PBRGenerator makes tileable maps, not cut-out atlases. Use it for the no
 albedo and alpha come from the user's image (PBRGenerator's tiling pass off), then point the `opacity` slot at the
 atlas alpha.
 
+One file instead of a folder: a `.pbrpack` bundles the manifest, the maps and the material parameters (tile size, alpha,
+atlas): see "Texture pack" below. The editor imports it from the material's inspector (**Import texture pack…**) or by
+dropping it on the material node.
+
 Later (roadmap `pbrgen-integration`): call PBRGenerator from the editor ("make bark from photo") through its CLI or
 Python API, located with the `TREEGEN_PBRGEN` setting.
+
+## Texture pack (`.pbrpack`)
+
+One file from PBRGenerator that fills a `pbr_material` node in one step: the maps, the manifest and the few material
+parameters a manifest does not carry. Reader, writer and limits: `treegen/texpack.py`. The PBRGenerator side is the
+roadmap item `texture-pack-export` of that repository (it holds a copy of this section).
+
+**Container.** A zip (any `.zip` reader opens it), extension `.pbrpack`, **flat** (or inside one top folder, which is
+stripped): `<prefix>_manifest.json`, every PNG it lists, and `pbrpack.json`. Writers sort the entries, fix the time
+stamps to 1980-01-01 and write no extra attributes, so the same set gives the same bytes. Readers refuse: names that
+are absolute, contain `..`, a drive letter or control characters, sub-folders, links, any member that is not `.png`
+or `.json` (OS clutter such as `__MACOSX/` and notes ending `.md` / `.txt`, e.g. PBRGenerator's
+`<prefix>_IMPORT_NOTES.md`, are skipped), a PNG without the PNG signature, more than 64 members, a member over
+64 MiB or 256 MiB in total (declared and actual sizes must match), two manifests, a version newer than the reader.
+A plain `.zip` holding only a manifest and its maps is accepted (kind `generic`, no descriptor).
+
+**The manifest** is PBRGenerator's own `<prefix>_manifest.json`, unchanged, and stays the source for everything it
+already says: per map the file, channels, bit depth and `color_space` (sRGB for colour, linear for data), the top level
+`normal_convention` (`opengl` / `directx`, also per normal row), `generator`, `physical_scale.tile_size_m` and the
+packed-channel description. Map names the importer fills: `albedo`/`base_color`, `normal`, `roughness`,
+`smoothness` (inverted), `metallic`, `ao`/`occlusion`, `height`, and, for leaf sets, `opacity`, `translucency`,
+`tint_mask`, `emissive` (a gray map reads its R channel; an `RGBA` albedo carries the alpha). `curvature`, `cavity`
+and the like are kept in the folder but fill no slot.
+
+**The descriptor** `pbrpack.json` (all keys but the first three are optional; unknown keys are ignored):
+
+```json
+{
+  "format": "pbrpack",
+  "pack_version": 1,
+  "generator": "pbrgen 2.1.0",
+  "name": "bark_ropes",
+  "kind": "bark",
+  "manifest": "bark_ropes_manifest.json",
+  "material": {
+    "tile_size_m": 0.8,
+    "alpha_mode": "opaque",
+    "alpha_cutoff": 0.5,
+    "double_sided": false,
+    "atlas": [[0.0, 0.0, 0.5, 0.5], [0.5, 0.0, 1.0, 0.5]],
+    "normal_scale": 1.0,
+    "translucency_factor": 0.0
+  }
+}
+```
+
+- `kind`: `bark` | `leaf` | `ground` | `generic` (default). It only chooses defaults: bark and ground are opaque and
+  one-sided; leaf is `mask`, cutoff 0.5, two-sided.
+- `material` keys map one to one to `pbr_material` params (same names and ranges): `tile_size_m` 0.01-100 (physical
+  size of one tile in metres; wins over the manifest's `physical_scale`), `alpha_mode`, `alpha_cutoff` 0-1,
+  `double_sided`, `atlas` (leaf regions `[u0, v0, u1, v1]` in 0-1, v down as in glTF, the leaf base at v1, `u1 > u0`,
+  `v1 > v0`), `normal_scale` 0-4, `translucency_factor` 0-1.
+- `name` names the material and the folder (`[A-Za-z0-9._-]`); `manifest` names the manifest when the zip has more than one.
+- The normal convention and colour spaces are **not** repeated here: the manifest rows are the single source (never
+  guessed). `pack_version` is bumped only when an older reader would misread the pack.
+
+**Import** (`treegen.texpack.import_pack`, `POST /api/texpack`, the editor): the files go to
+`<project folder>/textures/<pack name>/` (`<app folder>/uploads/textures/<pack name>/` for a document that has not been
+saved, like uploads; the same bytes again reuse the folder, other bytes under the same name get `_2`, `_3`) and the
+answer is `{manifest, params, files, name, kind, folder, reused, notes, skipped}`: `manifest` (relative to the
+project folder) is the node's `pbrgen_manifest` and `params` the rest of what the pack sets, in this order of
+precedence: kind defaults, then the descriptor's `material` block, then the tile size (`tile_size_m` with
+`tile_size_from_manifest: false` when the descriptor gave one, else the manifest's value with
+`tile_size_from_manifest: true`). Always set: `name`. Explicit slots already on the node still win over the manifest.
+
+CLI: `treegen import bark.pbrpack` describes a pack without writing (kind, slots, params, files, notes);
+`--extract DIR` unpacks it into `DIR/<pack name>/`; `treegen pack-textures <prefix>_manifest.json [-o f.pbrpack]
+[--kind bark|leaf|ground] [--name N] [--tile-size M] [--alpha-mode mask] [--alpha-cutoff C] [--double-sided yes]`
+writes one (PBRGenerator will write them itself).
 
 ## Atlas and vegetation-card exports
 

@@ -200,7 +200,7 @@ h1, h2, h3, h4, h5, p { margin: 0; }
 .tip { padding: 3px 8px; font-size: 11.5px; border-radius: 5px; z-index: 130; display: flex; gap: 8px; align-items: center; }
 
 /* ---- dock ------------------------------------------------------------------------------------------------------- */
-.dock { flex: 1; min-height: 0; display: flex; padding: 4px; }
+.dock { flex: 1; min-height: 0; display: flex; padding: 4px; position: relative; }
 .dock-split { flex: 1; display: flex; min-width: 0; min-height: 0; }
 .dock-split.col { flex-direction: column; }
 .dock-cell { position: relative; display: flex; min-width: 0; min-height: 0; }
@@ -232,14 +232,9 @@ body.resizing iframe, body.resizing canvas { pointer-events: none; }
 .dock-bodies { position: relative; flex: 1; min-height: 0; }
 .dock-body { position: absolute; inset: 0; overflow: auto; }
 .dock-body[hidden] { display: none; }
-.dock-zones { position: absolute; inset: 0; z-index: 20; }
-.dock-zone { position: absolute; border: 2px dashed transparent; border-radius: 6px; transition: background .1s; }
-.dock-zone.left { left: 0; top: 0; bottom: 0; width: 26%; }
-.dock-zone.right { right: 0; top: 0; bottom: 0; width: 26%; }
-.dock-zone.top { left: 26%; right: 26%; top: 0; height: 30%; }
-.dock-zone.bottom { left: 26%; right: 26%; bottom: 0; height: 30%; }
-.dock-zone.center { left: 26%; right: 26%; top: 30%; bottom: 30%; }
-.dock-zone.over { background: var(--accent-soft); border-color: var(--accent); }
+/* the area a dragged tab would take (one large translucent block, computed from the pointer: see Dock.tsx) */
+.dock-drop { position: absolute; z-index: 40; pointer-events: none; box-sizing: border-box; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 2px solid var(--accent); border-radius: 6px; transition: left .08s, top .08s, width .08s, height .08s; }
+.dock-drop[data-drop-kind="edge"] { background: color-mix(in srgb, var(--accent) 30%, transparent); border-style: dashed; }
 .drag-chip {
   display: inline-flex; align-items: center; padding: 4px 12px; background: var(--panel); border: 1px solid var(--accent);
   border-radius: 6px; box-shadow: var(--shadow); font-size: 12px; cursor: grabbing; white-space: nowrap; width: max-content;
@@ -342,12 +337,19 @@ html[data-theme="light"] .react-flow { --xy-minimap-mask-background-color: #fff9
 .viewport { position: absolute; inset: 0; overflow: hidden; }
 .viewport-canvas { position: absolute; inset: 0; }
 .viewport-canvas canvas { display: block; }
-.vp-bar { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; pointer-events: none; }
-.vp-bar.second { top: 36px; }
+/* the bars and the gizmo stack in one column, so a bar that wraps in a narrow preview pushes the rest down */
+.vp-top { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; flex-direction: column; gap: 5px; pointer-events: none; }
+.vp-top > .axis-gizmo { align-self: flex-end; pointer-events: auto; margin-right: 2px; }
+.vp-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; pointer-events: none; }
 .vp-bar > * { pointer-events: auto; }
 .vp-bar select { background: var(--hud); backdrop-filter: blur(6px); max-width: 118px; }
 .vp-bar label { display: flex; align-items: center; gap: 4px; background: var(--hud); padding: 1px 7px; border-radius: 5px; font-size: 11.5px; }
 .vp-icons { display: flex; gap: 1px; background: var(--hud); backdrop-filter: blur(6px); border-radius: 6px; padding: 1px; margin-left: auto; }
+.object.described .sub { display: block; padding: 3px 0 6px; border-bottom: 1px solid var(--line); }
+.object.described .sub:last-child { border-bottom: 0; }
+.object.described .sub .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.object.described .sub .row > span { font-weight: 600; }
+.field-help { display: block; color: var(--muted); font-size: 11px; line-height: 1.35; margin-top: 2px; }
 .vp-seg { display: inline-flex; align-items: center; gap: 1px; background: var(--hud); backdrop-filter: blur(6px); border-radius: 6px; padding: 1px; }
 .vp-seg .icon-btn { width: 22px; height: 22px; }
 .vp-seg .icon-btn b { font-size: 11px; font-weight: 700; line-height: 1; }
@@ -355,9 +357,8 @@ html[data-theme="light"] .react-flow { --xy-minimap-mask-background-color: #fff9
 .vp-seg .ch-r { color: #ff6b6b; }
 .vp-seg .ch-g { color: #51cf66; }
 .vp-seg .ch-b { color: #4dabf7; }
-.axis-gizmo { position: absolute; top: 66px; right: 8px; cursor: grab; touch-action: none; user-select: none; }
+.axis-gizmo { cursor: grab; touch-action: none; user-select: none; }
 .axis-gizmo:active { cursor: grabbing; }
-.viewport[data-impostor] .axis-gizmo { top: 94px; }
 .axis-gizmo .gz-bg { fill: var(--hud); opacity: 0; transition: opacity 0.12s; }
 .axis-gizmo:hover .gz-bg { opacity: 1; }
 .axis-gizmo line { stroke-width: 2.4; stroke-linecap: round; }
@@ -375,10 +376,14 @@ html[data-theme="light"] .react-flow { --xy-minimap-mask-background-color: #fff9
 .axis-gizmo .gz-y.gz-neg circle { stroke: #7cc644; }
 .axis-gizmo .gz-z.gz-neg circle { stroke: #4c8df6; }
 .axis-gizmo .gz-home circle { fill: var(--muted); }
-.imp-debug { position: absolute; left: 6px; right: 6px; bottom: 56px; display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; pointer-events: none; }
+.imp-debug { position: absolute; left: 6px; right: 6px; bottom: 56px; display: flex; flex-wrap: wrap-reverse; gap: 5px; pointer-events: none; }
 .imp-debug figure { margin: 0; flex: none; background: var(--hud); backdrop-filter: blur(6px); border-radius: 6px; padding: 3px; pointer-events: auto; }
-.imp-debug canvas { display: block; width: 80px; height: 80px; border-radius: 4px; }
+.imp-debug canvas { display: block; width: 104px; height: 104px; border-radius: 4px; }
 .imp-debug figcaption { font-size: 10px; line-height: 1.25; padding: 2px 2px 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.imp-debug figcaption span { color: var(--muted); }
+.bake-btn { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 5px; font-size: 11.5px; background: var(--hud); border: 1px solid transparent; }
+.bake-btn.stale:not(:disabled) { background: var(--accent); color: #fff; }
+.bake-btn:disabled { opacity: 0.6; cursor: default; }
 .status { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 10px; background: var(--hud); font-size: 11px; }
 .status.building { color: var(--warn); }
 .status.ready { color: var(--accent); }
@@ -499,9 +504,12 @@ html[data-theme="light"] .react-flow { --xy-minimap-mask-background-color: #fff9
 .tex-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
 .tex-opts { display: flex; gap: 8px; flex-wrap: wrap; padding: 2px 2px 0; }
 .path-field { display: flex; gap: 4px; }
+.pack-import { margin-top: 4px; }
 .path-field select, .param select { min-width: 0; max-width: 100%; flex: 1; }
 .picker-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .picker-bar .insp-search { flex: 1; }
+.picker-group + .picker-group { margin-top: 14px; }
+.picker-group-title { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted, #8a8a8a); }
 .picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
 .picker-item { flex-direction: column; padding: 6px; gap: 4px; height: auto; font-size: 11px; }
 .picker-item img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; background: repeating-conic-gradient(#8883 0 25%, transparent 0 50%) 0 0 / 12px 12px; }
@@ -583,6 +591,16 @@ html[data-theme="light"] .react-flow { --xy-minimap-mask-background-color: #fff9
 .fd-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 10px; color: var(--muted); }
 .fd-name { display: flex; align-items: center; gap: 8px; flex: 1; color: var(--muted); }
 .fd-name input { flex: 1; min-width: 0; }
+.modal[data-dialog="save-tree"] { width: 600px; }
+.sv { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sv-row { display: grid; grid-template-columns: 90px 1fr; align-items: start; gap: 10px; color: var(--muted); }
+.sv-row > span { padding-top: 5px; }
+.sv-row input { width: 100%; min-width: 0; }
+.sv-cat { display: flex; flex-direction: column; gap: 6px; }
+.sv-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.sv-chips > small { color: var(--muted); margin-right: 4px; }
+.sv-chips .chip-btn small { opacity: 0.6; }
+.sv-path { margin: 0; font-size: 12px; word-break: break-all; }
 @media (max-width: 760px) { .prefs-grid { grid-template-columns: 1fr; } }
 .accents { display: flex; gap: 6px; }
 .accent-dot { width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; }

@@ -186,7 +186,8 @@ def validate_shell(doc: Any) -> list[dict]:
 
 
 def new_document(name: str, seed: int, nodes: list[dict], edges: list[dict], editor: dict | None = None,
-                 export: dict | None = None) -> dict:
+                 export: dict | None = None, layout: str | None = None) -> dict:
+    """A new document. ``layout`` is a key of ``treegen/layouts.json``: tidy editor positions for that document."""
     doc = {
         "format": FORMAT,
         "schema_version": SCHEMA_VERSION,
@@ -199,4 +200,8 @@ def new_document(name: str, seed: int, nodes: list[dict], edges: list[dict], edi
         "export": export or {"default_format": "glb"},
         "editor": editor or {"positions": {}, "viewport": {"x": 0, "y": 0, "zoom": 1}},
     }
+    if layout:
+        from . import layouts
+
+        layouts.apply(doc, layout)
     return doc

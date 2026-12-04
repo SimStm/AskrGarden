@@ -38,6 +38,9 @@ class Param:
     varying: bool = False
     group: str = "main"
     step: float | None = None
+    # for kind "object": one entry per key, each {"name", "kind" (bool/int/float/enum), "label", "help", and
+    # optionally "min", "max", "step", "options"}; the editor draws one labelled control per entry
+    fields: tuple = ()
 
 
 @dataclass
@@ -226,7 +229,7 @@ def describe(spec: NodeSpec) -> dict:
             {"name": p.name, "kind": p.kind, "default": p.default, "min": p.min, "max": p.max, "step": p.step,
              "options": list(p.options), "varying": p.varying, "group": p.group,
              "label": p.label or {"en": p.name.replace("_", " "), "pt": p.name.replace("_", " ")},
-             "help": p.help}
+             "help": p.help, **({"fields": list(p.fields)} if p.fields else {})}
             for p in spec.params
         ],
         "params_schema": {

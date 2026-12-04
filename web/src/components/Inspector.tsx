@@ -8,6 +8,7 @@ import type { Catalog, Issue, Lang, NodeSpec, ParamSpec, TreeDoc } from "../type
 import { IconBtn, Info } from "../ui";
 import { problemOf } from "../validation";
 import { Field } from "./Fields";
+import PackImport from "./PackImport";
 
 const GROUP_ORDER = ["main", "multi-stem", "textures", "lod", "engine", "impostor", "advanced"];
 
@@ -101,6 +102,7 @@ export default function Inspector({
   project,
   errors,
   onParam,
+  onParams,
   onDelete,
   onDuplicate,
 }: {
@@ -111,6 +113,8 @@ export default function Inspector({
   project: string | null;
   errors: Issue[];
   onParam: (id: string, name: string, value: unknown) => void;
+  /** several params of one node in one undoable edit */
+  onParams?: (id: string, patch: Record<string, unknown>) => void;
   onDelete: (ids: string[]) => void;
   onDuplicate: (ids: string[]) => void;
 }) {
@@ -245,6 +249,9 @@ export default function Inspector({
                     </div>
                     <div className="param-field">
                       <Field spec={p} value={value} lang={lang} project={project} image={image} onChange={(v) => onParam(node.id, p.name, v)} />
+                      {p.name === "pbrgen_manifest" && (
+                        <PackImport nodeId={node.id} lang={lang} project={project} onParams={onParams ?? ((id, patch) => Object.entries(patch).forEach(([k, v]) => onParam(id, k, v)))} />
+                      )}
                       {problem && (
                         <div className="field-error" role="alert">
                           {problem}

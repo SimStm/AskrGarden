@@ -6,7 +6,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { FolderOpen, GripVertical, ImageOff, Images, Plus, Search, Settings2, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../api";
+import { api, type PickerFile, type PickerGroup } from "../api";
 import { hexToLinear, linearToHex } from "../color";
 import { domain, t } from "../i18n";
 import type { Lang, ParamSpec } from "../types";
@@ -385,8 +385,45 @@ function JsonField({ value, onChange }: { value: unknown; onChange: (v: unknown)
   );
 }
 
-function ObjectField({ spec, value, onChange }: FieldProps) {
+function ObjectField({ spec, value, lang, onChange }: FieldProps) {
   const obj = { ...((spec.default as object) ?? {}), ...((value as object) ?? {}) } as Record<string, unknown>;
+  if (spec.fields?.length) {
+    // the registry describes each key: a labelled control and its explanation under it
+    return (
+      <div className="object described">
+        {spec.fields.map((f) => {
+          const v = obj[f.name];
+          const set = (n: unknown) => onChange({ ...obj, [f.name]: n });
+          return (
+            <div key={f.name} className="sub" data-object-key={f.name}>
+              <label className="row">
+                <span>{f.label[lang] ?? f.label.en}</span>
+                {f.kind === "bool" ? (
+                  <Toggle checked={!!v} onChange={set} />
+                ) : f.kind === "enum" ? (
+                  <select value={String(v)} onChange={(e) => set(typeof f.options?.[0] === "number" ? +e.target.value : e.target.value)}>
+                    {(f.options ?? []).map((o) => (
+                      <option key={String(o)} value={String(o)}>
+                        {String(o)}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <NumberInput
+                    value={num(v)}
+                    slider={false}
+                    spec={{ kind: f.kind, min: f.min ?? null, max: f.max ?? null, step: f.step ?? null }}
+                    onChange={set}
+                  />
+                )}
+              </label>
+              <small className="field-help">{f.help[lang] ?? f.help.en}</small>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
   return (
     <div className="object">
       {Object.entries(obj).map(([k, v]) => (
@@ -414,52 +451,84 @@ function ObjectField({ spec, value, onChange }: FieldProps) {
 
 // ---- files ------------------------------------------------------------------------------------------------------------
 
-const fileCache = new Map<string, Promise<string[]>>();
-function useFiles(ext: string, project: string | null, enabled = true): string[] {
-  const [files, setFiles] = useState<string[]>([]);
+type FileList = { files: string[]; groups: PickerGroup[] };
+const fileCache = new Map<string, Promise<FileList>>();
+/** The files a picker offers, by source (project folder, library textures, app textures); `files` = the flat list of
+ * those a document can reference directly. */
+function useFileGroups(ext: string, project: string | null, enabled = true): FileList {
+  const [list, setList] = useState<FileList>({ files: [], groups: [] });
   useEffect(() => {
     if (!enabled) return;
     const key = ext + "|" + (project ?? "");
-    if (!fileCache.has(key)) fileCache.set(key, api.files(ext, project ?? undefined).then((r) => r.files).catch(() => []));
+    if (!fileCache.has(key))
+      fileCache.set(
+        key,
+        api
+          .files(ext, project ?? undefined)
+          .then((r) => ({ files: r.files, groups: r.groups ?? [] }))
+          .catch(() => ({ files: [], groups: [] })),
+      );
     let live = true;
-    fileCache.get(key)!.then((f) => live && setFiles(f));
+    fileCache.get(key)!.then((f) => live && setList(f));
     return () => {
       live = false;
     };
   }, [ext, project, enabled]);
-  return files;
+  return list;
+}
+
+/** What to store for a picked file: its relative path, or a copy of it inside the project when it is out of reach. */
+async function resolvePicked(f: PickerFile, project: string | null): Promise<string> {
+  if (f.path !== null) return f.path;
+  const r = await api.adopt(project, f.abs);
+  invalidateFiles();
+  return r.path;
 }
 
 export function invalidateFiles() {
   fileCache.clear();
 }
 
-/** Pick an image that is already in the working folder, from thumbnails. */
-function ImagePicker({ open, onClose, onPick, project, lang }: { open: boolean; onClose: () => void; onPick: (path: string) => void; project: string | null; lang: Lang }) {
-  const files = useFiles(".png,.jpg,.jpeg,.webp", project, open);
+/** Pick an image from thumbnails, grouped by source: the project's folder, the library's textures, the app's. */
+function ImagePicker({ open, onClose, onPick, project, lang }: { open: boolean; onClose: () => void; onPick: (file: PickerFile) => void; project: string | null; lang: Lang }) {
+  const { groups } = useFileGroups(".png,.jpg,.jpeg,.webp", project, open);
   const [q, setQ] = useState("");
-  const hits = useMemo(() => files.filter((f) => f.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 400), [files, q]);
+  const shown = useMemo(
+    () => groups.map((g) => ({ id: g.id, files: g.files.filter((f) => f.abs.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 400) })).filter((g) => g.files.length),
+    [groups, q],
+  );
+  const total = groups.reduce((n, g) => n + g.files.length, 0);
+  const hits = shown.reduce((n, g) => n + g.files.length, 0);
+  const label = (id: PickerGroup["id"]) => t(lang, id === "project" ? "pickSourceProject" : id === "library" ? "pickSourceLibrary" : "pickSourceApp");
   return (
     <Modal open={open} onClose={onClose} title={t(lang, "pickImage")} wide="lg" name="image-picker">
       <div className="picker-bar">
         <Search size={14} />
         <input autoFocus placeholder={t(lang, "search")} value={q} onChange={(e) => setQ(e.target.value)} data-picker="search" />
         <span className="muted">
-          {hits.length} / {files.length}
+          {hits} / {total}
         </span>
       </div>
-      {hits.length === 0 ? (
+      {hits === 0 ? (
         <p className="muted empty-note">{t(lang, "noImages")}</p>
       ) : (
-        <div className="picker-grid">
-          {hits.map((f) => (
-            <button key={f} type="button" className="picker-item" title={f} data-pick={f} onClick={() => onPick(f)}>
-              <img src={api.fileUrl(f, project)} alt="" loading="lazy" />
-              <span>{f.split("/").pop()}</span>
-              <small>{f.split("/").slice(0, -1).join("/") || "."}</small>
-            </button>
-          ))}
-        </div>
+        shown.map((g) => (
+          <section key={g.id} className="picker-group" data-picker-group={g.id}>
+            <h4 className="picker-group-title">{label(g.id)}</h4>
+            <div className="picker-grid">
+              {g.files.map((f) => {
+                const name = (f.path ?? f.abs).split("/");
+                return (
+                  <button key={f.abs} type="button" className="picker-item" title={f.abs} data-pick={f.path ?? f.abs} onClick={() => onPick(f)}>
+                    <img src={api.fileUrl(f.abs)} alt="" loading="lazy" />
+                    <span>{name.pop()}</span>
+                    <small>{name.slice(-2).join("/") || "."}</small>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ))
       )}
     </Modal>
   );
@@ -497,12 +566,19 @@ function TextureField({ spec, value, lang, project, onChange }: FieldProps) {
       setBusy(false);
     }
   };
-  const pick = async (path: string) => {
+  const pick = async (file: PickerFile) => {
     setPicking(false);
-    if (/\.png$/i.test(path)) return setPath(path);
+    if (/\.png$/i.test(file.abs)) {
+      // a file the project can reach by a relative path stays a reference; any other is copied into the project
+      try {
+        return setPath(await resolvePicked(file, project));
+      } catch (e) {
+        return toast((e as Error).message, "error");
+      }
+    }
     // the core reads PNG only: bring other formats in as a PNG copy
-    const blob = await fetch(api.fileUrl(path, project)).then((r) => r.blob());
-    await send(blob, path.split("/").pop() ?? "texture");
+    const blob = await fetch(api.fileUrl(file.abs)).then((r) => r.blob());
+    await send(blob, file.abs.split("/").pop() ?? "texture");
   };
   return (
     <div className="texture" data-texture={spec.name}>
@@ -606,20 +682,35 @@ function TextureField({ spec, value, lang, project, onChange }: FieldProps) {
 function PathField({ spec, value, lang, project, onChange }: FieldProps) {
   const manifest = spec.name === "pbrgen_manifest";
   const ext = manifest ? ".json" : ".glb,.gltf,.obj,.fbx";
-  const all = useFiles(ext, project);
-  const files = manifest ? all.filter((f) => f.endsWith("_manifest.json")) : all;
+  const { groups: all } = useFileGroups(ext, project);
+  const groups = all
+    .map((g) => ({ id: g.id, files: manifest ? g.files.filter((f) => f.abs.endsWith("_manifest.json")) : g.files }))
+    .filter((g) => g.files.length);
   const v = (value as string) ?? "";
-  const list = v && !files.includes(v) ? [v, ...files] : files;
+  const known = groups.some((g) => g.files.some((f) => f.path === v));
+  const pickFile = async (key: string) => {
+    if (!key.startsWith("adopt:")) return onChange(key || null);
+    try {
+      onChange(await resolvePicked({ path: null, abs: key.slice(6) }, project));
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   return (
     <div className="path-field">
-      <select className="file" value={v} onChange={(e) => onChange(e.target.value || null)}>
+      <select className="file" value={v} onChange={(e) => void pickFile(e.target.value)}>
         <option value="">{t(lang, "none")}</option>
-        {list.map((f) => (
-          <option key={f} value={f}>
-            {f}
-          </option>
+        {v && !known && <option value={v}>{v}</option>}
+        {groups.map((g) => (
+          <optgroup key={g.id} label={t(lang, g.id === "project" ? "pickSourceProject" : g.id === "library" ? "pickSourceLibrary" : "pickSourceApp")}>
+            {g.files.map((f) => (
+              <option key={f.abs} value={f.path ?? "adopt:" + f.abs}>
+                {f.path ?? f.abs.split("/").slice(-2).join("/")}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
       <button type="button" className="chip-btn" onClick={() => input.current?.click()} disabled={busy} data-path="browse">

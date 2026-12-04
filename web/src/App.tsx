@@ -40,6 +40,7 @@ import { AboutDialog, ExportDialog, PrefsDialog, ShortcutsDialog } from "./compo
 import Dock, { layoutAfterDrop } from "./components/Dock";
 import { invalidateFiles } from "./components/Fields";
 import { dirName, isAbsPath, joinDir, pickPath } from "./components/FileDialog";
+import { askSaveTree } from "./components/SaveDialog";
 import Gallery from "./components/Gallery";
 import Graph, { type GraphApi } from "./components/Graph";
 import Inspector from "./components/Inspector";
@@ -49,10 +50,25 @@ import type { ImpostorView } from "./components/Viewport";
 import ViewportPanel from "./components/ViewportPanel";
 import * as ops from "./docOps";
 import { t, type StringKey } from "./i18n";
-import { FIXED_PANELS, PRESETS, addPanel, isViewport, loadLayout, nextViewportId, panelsOf, removePanel, setActive, type LayoutNode } from "./layout";
+import { isTexturePack, packParams, toastPackApplied, uploadTexturePack } from "./texpack";
+import {
+  FIXED_PANELS,
+  PRESETS,
+  addPanel,
+  isViewport,
+  layoutFile,
+  loadLayout,
+  nextViewportId,
+  panelsOf,
+  parseLayoutFile,
+  removePanel,
+  setActive,
+  type LayoutDoc,
+  type LayoutNode,
+} from "./layout";
 import { defaultViewport, getPrefs, pushRecent, setPrefs, usePrefs, type ViewportCfg } from "./prefs";
 import type { BuildInfo, Catalog, Issue, TreeDoc } from "./types";
-import { IconBtn, confirmBox, toast } from "./ui";
+import { IconBtn, confirmBox, promptBox, toast } from "./ui";
 import { isImage, uploadTexture } from "./upload";
 import { setValidationLang } from "./validation";
 
@@ -62,13 +78,13 @@ type DialogName = "export" | "prefs" | "shortcuts" | "about" | "palette" | "gall
 const MAX_VIEWPORTS = 6;
 const NO_ISSUES: Issue[] = [];
 const CLIP_KEY = "treegen.clip";
+/** half the size of a node as drawn (flow units, any zoom): a dropped node is centred on the pointer with it */
+const NODE_HALF: [number, number] = [88, 28];
 const QUAD_VIEWS: Record<string, ViewportCfg["view"]> = { "viewport:2": "front", "viewport:3": "right", "viewport:4": "top" };
 
-/** Tabs and zones are found under the pointer; a keyboard drag has no pointer, so it falls back to overlap. */
-const collision: CollisionDetection = (args) => {
-  const hits = pointerWithin(args);
-  return hits.length ? hits : rectIntersection(args);
-};
+/** Tabs are found under the pointer only (a body drop is worked out by the dock from the pointer, see Dock.tsx); a
+ * keyboard drag has no pointer, so it uses overlap. */
+const collision: CollisionDetection = (args) => (args.pointerCoordinates ? pointerWithin(args) : rectIntersection(args));
 
 function readClip(): ops.Clip | null {
   try {
@@ -105,6 +121,10 @@ export default function App() {
   const [maximized, setMaximized] = useState<string | null>(null);
   const [clip, setClip] = useState<ops.Clip | null>(readClip);
   const [drag, setDrag] = useState<{ type: string; label: string } | null>(null);
+  /** the dock layouts saved in the library folder (`<library>/layouts/*.json`), valid ones only */
+  const [savedLayouts, setSavedLayouts] = useState<{ name: string; doc: LayoutDoc }[]>([]);
+  /** the pointer's last real position (client px) while a library node is dragged */
+  const pointer = useRef<[number, number] | null>(null);
 
   const graphApi = useRef<GraphApi | null>(null);
   const past = useRef<TreeDoc[]>([]);
@@ -310,28 +330,36 @@ export default function App() {
   }, [key, lodsKey, path]);
 
   // ---- impostor: baked by the server only while a preview shows it (a bake takes seconds) -------------------------
+  // The server keeps each bake on disk: an edit only marks the shown impostor as stale, and "Bake impostor" in the
+  // preview bakes again (a tree with no bake yet is baked once).
   const impAbort = useRef<AbortController | null>(null);
+  const loadImpostor = async (bake: boolean) => {
+    const d = docRef.current;
+    if (!d) return;
+    impAbort.current?.abort();
+    const ac = new AbortController();
+    impAbort.current = ac;
+    setBaking(true);
+    try {
+      const r = await api.impostor(d, path, bake, ac.signal);
+      if (ac.signal.aborted) return;
+      if (r.ok) {
+        const next = { meta: r.metadata, colorUrl: api.blobUrl(r.base_color), normalDepthUrl: api.blobUrl(r.normal_depth), stale: !!r.stale };
+        // the same atlases again (only the stale mark changed): keep the object, so the preview does not reload them
+        setImp((old) => (old && old.colorUrl === next.colorUrl && old.normalDepthUrl === next.normalDepthUrl && old.stale === next.stale ? old : next));
+      } else setErrors(r.errors ?? []);
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") toast(String((e as Error).message), "error");
+    } finally {
+      if (!ac.signal.aborted) setBaking(false);
+    }
+  };
   useEffect(() => {
     if (!doc || !wantsImpostor) {
       setImp(null);
       return;
     }
-    const timer = window.setTimeout(async () => {
-      impAbort.current?.abort();
-      const ac = new AbortController();
-      impAbort.current = ac;
-      setBaking(true);
-      try {
-        const r = await api.impostor(doc, path, ac.signal);
-        if (ac.signal.aborted) return;
-        if (r.ok) setImp({ meta: r.metadata, colorUrl: api.blobUrl(r.base_color), normalDepthUrl: api.blobUrl(r.normal_depth) });
-        else setErrors(r.errors ?? []);
-      } catch (e) {
-        if ((e as Error).name !== "AbortError") toast(String((e as Error).message), "error");
-      } finally {
-        if (!ac.signal.aborted) setBaking(false);
-      }
-    }, 400);
+    const timer = window.setTimeout(() => void loadImpostor(false), 400);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, wantsImpostor, path]);
@@ -346,12 +374,13 @@ export default function App() {
       const own = p && !example ? p.replace(/\\/g, "/") : null;
       const slug = d.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "tree";
       const appRoot = server.root.replace(/\\/g, "/");
-      p = await pickPath({
-        mode: "save",
-        title: T("saveAs"),
-        dir: own ? (isAbsPath(own) ? dirName(own) : dirName(own) ? joinDir(appRoot, dirName(own)) : appRoot) : "",
-        name: own ? own.split("/").pop()! : `${slug}.treegen.json`,
-        ext: ".treegen.json",
+      // the Save dialog files it in the library (kind, category); "Other folder…" opens the free file dialog
+      p = await askSaveTree({
+        title: own ? T("saveAs") : T("saveTree"),
+        doc: d,
+        name: own ? own.split("/").pop()!.replace(/\.treegen\.json$/i, "") : slug,
+        own: own ? (isAbsPath(own) ? own : joinDir(appRoot, own)) : null,
+        otherDir: own ? (isAbsPath(own) ? dirName(own) : dirName(own) ? joinDir(appRoot, dirName(own)) : appRoot) : "",
       });
       if (!p) return;
     }
@@ -460,6 +489,21 @@ export default function App() {
   const dropFile = async (file: File, nodeId: string | null) => {
     const d = docRef.current;
     if (!d || !catalog) return;
+    if (isTexturePack(file)) {
+      const mat = d.graph.nodes.find((n) => n.id === nodeId && n.type === "pbr_material");
+      if (!mat) return toast(T("dropOnMaterialPack"), "info");
+      setBusyText(T("uploading"));
+      try {
+        const pack = await uploadTexturePack(file, path);
+        if (!pack) return;
+        edit((x) => Object.entries(packParams(pack)).reduce((acc, [k, v]) => ops.setParam(acc, mat.id, k, v), x));
+        toastPackApplied(prefs.lang, mat.id, pack);
+        select([mat.id]);
+      } finally {
+        setBusyText(null);
+      }
+      return;
+    }
     if (!isImage(file)) return toast(T("notAnImage"), "error");
     const node = d.graph.nodes.find((n) => n.id === nodeId);
     const slot = node && ops.specOf(catalog, node.type)?.params.find((p) => p.kind === "texture");
@@ -511,6 +555,109 @@ export default function App() {
     setLayout(PRESETS[name]());
   };
 
+  // ---- saved layouts (<library>/layouts/<name>.json; format in layout.ts) ----------------------------------------------
+  const refreshLayouts = useCallback(async () => {
+    try {
+      const r = await api.layouts();
+      setSavedLayouts(
+        r.layouts.flatMap((x) => {
+          const p = parseLayoutFile(x.data);
+          return p.ok ? [{ name: x.name, doc: p.doc }] : [];
+        }),
+      );
+    } catch {
+      /* no server yet: no saved layouts */
+    }
+  }, []);
+  useEffect(() => {
+    void refreshLayouts();
+  }, [refreshLayouts]);
+  const applyLayoutDoc = (d: LayoutDoc) => {
+    setMaximized(null);
+    if (Object.keys(d.viewports).length) {
+      setPrefs((p) => {
+        const v = { ...p.viewports };
+        for (const [id, raw] of Object.entries(d.viewports)) {
+          try {
+            v[id] = defaultViewport(raw as Partial<ViewportCfg>);
+          } catch {
+            /* a broken preview setting keeps the current one */
+          }
+        }
+        return { viewports: v };
+      });
+    }
+    setLayout(d.layout);
+  };
+  const storeLayout = async (name: string, tree: LayoutNode, viewports: Record<string, unknown>) => {
+    try {
+      if (
+        savedLayouts.some((l) => l.name.toLowerCase() === name.toLowerCase()) &&
+        !(await confirmBox({ title: T("saveLayoutAs"), message: T("layoutReplace"), ok: T("save"), cancel: T("cancel") }))
+      )
+        return;
+      const r = await api.saveLayout(name, layoutFile(name, tree, viewports));
+      toast(`${T("layoutSaved")}: ${r.name}`, "ok");
+      await refreshLayouts();
+    } catch (e) {
+      toast(String((e as Error).message), "error");
+    }
+  };
+  const saveLayoutAs = async () => {
+    const name = await promptBox({ title: T("saveLayoutAs"), message: T("layoutName"), value: "", ok: T("save"), cancel: T("cancel") });
+    if (name?.trim()) await storeLayout(name.trim(), layout, prefs.viewports);
+  };
+  const importLayout = () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      let raw: unknown;
+      try {
+        if (f.size > 1_000_000) throw new Error("too large");
+        raw = JSON.parse(await f.text());
+      } catch {
+        return toast(T("layoutBadJson"), "error");
+      }
+      const r = parseLayoutFile(raw);
+      if (!r.ok) return toast(T(r.error === "version" ? "layoutBadVersion" : r.error === "layout" ? "layoutBadLayout" : "layoutBadFormat"), "error");
+      applyLayoutDoc(r.doc);
+      await storeLayout(r.doc.name, r.doc.layout, r.doc.viewports);
+    };
+    input.click();
+  };
+  const exportLayout = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(layoutFile("Layout", layout, prefs.viewports), null, 2) + "\n"], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "askrgarden.layout.json";
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const renameLayout = async (name: string) => {
+    const to = await promptBox({ title: T("renameLayout"), message: T("layoutName"), value: name, ok: T("ok"), cancel: T("cancel") });
+    if (!to?.trim() || to.trim() === name) return;
+    try {
+      await api.renameLayout(name, to.trim());
+      toast(T("layoutRenamed"), "ok");
+      await refreshLayouts();
+    } catch (e) {
+      toast(String((e as Error).message), "error");
+    }
+  };
+  const deleteLayout = async (name: string) => {
+    if (!(await confirmBox({ title: `${T("deleteLayout")}: ${name}`, message: T("layoutDeleteAsk"), ok: T("delete"), cancel: T("cancel"), danger: true }))) return;
+    try {
+      await api.deleteLayout(name);
+      toast(T("layoutDeleted"), "ok");
+      await refreshLayouts();
+    } catch (e) {
+      toast(String((e as Error).message), "error");
+    }
+  };
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
@@ -534,16 +681,26 @@ export default function App() {
       return;
     }
     if (d?.type === "lib-node" && d.nodeType && graphApi.current) {
-      const ev = e.activatorEvent as Partial<PointerEvent>;
+      // The pointer's real position, tracked by the pointermove listener below. `e.delta` is not used: dnd-kit adds the
+      // scroll its auto-scroll did to the library list (and any ancestor) to it, which moved the drop away from the
+      // pointer. A keyboard drag has no pointer: the dragged item's centre is used.
       const r = e.active.rect.current.translated;
-      const x = typeof ev.clientX === "number" ? ev.clientX + e.delta.x : r ? r.left + r.width / 2 : -1;
-      const y = typeof ev.clientY === "number" ? ev.clientY + e.delta.y : r ? r.top + r.height / 2 : -1;
+      const [x, y] = pointer.current ?? (r ? [r.left + r.width / 2, r.top + r.height / 2] : [-1, -1]);
       if (graphApi.current.contains(x, y)) {
         const [fx, fy] = graphApi.current.screenToFlow(x, y);
-        addNode(d.nodeType, [fx - 85, fy - 20]);
+        addNode(d.nodeType, [fx - NODE_HALF[0], fy - NODE_HALF[1]]); // the node's centre (about 176 x 56 px) under the pointer
       }
     }
   };
+  useEffect(() => {
+    const move = (e: PointerEvent) => (pointer.current = [e.clientX, e.clientY]);
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerdown", move, true);
+    return () => {
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerdown", move, true);
+    };
+  }, []);
 
   // ---- commands (menus, palette, shortcuts) ------------------------------------------------------------------------
   const toggleTheme = () => setPrefs({ theme: document.documentElement.dataset.theme === "light" ? "dark" : "light" });
@@ -590,6 +747,9 @@ export default function App() {
     },
     addViewport: { id: "addViewport", group: G.view, label: T("addViewport"), icon: <Box size={14} />, run: addViewport },
     resetLayout: { id: "resetLayout", group: G.view, label: T("resetLayout"), run: () => applyPreset("default") },
+    saveLayout: { id: "saveLayout", group: T("layout"), label: T("saveLayoutAs") + "…", run: () => void saveLayoutAs() },
+    importLayout: { id: "importLayout", group: T("layout"), label: T("importLayout") + "…", run: importLayout },
+    exportLayout: { id: "exportLayout", group: T("layout"), label: T("exportLayout"), run: exportLayout },
     autoLayout: { id: "autoLayout", group: G.view, label: `${T("autoLayout")} (${T("graph")})`, shortcut: "L", icon: <LayoutGrid size={14} />, run: () => graphApi.current?.layout() },
     fitView: { id: "fitView", group: G.view, label: `${T("fitView")} (${T("graph")})`, shortcut: "F", run: () => graphApi.current?.fit() },
     zoomIn: { id: "zoomIn", group: G.view, label: T("zoomIn"), shortcut: "+", run: () => graphApi.current?.zoom(1) },
@@ -613,8 +773,26 @@ export default function App() {
     label: T(`layout_${name}` as StringKey),
     run: () => applyPreset(name),
   }));
+  const userLayoutCmds: Command[] = savedLayouts.map((l) => ({
+    id: `layout:user:${l.name}`,
+    group: T("layout"),
+    label: l.name,
+    run: () => applyLayoutDoc(l.doc),
+  }));
+  const renameLayoutCmds: Command[] = savedLayouts.map((l) => ({
+    id: `layoutRename:${l.name}`,
+    group: T("layout"),
+    label: `${T("renameLayout")}: ${l.name}`,
+    run: () => void renameLayout(l.name),
+  }));
+  const deleteLayoutCmds: Command[] = savedLayouts.map((l) => ({
+    id: `layoutDelete:${l.name}`,
+    group: T("layout"),
+    label: `${T("deleteLayout")}: ${l.name}`,
+    run: () => void deleteLayout(l.name),
+  }));
   const recentCmds: Command[] = prefs.recent.map((p) => ({ id: `recent:${p}`, group: T("openRecent"), label: p, run: () => openProject(p), menuOnly: true }));
-  const commands: Command[] = [...Object.values(c), ...panelCmds, ...layoutCmds, ...recentCmds];
+  const commands: Command[] = [...Object.values(c), ...panelCmds, ...layoutCmds, ...userLayoutCmds, ...renameLayoutCmds, ...deleteLayoutCmds, ...recentCmds];
   const menus: Menu[] = [
     {
       id: "file",
@@ -628,7 +806,23 @@ export default function App() {
       items: [
         { label: T("panels"), items: panelCmds },
         c.addViewport,
-        { label: T("layout"), items: [...layoutCmds] },
+        {
+          label: T("layout"),
+          items: [
+            ...layoutCmds,
+            ...(userLayoutCmds.length ? (["sep", ...userLayoutCmds] as MenuEntry[]) : []),
+            "sep",
+            c.saveLayout,
+            c.importLayout,
+            c.exportLayout,
+            ...(userLayoutCmds.length
+              ? ([
+                  { label: T("renameLayout"), items: renameLayoutCmds },
+                  { label: T("deleteLayout"), items: deleteLayoutCmds },
+                ] as MenuEntry[])
+              : []),
+          ],
+        },
         c.resetLayout,
         "sep",
         c.autoLayout,
@@ -791,6 +985,7 @@ export default function App() {
           project={path}
           errors={errors}
           onParam={(id, name, value) => edit((d) => ops.setParam(d, id, name, value), `${id}.${name}`)}
+          onParams={(id, patch) => edit((d) => Object.entries(patch).reduce((acc, [k, v]) => ops.setParam(acc, id, k, v), d))}
           onDelete={removeNodes}
           onDuplicate={duplicate}
         />
@@ -810,6 +1005,7 @@ export default function App() {
           failed={status === "error"}
           impostor={imp}
           baking={baking}
+          onBake={() => void loadImpostor(true)}
           lodCount={lodCount}
           lang={lang}
           name={doc.name}
@@ -823,6 +1019,7 @@ export default function App() {
     <DndContext
       sensors={sensors}
       collisionDetection={collision}
+      autoScroll={drag?.type !== "lib-node"}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onDragCancel={() => setDrag(null)}

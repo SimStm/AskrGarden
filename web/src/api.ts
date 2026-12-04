@@ -9,6 +9,10 @@ export interface ImpostorInfo {
   base_color: string;
   normal_depth: string;
   server_ms: number;
+  /** true: this is the previous bake of the project; the document changed since */
+  stale?: boolean;
+  /** true: baked now (false = read from the cache) */
+  baked?: boolean;
 }
 
 export class ApiError extends Error {
@@ -64,6 +68,22 @@ export interface Browse {
   files: { name: string; modified: number; bytes: number }[];
   places: { id: string; path: string; label?: string }[];
 }
+/** one file the pickers offer: `path` is what a document may store (relative to the project folder), null when the
+ * project cannot reach it (it is then copied in by `adopt`); `abs` is its full path (previews, adopt) */
+export interface PickerFile {
+  path: string | null;
+  abs: string;
+}
+export interface PickerGroup {
+  id: "project" | "library" | "app";
+  files: PickerFile[];
+}
+export type LibraryKind = "trees" | "bushes" | "grass";
+export interface LibraryInfo {
+  root: string;
+  exists: boolean;
+  kinds: Record<LibraryKind, { categories: { name: string; files: string[] }[]; files: string[]; suggestions: string[] }>;
+}
 export interface ServerSettings {
   library: string;
   library_default: string;
@@ -94,6 +114,23 @@ export interface ExportOptions {
   cards?: number;
   cardPx?: number;
   cardsOnly?: boolean;
+  /** render the back of each card plane as its own frame instead of mirroring the front */
+  cardBack?: boolean;
+  /** true / false: export the impostor or not, whatever the output node says; left out: as the node says */
+  impostor?: boolean;
+}
+
+/** What `POST /api/texpack` answers: the unpacked pack and how to bind it (paths relative to the project folder). */
+export interface TexturePack {
+  name: string;
+  kind: "bark" | "leaf" | "ground" | "generic";
+  manifest: string;
+  params: Record<string, unknown>;
+  files: string[];
+  folder: string;
+  reused: boolean;
+  notes: string[];
+  skipped: string[];
 }
 
 export const api = {
@@ -107,6 +144,11 @@ export const api = {
   browse: (dir: string, ext: string) => call<Browse>("GET", "/api/browse" + q({ dir: dir || undefined, ext: ext || undefined })),
   /** show a folder in the system's file manager */
   reveal: (path: string) => call<{ ok: boolean; path: string }>("POST", "/api/reveal", { path }),
+  /** the dock layouts saved in `<library>/layouts/` (`data` is the layout file, validated by the editor) */
+  layouts: () => call<{ dir: string; layouts: { name: string; file: string; modified: number; data: unknown }[] }>("GET", "/api/layouts"),
+  saveLayout: (name: string, layout: unknown) => call<{ name: string; file: string; created: boolean }>("POST", "/api/layouts", { name, layout }),
+  deleteLayout: (name: string) => call<{ ok: boolean; name: string }>("POST", "/api/layouts/delete", { name }),
+  renameLayout: (name: string, to: string) => call<{ ok: boolean; name: string; from: string }>("POST", "/api/layouts/rename", { name, to }),
   newDoc: (preset: string, name?: string) => call<{ doc: TreeDoc }>("POST", "/api/new", { preset, name }),
   projects: () => call<{ projects: string[] }>("GET", "/api/projects"),
   gallery: () => call<Gallery>("GET", "/api/gallery"),
@@ -116,7 +158,12 @@ export const api = {
   fs: (op: "rename" | "move" | "duplicate" | "delete" | "mkdir", path: string, to?: string) =>
     call<{ ok: boolean; path: string; trashed?: string }>("POST", "/api/fs", { op, path, to }),
   files: (ext: string, project?: string) =>
-    call<{ files: string[]; base: string }>("GET", "/api/files" + q({ ext, project })),
+    call<{ files: string[]; groups: PickerGroup[]; base: string }>("GET", "/api/files" + q({ ext, project })),
+  /** copy a file the project cannot reach by a relative path into the project's folder; answers the path to store */
+  adopt: (project: string | null, source: string) =>
+    call<{ path: string; copied: boolean }>("POST", "/api/adopt", { project, source }),
+  /** the library's kinds (trees, bushes, grass) with their category folders, for the Save dialog */
+  library: () => call<LibraryInfo>("GET", "/api/library"),
   /** URL of a file of the working folder; with `project`, the path is relative to that project's folder */
   fileUrl: (path: string, project?: string | null) => "/api/file" + q({ path, project: project ?? undefined }),
   upload: async (data: Blob, name: string, project: string | null, kind: "texture" | "mesh" | "manifest") => {
@@ -124,6 +171,13 @@ export const api = {
     const out = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
     if (!res.ok) throw new ApiError(out.error ?? `HTTP ${res.status}`);
     return out as { path: string; root_path: string; bytes: number; reused: boolean };
+  },
+  /** import a texture pack (.pbrpack, or a .zip of a PBRGenerator manifest and its maps); `manifest` and `params` fill a pbr_material */
+  texpack: async (data: Blob, name: string, project: string | null) => {
+    const res = await fetch("/api/texpack" + q({ name, project: project ?? "" }), { method: "POST", body: data });
+    const out = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+    if (!res.ok) throw new ApiError(out.error ?? `HTTP ${res.status}`);
+    return out as TexturePack;
   },
   open: (path: string) => call<{ path: string; doc: TreeDoc; example?: boolean }>("GET", "/api/project" + q({ path })),
   /** `from`: the file the document came from (null: never saved). Relative file paths are rewritten when the folder changes. */
@@ -133,8 +187,9 @@ export const api = {
   build: (doc: TreeDoc, path: string | null, lod: number, signal?: AbortSignal) =>
     call<BuildInfo>("POST", "/api/build", { doc, path, lod }, signal),
   glbUrl: (id: string) => `/api/blob/${id}`,
-  impostor: (doc: TreeDoc, path: string | null, signal?: AbortSignal) =>
-    call<ImpostorInfo>("POST", "/api/impostor", { doc, path }, signal),
+  /** `bake: false` reuses the cached bake (the previous one, marked stale, after an edit); `true` bakes now */
+  impostor: (doc: TreeDoc, path: string | null, bake: boolean, signal?: AbortSignal) =>
+    call<ImpostorInfo>("POST", "/api/impostor", { doc, path, bake }, signal),
   blobUrl: (id: string) => `/api/blob/${id}`,
   downloadUrl: (id: string, name: string) => `/api/blob/${id}` + q({ name }),
   exportTree: (doc: TreeDoc, path: string | null, o: ExportOptions) =>
@@ -147,7 +202,8 @@ export const api = {
       delivery: o.delivery,
       archive: o.archive,
       atlas: !!o.atlas && o.textures,
-      cards: o.cards && o.textures ? { planes: o.cards, px: o.cardPx ?? 512, only: !!o.cardsOnly } : undefined,
+      impostor: o.impostor === undefined ? undefined : o.impostor && o.textures,
+      cards: o.cards && o.textures ? { planes: o.cards, px: o.cardPx ?? 512, only: !!o.cardsOnly, ...(o.cardBack ? { back: "render" } : {}) } : undefined,
     }),
   importFile: (path: string, project: string | null) =>
     call<Record<string, unknown>>("POST", "/api/import", { path, project }),

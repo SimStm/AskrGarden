@@ -96,10 +96,12 @@ Determinism: same document → same atlas bytes (fixed sampling, no random jitte
 - **Editor** (`web/src/impostor.ts`): pick **Impostor** in the viewport's LOD list. The server bakes the atlases
   (`POST /api/impostor`, the same bake as export, even when `impostor.enabled` is off) and the viewport draws them
   on one camera-facing quad with steps 1–4 above: 3-frame blend, virtual projection, one parallax step, alpha test
-  at 0.5, lighting from the baked normals (a simple sun + sky term, no shadows, so it reads a little different
-  from the PBR mesh). Toggles: **Blend 3 views** (off = nearest frame, shows the popping), **Parallax**, **Show
+  at 0.5, lighting from the baked normals. The light is a wrapped sun term plus a sky term and a small sheen
+  (uniform `shade` = ambient, sun, sheen = 0.7, 0.2, 0.06), fitted so the mean colour matches the PBR mesh preview
+  from five camera angles; there are no shadows, so it still reads a little flatter. Toggles: **Blend 3 views** (off = nearest frame, shows the popping), **Parallax**, **Show
   views** (tints each pixel by the frame that won) and **Side by side** (mesh and impostor next to each other).
-  The quad is not cut into strips: the preview only shows the image. Displaying is rendering, not geometry
+  The quad is not cut into strips: the preview only shows the image (Debug draws the strips as a wireframe).
+  Displaying is rendering, not geometry
   building, so it does not break the one-pipeline rule.
 - **Generic viewers** (a GLB opened anywhere): the card shows frame 0 through a normal material; only engines with
   the shader show the full effect.
@@ -107,23 +109,46 @@ Determinism: same document → same atlas bytes (fixed sampling, no random jitte
 ### Debug panels (editor)
 
 With the impostor shown, the **Debug** toggle of a preview (`web/src/components/ImpostorDebug.tsx`) adds five small
-panels that follow the camera, computed in JavaScript with the same maths as the shader, from the baked colour
-atlas (nothing is re-baked):
+panels. They are redrawn on every camera move (also while dragging), computed in JavaScript with the same maths as
+the shader (`gridDirection`, `viewBlend`, `frameBasis`, `stripRows` in `web/src/impostor.ts`), from the baked
+atlases (nothing is re-baked):
 
 | Panel | Shows | Caption |
 | --- | --- | --- |
-| camera | the frame directions seen from above (front = +Z down), the camera and the frames in use | elevation, azimuth, continuous grid coordinates |
-| atlas | the colour atlas with the blended cells tinted by weight | the cells and their weights (%) |
-| frame | the nearest frame | its cell and the largest parallax shift: `tan(angle to that frame) * 0.5`, in % of the frame |
-| overlap | the blended frames' alpha masks, one colour each | texels covered by all / by any, and the number of frames |
-| quad | the card on the screen with the nearest frame inside it | share of the viewport the card covers; share of the card that is opaque |
+| dome | the octahedral grid as a 3D wire dome, the camera on it, the grid triangle in use and the view ray | elevation, azimuth, continuous grid coordinates |
+| atlas | the colour atlas with the blended cells outlined, the triangle between them and the camera point | the cells and their weights (%) |
+| frame | the nearest frame in grey with the parallax shift drawn as arrows | its cell, the angle to it and the largest shift in % of the frame |
+| overlap | the blended frames sampled per ray as the shader does, one colour each, white where all cover | share covered by all frames; the weights |
+| card | the nearest frame with the card's strips over it | share of the viewport the card covers, triangle count, share of the card that is opaque |
 
-The toggle also tints the card's empty (discarded) pixels in the 3D view, so the overdraw is visible.
+The toggle also draws the card of the nearest frame in the 3D view as a cyan wireframe (`cardWireframe`): the strips
+from `strip_bounds`, facing the camera. Overlays must redraw from a pending flag, not by cancelling and requesting
+an animation frame: the viewport's own frame fires `change` first, so cancelling never draws while the camera moves.
+
+### Bake cache (editor)
+
+A bake takes 10 to 25 s, so the server keeps each one in `<library>/.cache/impostors/<key>/` (`base_color.png`,
+`normal_depth.png`, `meta.json`; the newest 24 are kept). The key hashes the document without its `editor` block,
+the size and time of every file it uses (textures, manifests, meshes) and the treegen version. `POST /api/impostor`
+with `bake: false` never re-bakes a tree that has a bake: an exact match is returned, and after an edit the previous
+bake of the same project comes back with `stale: true`. A tree with no bake is baked once. `bake: true` bakes now.
+In the preview the **Bake impostor again** button is enabled only while the shown bake is stale.
 
 ## Node and parameters
 
 `tree_output.impostor`: `enabled`, `grid` (6 / 8 / 12), `layout` (`hemi` / `full`), `frame_px`, `normal_scale`
-(normal/depth atlas size relative to colour), `strips`, `source_lod`, `extra_maps` (mask on/off).
+(normal/depth atlas size relative to colour), `strips`, `source_lod`, `extra_maps` (mask on/off). The registry
+describes each key (`Param.fields`, `IMPOSTOR_FIELDS` in `treegen/nodes/output.py`): label and help in both
+languages, kind and options, and the inspector draws one labelled control with its explanation per key. Any
+`object` param can use `fields` the same way.
+
+## When it is exported
+
+The impostor is baked and written only when one of these holds: `tree_output.impostor.enabled` is on; `api.export(…,
+impostor=True)` (the export dialog's **Include impostor**, `impostor: true` on `POST /api/export`); or `--impostor`
+on the CLI. `impostor=False` leaves it out even when the node has it on; so do `textures=False` and cards-only
+exports. The export result carries a warning when the impostor is left out only because the node has it off, and
+another when a chosen format (FBX, OBJ, USD) gets the atlases but no card. The editor preview always bakes it.
 
 ## Limits and open points
 

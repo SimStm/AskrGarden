@@ -23,14 +23,19 @@ export default function AxisGizmo({ id, lang, onView }: { id: string; lang: Lang
 
   useEffect(() => {
     let raf = 0;
+    let pending = false;
     let bound: ReturnType<typeof viewHandle>;
     const read = () => {
+      pending = false;
       const q = viewHandle(id)?.camera.quaternion;
       if (q) setQuat((old) => (old[0] === q.x && old[1] === q.y && old[2] === q.z && old[3] === q.w ? old : [q.x, q.y, q.z, q.w]));
     };
+    // one pending flag, not cancel-and-request: the viewport's frame callback fires `change` before ours runs,
+    // so cancelling would never let the gizmo draw while the camera moves
     const onChange = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(read);
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(read);
     };
     // the viewport sets its handle in its own effect; wait for it if this one ran first
     const bind = () => {

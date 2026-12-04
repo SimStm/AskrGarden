@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { disposeImpostor, makeImpostor, setImpostorOptions } from "../impostor";
+import { cardWireframe, disposeImpostor, makeImpostor, setImpostorOptions } from "../impostor";
 import type { ImpostorMeta, ImpostorOptions } from "../impostor";
 import type { BuildInfo } from "../types";
 
@@ -12,6 +12,8 @@ export interface ImpostorView {
   meta: ImpostorMeta;
   colorUrl: string;
   normalDepthUrl: string;
+  /** the document changed since this bake */
+  stale?: boolean;
 }
 
 export type ViewName = "persp" | "front" | "back" | "left" | "right" | "top" | "bottom";
@@ -79,6 +81,7 @@ export default function Viewport({
     tree: THREE.Object3D | null;
     lines: THREE.Object3D | null;
     quad: THREE.Mesh | null;
+    card: THREE.LineSegments | null;
     framed: boolean;
     render: () => void;
     grid: THREE.GridHelper;
@@ -143,7 +146,7 @@ export default function Viewport({
       requestAnimationFrame(loop);
     };
     loop();
-    ctx.current = { renderer, scene, camera, controls, tree: null, lines: null, quad: null, framed: false, render, grid, ground, sun };
+    ctx.current = { renderer, scene, camera, controls, tree: null, lines: null, quad: null, card: null, framed: false, render, grid, ground, sun };
     // read-only handles for the UI smoke test and debugging in the browser console
     const w = window as unknown as { __treegenView: unknown; __treegenViews: Record<string, unknown> };
     w.__treegenViews = { ...(w.__treegenViews ?? {}), [id]: ctx.current };
@@ -258,6 +261,7 @@ export default function Viewport({
       (quad) => {
         if (cancelled || !ctx.current) return disposeImpostor(quad);
         drop();
+        if (c.tree) quad.userData.width = new THREE.Box3().setFromObject(c.tree).getSize(new THREE.Vector3()).x;
         setImpostorOptions(quad, optsRef.current);
         quad.userData.compare = false; // the next options effect frames the pair when compare is on
         c.scene.add(quad);
@@ -288,6 +292,42 @@ export default function Viewport({
     }
     c.render();
   }, [opts.blend, opts.parallax, opts.frames, opts.compare, opts.quad]);
+
+  // debug: the wireframe of the card's strips, re-made as the camera turns (the nearest frame changes)
+  useEffect(() => {
+    const c = ctx.current;
+    if (!c || !impostor || !opts.quad) return;
+    const lines = new THREE.LineSegments(
+      new THREE.BufferGeometry(),
+      new THREE.LineBasicMaterial({ color: 0x7fffd4, depthTest: false, transparent: true }),
+    );
+    lines.renderOrder = 20;
+    lines.frustumCulled = false;
+    c.scene.add(lines);
+    c.card = lines;
+    const update = () => {
+      if (!c.quad) return;
+      const shift = (c.quad.material as THREE.ShaderMaterial).uniforms.shift.value as THREE.Vector3;
+      lines.geometry.setAttribute("position", new THREE.BufferAttribute(cardWireframe(impostor.meta, c.camera.position, shift), 3));
+    };
+    c.controls.addEventListener("change", update);
+    const late = window.setTimeout(() => {
+      update();
+      c.render();
+    }, 300);
+    update();
+    c.render();
+    return () => {
+      window.clearTimeout(late);
+      c.controls.removeEventListener("change", update);
+      c.scene.remove(lines);
+      lines.geometry.dispose();
+      (lines.material as THREE.Material).dispose();
+      c.card = null;
+      c.render();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [impostor, opts.quad, opts.compare]);
 
   useEffect(() => {
     const c = ctx.current;

@@ -207,13 +207,13 @@ def test_gallery_lists_projects_folders_and_broken_files(srv):
     assert "samples/textures" not in g["folders"] and g["folders"] == sorted(g["folders"])
 
 
-def test_thumbnail_is_kept_beside_the_project_and_presets_use_the_disk_cache(srv):
+def test_thumbnail_is_kept_in_the_library_thumbnails_folder_and_presets_use_the_disk_cache(srv):
     port, work = srv
     url = f"/api/thumb?path={PROJ}&size=128"
     st, h, png = req(port, "GET", url)
     assert st == 200 and h["content-type"] == "image/png" and h["cache-control"] == "private, max-age=3600"
     assert png_size(png) == (256, 256, 6)  # RGBA; a saved tree keeps one 256 px picture
-    side = work / "samples" / "broadleaf_textured.treegen.png"
+    side = work / "thumbnails" / "samples" / "broadleaf_textured.png"
     assert side.read_bytes() == png
     marker = png + b"kept"  # a marked copy proves the second answer is the kept file, not a new render
     side.write_bytes(marker)
@@ -469,8 +469,8 @@ def test_saving_an_example_into_the_library_copies_its_textures_and_keeps_a_thum
     # saving again in place copies nothing more
     st, res2 = call(port, "POST", "/api/project", {"path": dest, "doc": back["doc"], "from": dest})
     assert st == 200 and res2["copied"] == [] and "doc" not in res2
-    # the thumbnail is written beside the file a moment after the save
-    side = lib / "oaks" / "mine.treegen.png"
+    # the thumbnail is written to <library>/thumbnails/ a moment after the save
+    side = lib / "thumbnails" / "oaks" / "mine.png"
     for _ in range(100):
         if side.is_file():
             break
@@ -485,9 +485,94 @@ def test_saving_an_example_into_the_library_copies_its_textures_and_keeps_a_thum
     assert st == 200 and ex["out_dir"].startswith(lib.resolve().as_posix() + "/exports/")
     copy = (lib / "oaks" / "copy.treegen.json").as_posix()
     st, _ = call(port, "POST", "/api/fs", {"op": "duplicate", "path": dest, "to": copy})
-    assert st == 200 and (lib / "oaks" / "copy.treegen.png").is_file()
+    assert st == 200 and (lib / "thumbnails" / "oaks" / "copy.png").is_file()
     st, res = call(port, "POST", "/api/fs", {"op": "delete", "path": copy})
-    assert st == 200 and not (lib / "oaks" / "copy.treegen.png").exists() and (lib / ".trash").is_dir()
+    assert st == 200 and not (lib / "thumbnails" / "oaks" / "copy.png").exists() and (lib / ".trash").is_dir()
+
+
+def test_library_layout_gallery_skips_support_folders_and_thumbnails_migrate(lib_srv):
+    port, app, lib = lib_srv
+    st, doc = call(port, "GET", f"/api/project?path={PROJ}")
+    dest = (lib / "trees" / "conifer" / "pine.treegen.json").as_posix()
+    st, res = call(port, "POST", "/api/project", {"path": dest, "doc": doc["doc"], "from": doc["path"]})
+    assert st == 200, res
+    st, ly = call(port, "GET", "/api/library")
+    assert st == 200 and ly["root"] == lib.resolve().as_posix() and list(ly["kinds"]) == ["trees", "bushes", "grass"]
+    trees = ly["kinds"]["trees"]
+    assert {"name": "conifer", "files": ["pine"]} in trees["categories"] and "broadleaf" in trees["suggestions"]
+    assert ly["kinds"]["bushes"]["categories"] == [] and ly["kinds"]["grass"]["files"] == []
+    # support folders and dot folders hold no trees; a tree in some other folder is still listed
+    for rel in ("textures/x", "exports/x", "layouts", "thumbnails/y", ".cache/z"):
+        (lib / rel).mkdir(parents=True, exist_ok=True)
+        (lib / rel / "hidden.treegen.json").write_text("{}", encoding="utf-8")
+    (lib / "loose.treegen.json").write_text("{}", encoding="utf-8")
+    st, g = call(port, "GET", "/api/gallery")
+    paths = {c["path"] for c in g["projects"]}
+    assert dest in paths and (lib / "loose.treegen.json").resolve().as_posix() in paths
+    assert not [p for p in paths if "hidden" in p]
+    assert {"trees", "trees/conifer"} <= set(g["folders"])
+    # an old sidecar inside the library is used and moved to thumbnails/ on first read
+    old = lib / "trees" / "conifer" / "pine.treegen.png"
+    new = lib / "thumbnails" / "trees" / "conifer" / "pine.png"
+    for _ in range(100):
+        if new.is_file():
+            break
+        time.sleep(0.1)
+    assert new.is_file()
+    new.replace(old)
+    os.utime(old, None)
+    st, h, png = req(port, "GET", f"/api/thumb?path={dest}")
+    assert st == 200 and png[1:4] == b"PNG"
+    assert new.is_file() and not old.exists()
+    # move carries the thumbnail along, into the same relative place
+    moved = (lib / "trees" / "palm" / "pine.treegen.json").as_posix()
+    st, _ = call(port, "POST", "/api/fs", {"op": "move", "path": dest, "to": moved})
+    assert st == 200
+    assert (lib / "thumbnails" / "trees" / "palm" / "pine.png").is_file() and not new.exists()
+    # a tree saved outside the library keeps a sidecar beside it
+    outside = app.parent / "elsewhere" / "far.treegen.json"
+    st, res = call(port, "POST", "/api/project", {"path": outside.as_posix(), "doc": doc["doc"], "from": doc["path"]})
+    assert st == 200
+    side = outside.with_name("far.treegen.png")
+    for _ in range(100):
+        if side.is_file():
+            break
+        time.sleep(0.1)
+    assert side.is_file() and not (lib / "thumbnails" / "far.png").exists()
+
+
+def test_texture_picker_groups_and_adopt_for_a_tree_outside_the_app_folder(lib_srv):
+    port, app, lib = lib_srv
+    st, doc = call(port, "GET", f"/api/project?path={PROJ}")
+    png = (app / "samples/textures/leaves/leaf_atlas_BaseColor.png").read_bytes()
+    (lib / "textures" / "shared").mkdir(parents=True, exist_ok=True)
+    (lib / "textures" / "shared" / "moss.png").write_bytes(png)
+    proj = (lib / "trees" / "oak" / "mine.treegen.json").as_posix()
+    st, res = call(port, "POST", "/api/project", {"path": proj, "doc": doc["doc"], "from": doc["path"]})
+    assert st == 200
+    st, f = call(port, "GET", "/api/files?ext=.png&project=" + proj)
+    groups = {g["id"]: g["files"] for g in f["groups"]}
+    assert list(groups) == ["project", "library", "app"]
+    mine = [e for e in groups["project"] if e["abs"].endswith("leaf_atlas_BaseColor.png")]
+    assert mine and not mine[0]["path"].startswith("..")
+    # the library's texture is reachable by a relative path, the app's bundled ones are not
+    assert [e["path"] for e in groups["library"]] == ["../../textures/shared/moss.png"]
+    bundled = next(e for e in groups["app"] if e["abs"].endswith("samples/textures/leaves/leaf_atlas_BaseColor.png"))
+    assert bundled["path"] is None
+    assert "../../textures/shared/moss.png" in f["files"] and all(p is not None for p in f["files"])
+    st, ad = call(port, "POST", "/api/adopt", {"project": proj, "source": bundled["abs"]})
+    assert st == 200 and ad["copied"] and not ad["path"].startswith("..")
+    assert (lib / "trees" / "oak" / ad["path"]).is_file()
+    st, ad2 = call(port, "POST", "/api/adopt", {"project": proj, "source": groups["library"][0]["abs"]})
+    assert st == 200 and ad2 == {"path": "../../textures/shared/moss.png", "copied": False}
+    man = app / "samples/textures/bark/bark_ropes_manifest.json"
+    st, ad3 = call(port, "POST", "/api/adopt", {"project": proj, "source": man.as_posix()})
+    assert st == 200 and ad3["copied"] and ad3["path"].endswith("_manifest.json")
+    assert [p for p in (lib / "trees" / "oak" / ad3["path"]).parent.iterdir() if p.suffix == ".png"]
+    st, err = call(port, "POST", "/api/adopt", {"project": proj, "source": (app.parent / "x.png").as_posix()})
+    assert st == 404 or st == 403
+    st, err = call(port, "POST", "/api/adopt", {"project": proj, "source": (app / ".config" / "settings.json").as_posix()})
+    assert st in (400, 404)
 
 
 def test_browse_settings_and_what_the_server_refuses(lib_srv):
@@ -531,3 +616,59 @@ def test_browse_settings_and_what_the_server_refuses(lib_srv):
 def test_documents_folder_exists():
     d = server.documents_dir()
     assert d.is_dir()
+
+
+def test_layouts_save_list_rename_delete(srv):
+    port, work = srv
+    doc = {"format": "treegen-layout", "version": 1, "name": "Mine", "layout": {"kind": "tabs", "id": "g1", "tabs": ["graph"], "active": "graph"}}
+    st, res = call(port, "POST", "/api/layouts", {"name": "Mine", "layout": doc})
+    assert st == 200 and res["name"] == "Mine" and res["created"] is True
+    assert (work / "layouts" / "Mine.json").is_file()
+    st, res = call(port, "POST", "/api/layouts", {"name": "Mine", "layout": doc})
+    assert st == 200 and res["created"] is False  # saving again overwrites
+    st, res = call(port, "GET", "/api/layouts")
+    assert st == 200 and [x["name"] for x in res["layouts"]] == ["Mine"] and res["layouts"][0]["data"] == doc
+    # names are cleaned: no path parts, no reserved characters
+    st, res = call(port, "POST", "/api/layouts", {"name": "../x:y*", "layout": doc})
+    assert st == 200 and res["name"] == "xy"
+    for bad in ("", "   ", "...", "CON"):
+        st, _ = call(port, "POST", "/api/layouts", {"name": bad, "layout": doc})
+        assert st == 400
+    st, _ = call(port, "POST", "/api/layouts", {"name": "ok", "layout": [1]})
+    assert st == 400
+    st, res = call(port, "POST", "/api/layouts/rename", {"name": "Mine", "to": "Other"})
+    assert st == 200 and res["name"] == "Other"
+    st, res = call(port, "POST", "/api/layouts/rename", {"name": "Other", "to": "xy"})
+    assert st == 409
+    st, res = call(port, "GET", "/api/layouts")
+    other = next(x for x in res["layouts"] if x["name"] == "Other")
+    assert other["data"]["name"] == "Other"
+    for name in ("Other", "xy"):
+        st, _ = call(port, "POST", "/api/layouts/delete", {"name": name})
+        assert st == 200
+    st, _ = call(port, "POST", "/api/layouts/delete", {"name": "Other"})
+    assert st == 404
+    st, res = call(port, "GET", "/api/layouts")
+    assert res["layouts"] == []
+
+
+def test_export_impostor_flag(srv):
+    """`impostor` on /api/export: left out = as the output node says (with a warning when that is off), true = bake."""
+    port, work = srv
+    _, opened = call(port, "GET", f"/api/project?path={PROJ}")
+    doc = opened["doc"]
+    imp = next(n for n in doc["graph"]["nodes"] if n["type"] == "tree_output")["params"].setdefault("impostor", {})
+    imp.update({"enabled": False, "grid": 6, "frame_px": 128})
+    st, ex = call(port, "POST", "/api/export", {"doc": doc, "path": PROJ, "formats": ["glb"], "out_dir": "out/imp0"})
+    assert st == 200 and not [f for f in ex["files"] if "Impostor" in f]
+    assert any("impostor not exported" in w["message"] for w in ex["warnings"])
+    st, ex = call(port, "POST", "/api/export", {"doc": doc, "path": PROJ, "formats": ["glb", "obj"],
+                                                "out_dir": "out/imp1", "impostor": True})
+    assert st == 200 and [f for f in ex["files"] if "Impostor" in f]
+    assert any("no card mesh" in w["message"] for w in ex["warnings"])
+    assert "impostor" in json.loads((work / "out" / "imp1" / "broadleaf_textured_export.json").read_text(encoding="utf-8"))
+    st, ex = call(port, "POST", "/api/export", {"doc": doc, "path": PROJ, "formats": ["glb"], "out_dir": "out/imp2",
+                                                "impostor": False})
+    assert st == 200 and not any("impostor" in w["message"] for w in ex["warnings"])
+    st, _ = call(port, "POST", "/api/export", {"doc": doc, "path": PROJ, "formats": ["glb"], "impostor": "yes"})
+    assert st == 400
