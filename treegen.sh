@@ -1,4 +1,3 @@
 #!/bin/sh
-ROOT="$(cd "$(dirname "$0")" && pwd)"
-if [ -x "$ROOT/.venv/bin/python" ]; then PY="$ROOT/.venv/bin/python"; else PY=python3; fi
-PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m treegen "$@"
+# Old name of askrgarden-cli, kept so existing scripts and MCP configurations keep working.
+exec "$(cd "$(dirname "$0")" && pwd)/askrgarden-cli.sh" "$@"

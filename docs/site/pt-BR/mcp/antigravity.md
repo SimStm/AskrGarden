@@ -19,9 +19,9 @@ Os arquivos são `~/.gemini/config/mcp_config.json` (todos os espaços de trabal
 ```json
 {
   "mcpServers": {
-    "treegen": {
-      "command": "/path/to/TreeGenerator/treegen.sh",
-      "args": ["mcp", "--root", "/home/you/trees"]
+    "askrgarden": {
+      "command": "/Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli",
+      "args": ["mcp", "--root", "/Users/you/trees"]
     }
   }
 }
@@ -32,10 +32,9 @@ No Windows:
 ```json
 {
   "mcpServers": {
-    "treegen": {
-      "command": "C:\\path\\to\\TreeGenerator\\.venv\\Scripts\\python.exe",
-      "args": ["-m", "treegen", "mcp", "--root", "C:\\Users\\you\\Trees"],
-      "env": { "PYTHONPATH": "C:\\path\\to\\TreeGenerator" }
+    "askrgarden": {
+      "command": "C:\\Users\\you\\AppData\\Local\\Programs\\AskrGarden\\askrgarden-cli.exe",
+      "args": ["mcp", "--root", "C:\\Users\\you\\Trees"]
     }
   }
 }

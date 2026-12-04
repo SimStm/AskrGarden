@@ -8,7 +8,7 @@
 | **Biblioteca** (padrão `Documents/AskrGarden`) | suas árvores, texturas, exportações, layouts | você |
 
 Mude a biblioteca em **Preferências → Arquivos → Pasta padrão das árvores**, ou, para uma só execução, com
-`treegen serve --library <pasta>`.
+`askrgarden-cli serve --library <pasta>`.
 
 ## Dentro da biblioteca {#library-layout}
 
@@ -67,8 +67,8 @@ mudança, em um projeto que já tem arquivo.
 Um projeto referencia suas texturas; para enviá-lo a alguém, empacote-o:
 
 ```powershell
-.\treegen.cmd pack my.treegen.json                 # grava my.treegenz: o projeto + todo arquivo que ele usa
-.\treegen.cmd unpack my.treegenz -o shared\my      # de volta para uma pasta
+.\askrgarden-cli.cmd pack my.treegen.json                 # grava my.treegenz: o projeto + todo arquivo que ele usa
+.\askrgarden-cli.cmd unpack my.treegenz -o shared\my      # de volta para uma pasta
 ```
 
 Arquivos de fora da pasta do projeto vão para `external/<n>/` dentro do pacote, e o documento é reescrito para

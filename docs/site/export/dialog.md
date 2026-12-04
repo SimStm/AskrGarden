@@ -59,9 +59,9 @@ Zips are deterministic: the same export gives the same zip bytes. The dialog rem
 ## The same export from the command line {#cli}
 
 ```powershell
-.\treegen.cmd export my.treegen.json -f glb,fbx -o out\my                 # two formats, separate textures
-.\treegen.cmd export my.treegen.json -f glb --atlas --impostor            # one atlas, plus the impostor
-.\treegen.cmd export grass.treegen.json -f glb --cards 2 --cards-only     # crossed cards only
+.\askrgarden-cli.cmd export my.treegen.json -f glb,fbx -o out\my                 # two formats, separate textures
+.\askrgarden-cli.cmd export my.treegen.json -f glb --atlas --impostor            # one atlas, plus the impostor
+.\askrgarden-cli.cmd export grass.treegen.json -f glb --cards 2 --cards-only     # crossed cards only
 ```
 
 All options: [`export`](../reference/cli#export).

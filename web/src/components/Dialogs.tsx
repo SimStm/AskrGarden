@@ -45,7 +45,7 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
   const [impChoice, setImpChoice] = useState<boolean | null>(null);
   const withImpostor = o.textures && !(o.cards && o.cardsOnly) && (impChoice ?? (nodeImpostor || o.impostor));
   const cli =
-    `treegen export "${path ?? "<project>.treegen.json"}" -f ${formats.join(",") || "glb"}` +
+    `askrgarden-cli export "${path ?? "<project>.treegen.json"}" -f ${formats.join(",") || "glb"}` +
     (o.delivery === "folder" ? ` -o "${o.outDir || defaultDir}"` : "") +
     (o.textures ? "" : " --no-textures") +
     (o.textures && o.atlas ? " --atlas" : "") +
@@ -558,7 +558,7 @@ export function AboutDialog({ open, lang, onClose, version, root }: { open: bool
           </a>
         </section>
         <p className="muted about-meta">
-          AskrGarden (treegen) {version}
+          AskrGarden {version}
           <br />
           {t(lang, "workingFolder")}: <code>{root}</code>
         </p>

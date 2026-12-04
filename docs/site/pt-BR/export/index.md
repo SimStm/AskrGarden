@@ -74,5 +74,5 @@ O AskrGarden também **lê** GLB, glTF, OBJ e FBX binário, para trazer uma malh
 Uma árvore importada continua sendo uma malha: ela não vira um grafo editável.
 
 ```powershell
-.\treegen.cmd import some_mesh.fbx     # o que uma malha contém
+.\askrgarden-cli.cmd import some_mesh.fbx     # o que uma malha contém
 ```

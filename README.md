@@ -8,7 +8,8 @@
 <p align="center"><strong>Plant a graph. Grow a tree.</strong></p>
 
 A node-based tree generator for game engines and render: a command line and a local web editor with a live 3D
-preview. The command line, the Python package and the project files keep the short name `treegen`.
+preview. The command line is `askrgarden-cli`; the Python package and the project files keep the short name
+`treegen` (`oak.treegen.json`).
 
 > Status (2026-12-04): version 1. Working: the core, the CLI, the web editor, PBR textures, export to GLB/glTF,
 > FBX, OBJ and USD, import of GLB/glTF/OBJ/FBX meshes, LODs with wind data, octahedral impostors, the species
@@ -26,14 +27,16 @@ filled, with the right colour space and normal convention.
 ## Download
 
 Each [release](https://github.com/SimStm/TreeGenerator/releases) has installers for Windows
-(`askrgarden-<v>-windows-x64-setup.exe`: Start menu entry, uninstaller, no administrator needed) and macOS
-(`askrgarden-<v>-macos-arm64.dmg`: drag AskrGarden to Applications), plus a zip per system (Windows x64, Linux x64,
-macOS Apple Silicon) to unzip anywhere, with `SHA256SUMS.txt`. No Python or Node needed.
+(`askrgarden-<v>-windows-x64-setup.exe`: Start menu entry, uninstaller, no administrator needed, `askrgarden-cli` on
+the PATH) and macOS (`askrgarden-<v>-macos-arm64.dmg`: drag AskrGarden to Applications), plus a zip per system
+(Windows x64, Linux x64, macOS Apple Silicon) to unzip anywhere, with `SHA256SUMS.txt`. No Python or Node needed.
+The zips and the disk image carry an `add-to-path` script that puts `askrgarden-cli` on the PATH, and the zips a
+short user README (`packaging/README.md`).
 
 | Program | What it does |
 | --- | --- |
 | `askrgarden` (`askrgarden.exe`) | the editor in its own window (Edge or Chrome in app mode, else your browser); closing the window stops it |
-| `askrgarden-cli` (`askrgarden-cli.exe`) | the command line: everything under [Command line](#command-line), with `askrgarden-cli` in place of `treegen` |
+| `askrgarden-cli` (`askrgarden-cli.exe`) | the command line: everything under [Command line](#command-line) |
 
 The programs are not signed yet: Windows SmartScreen asks once (**More info > Run anyway**), and macOS needs a right
 click > **Open** the first time. Trees, exports and settings live outside the program folder, so a new version can
@@ -47,13 +50,13 @@ Needs Python 3.12+ and, for the editor build, Node 24+. Everything installs insi
 py -3.13 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 cd web; npm install; npm run build; cd ..
-.\treegen.cmd serve --open                                       # editor on http://127.0.0.1:8770
-.\treegen.cmd export samples\broadleaf.treegen.json -f glb -o out\oak   # or from the command line
+.\askrgarden-cli.cmd serve --open                                       # editor on http://127.0.0.1:8770
+.\askrgarden-cli.cmd export samples\broadleaf.treegen.json -f glb -o out\oak   # or from the command line
 .\askrgarden.cmd                                                 # the editor in its own window, as the released program
 ```
 
 `askrgarden.cmd` / `askrgarden.sh` and `askrgarden-cli.cmd` / `askrgarden-cli.sh` run the same entry points as the
-released programs; `treegen.cmd` / `treegen.sh` stay as they were.
+released programs. `treegen.cmd` / `treegen.sh` are old aliases of `askrgarden-cli`, kept for existing scripts.
 
 ## The editor
 
@@ -140,10 +143,10 @@ Every export also writes `<name>_export.json` (files, LODs, materials, what each
 are written beside the model, converted for the target (packed metallic/roughness for glTF, OpenGL normals).
 
 ```powershell
-.\treegen.cmd export my.treegen.json -f glb,fbx -o out\my       # several formats at once
-.\treegen.cmd import some_mesh.fbx                              # what a mesh or PBRGenerator manifest holds
-.\treegen.cmd pack my.treegen.json                              # my.treegenz: the project + every file it uses
-.\treegen.cmd unpack my.treegenz -o shared\my                   # back to a folder
+.\askrgarden-cli.cmd export my.treegen.json -f glb,fbx -o out\my       # several formats at once
+.\askrgarden-cli.cmd import some_mesh.fbx                              # what a mesh or PBRGenerator manifest holds
+.\askrgarden-cli.cmd pack my.treegen.json                              # my.treegenz: the project + every file it uses
+.\askrgarden-cli.cmd unpack my.treegenz -o shared\my                   # back to a folder
 ```
 
 Plain viewers multiply the base colour by the vertex colours, where the wind data lives; turn `wind_data` off in
@@ -152,7 +155,7 @@ installed (not needed normally).
 
 ## Presets and the species library
 
-`treegen new out\my.treegen.json --preset <name>` (or the **Templates** tab of the gallery) starts from one of our
+`askrgarden-cli new out\my.treegen.json --preset <name>` (or the **Templates** tab of the gallery) starts from one of our
 own sample trees; `samples\` holds each as a project, plus `broadleaf_textured` with real textures.
 
 | Preset | What it is | LOD0 triangles |
@@ -214,7 +217,7 @@ OpenGL normals) and written beside the model. Details:
 
 **Texture packs.** A `.pbrpack` is one file holding a PBRGenerator manifest, its maps and the material settings
 (tile size, cutout, two-sided). Import it on a PBR material node (button, or drop the file on the node) and every
-field is filled. `treegen pack-textures <manifest>` makes one from an existing set; PBRGenerator will export them
+field is filled. `askrgarden-cli pack-textures <manifest>` makes one from an existing set; PBRGenerator will export them
 directly (planned there).
 
 **Make textures from the editor.** When PBrokkR (the PBRGenerator checkout) is on this machine, the PBR material
@@ -226,7 +229,7 @@ folder. Details: [`knowledge/product/pbrokkr-integration.md`](knowledge/product/
 
 AskrGarden ships a support package per engine in [`engine/`](engine/): shaders that read the exported wind data and
 show the octahedral impostor, a scene wind control, and an importer that sets an exported tree up. Install one with
-**File > Install engine support…** in the editor, or `treegen engine-package <unity|godot|unreal> <folder>`
+**File > Install engine support…** in the editor, or `askrgarden-cli engine-package <unity|godot|unreal> <folder>`
 (`--zip` saves a zip instead). Details: [`knowledge/product/engine-packages.md`](knowledge/product/engine-packages.md).
 
 ### Unity
@@ -239,7 +242,7 @@ show the octahedral impostor, a scene wind control, and an importer that sets an
   - the **AskrWind** component (`GameObject > AskrGarden > Wind`): direction, strength, gusts, or a Wind Zone;
   - the importer: copy an export folder (model, `<name>_export.json`, textures) into `Assets/` and you get
     materials, the LOD Group with the impostor as the last level, and `<name>_Tree.prefab`.
-- Export for Unity with **FBX** and the impostor: `treegen export oak.treegen.json -f fbx -o out\oak --impostor`.
+- Export for Unity with **FBX** and the impostor: `askrgarden-cli export oak.treegen.json -f fbx -o out\oak --impostor`.
   GLB also works with glTFast (less checked).
 - Without the package: FBX still imports with an LOD Group and base colour / normal maps; switch the leaf material
   to **Cutout**, enable **Mip Maps Preserve Coverage** on the leaf atlas, and the wind data waits for a shader.
@@ -256,7 +259,7 @@ show the octahedral impostor, a scene wind control, and an importer that sets an
 
 ## AI agents (MCP)
 
-`treegen mcp` starts a Model Context Protocol server on stdio, so an AI agent (Claude, Codex, Cursor, OpenCode,
+`askrgarden-cli mcp` starts a Model Context Protocol server on stdio, so an AI agent (Claude, Codex, Cursor, OpenCode,
 Antigravity…) can do what the CLI and the editor do: create and edit graphs, validate, build, export, bake
 impostors, manage the library, install engine packages. It only touches the folders you allow (`--root`,
 `--library`, `--allow`). Client set-up for each harness is in the documentation site; the tools are described in
@@ -273,33 +276,33 @@ cd docs/site; npm install --cache ../../.cache/npm; npm run docs:dev
 ## Command line
 
 ```powershell
-.\treegen.cmd new out\oak.treegen.json --preset broadleaf --seed 7   # a new project from a preset
-.\treegen.cmd validate out\oak.treegen.json                         # errors and warnings (--json for tools)
-.\treegen.cmd build out\oak.treegen.json                            # build and print stats, writes nothing
-.\treegen.cmd export out\oak.treegen.json -f glb,fbx -o out\oak     # glb, gltf, fbx, obj, usda; --all-formats
-.\treegen.cmd export out\oak.treegen.json --impostor                # also bake the impostor
-.\treegen.cmd export out\oak.treegen.json --no-textures             # geometry and plain materials only
-.\treegen.cmd export out\oak.treegen.json --atlas                   # one texture set for all materials
-.\treegen.cmd export out\oak.treegen.json --cards 2 --card-px 512   # plus crossed vegetation cards (--cards-only)
-.\treegen.cmd nodes                                                 # node types (--json: catalog with schemas)
-.\treegen.cmd import bark_manifest.json                             # what a mesh or PBRGenerator manifest holds
-.\treegen.cmd import bark.pbrpack --extract textures\bark           # what a texture pack holds; unpack it
-.\treegen.cmd pack-textures bark_manifest.json --kind bark          # make a .pbrpack from a texture set
-.\treegen.cmd export out\oak.treegen.json --cards 2 --card-back render   # cards with their own back picture
-.\treegen.cmd pack out\oak.treegen.json                             # .treegenz with every file it uses
-.\treegen.cmd unpack oak.treegenz -o shared\oak
-.\treegen.cmd serve --open                                          # the editor (--port, --root, --app, --library, --exit-when-closed)
-.\treegen.cmd engine-package unity D:\MyGame                        # install the Unity package (godot, unreal; --zip, --list)
-.\treegen.cmd mcp --root D:\trees                                   # MCP server for AI agents (--library, --allow)
+.\askrgarden-cli.cmd new out\oak.treegen.json --preset broadleaf --seed 7   # a new project from a preset
+.\askrgarden-cli.cmd validate out\oak.treegen.json                         # errors and warnings (--json for tools)
+.\askrgarden-cli.cmd build out\oak.treegen.json                            # build and print stats, writes nothing
+.\askrgarden-cli.cmd export out\oak.treegen.json -f glb,fbx -o out\oak     # glb, gltf, fbx, obj, usda; --all-formats
+.\askrgarden-cli.cmd export out\oak.treegen.json --impostor                # also bake the impostor
+.\askrgarden-cli.cmd export out\oak.treegen.json --no-textures             # geometry and plain materials only
+.\askrgarden-cli.cmd export out\oak.treegen.json --atlas                   # one texture set for all materials
+.\askrgarden-cli.cmd export out\oak.treegen.json --cards 2 --card-px 512   # plus crossed vegetation cards (--cards-only)
+.\askrgarden-cli.cmd nodes                                                 # node types (--json: catalog with schemas)
+.\askrgarden-cli.cmd import bark_manifest.json                             # what a mesh or PBRGenerator manifest holds
+.\askrgarden-cli.cmd import bark.pbrpack --extract textures\bark           # what a texture pack holds; unpack it
+.\askrgarden-cli.cmd pack-textures bark_manifest.json --kind bark          # make a .pbrpack from a texture set
+.\askrgarden-cli.cmd export out\oak.treegen.json --cards 2 --card-back render   # cards with their own back picture
+.\askrgarden-cli.cmd pack out\oak.treegen.json                             # .treegenz with every file it uses
+.\askrgarden-cli.cmd unpack oak.treegenz -o shared\oak
+.\askrgarden-cli.cmd serve --open                                          # the editor (--port, --root, --app, --library, --exit-when-closed)
+.\askrgarden-cli.cmd engine-package unity D:\MyGame                        # install the Unity package (godot, unreal; --zip, --list)
+.\askrgarden-cli.cmd mcp --root D:\trees                                   # MCP server for AI agents (--library, --allow)
 ```
 
-On macOS / Linux use `./treegen.sh` the same way. The released `askrgarden-cli` takes the same commands.
+On macOS / Linux use `./askrgarden-cli.sh` the same way. The released `askrgarden-cli` takes the same commands.
 
 ## Feedback
 
 **Help > Leave your feedback** sends a note to the author: kind (bug, feature, …), 1 to 5 stars and comments, with
-your name and e-mail. It is the only time AskrGarden talks to the internet, and only when you press **Send**; the
-dialog lists what is sent ([details](knowledge/product/feedback.md)).
+your name and e-mail. It is the only time AskrGarden talks to the internet, and only when you press **Send**
+([details](knowledge/product/feedback.md)).
 
 ## Known limitations
 

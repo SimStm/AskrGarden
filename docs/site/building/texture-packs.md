@@ -52,9 +52,9 @@ message lists what was set.
 ### From the command line {#cli}
 
 ```powershell
-.\treegen.cmd import bark.pbrpack                              # describe it, write nothing
-.\treegen.cmd import bark.pbrpack --extract textures           # unpack into textures\<pack name>\
-.\treegen.cmd pack-textures bark_manifest.json --kind bark --tile-size 0.8   # make a pack from a set
+.\askrgarden-cli.cmd import bark.pbrpack                              # describe it, write nothing
+.\askrgarden-cli.cmd import bark.pbrpack --extract textures           # unpack into textures\<pack name>\
+.\askrgarden-cli.cmd pack-textures bark_manifest.json --kind bark --tile-size 0.8   # make a pack from a set
 ```
 
 ### What a pack may not contain {#safety}
@@ -72,8 +72,8 @@ and imports it as above. PBrokkR is found, first hit wins, in: the path saved in
 `../pbr-generator`).
 
 ```powershell
-.\treegen.cmd pbrgen                                            # where PBrokkR was found, and its version
-.\treegen.cmd make-textures photos\oak_bark.jpg --kind bark --project my.treegen.json
+.\askrgarden-cli.cmd pbrgen                                            # where PBrokkR was found, and its version
+.\askrgarden-cli.cmd make-textures photos\oak_bark.jpg --kind bark --project my.treegen.json
 ```
 
 The new set goes to `<project folder>/textures/<name>/`. See [`make-textures`](../reference/cli#make-textures) for

@@ -73,3 +73,45 @@ def test_installers_match_the_workflow():
     assert 'name="AskrGarden.app"' in spec and "VERSION" in spec
     assert "release/askrgarden-${VERSION}-macos-arm64.dmg" in workflow
     assert "path: release/*\n" in workflow and 'gh release create "v${VERSION}" release/*' in workflow
+
+
+def test_downloads_carry_the_user_readme_and_the_path_scripts():
+    """The zips get packaging/README.md (no source, build or licence notes) and the add-to-PATH script; the installer
+    has the PATH task; the dmg has the script as a .command."""
+    workflow = _read(".github", "workflows", "release.yml")
+    iss = _read("packaging", "askrgarden.iss")
+    readme = _read("packaging", "README.md")
+    assert 'cp packaging/README.md "dist/${name}/README.md"' in workflow
+    assert "cp README.md" not in workflow and "LICENSE" not in workflow
+    for word in ("git clone", "pip install", "npm ", "License", "Licença", ".venv", "pytest"):
+        assert word not in readme, word
+    assert "askrgarden-cli" in readme and "add-to-path" in readme and "# AskrGarden (português)" in readme
+    assert 'Name: "addtopath"' in iss and "ChangesEnvironment=yes" in iss and "usPostUninstall" in iss
+    assert "Flags: unchecked" not in iss.split('Name: "addtopath"')[1].splitlines()[0]  # ticked by default
+    assert 'cp packaging/add-to-path.sh "dmg/Add askrgarden-cli to PATH.command"' in workflow
+    assert "cp packaging/add-to-path.cmd" in workflow and "cp packaging/add-to-path.sh" in workflow
+    with open(os.path.join(ROOT, "packaging", "add-to-path.cmd"), "rb") as f:
+        assert b"\r\n" in f.read()  # cmd.exe needs CRLF
+
+
+def test_add_to_path_sh_adds_and_removes_one_line(tmp_path):
+    import shutil
+
+    sh = shutil.which("sh")
+    if not sh:
+        pytest.skip("no sh")
+    app = tmp_path / "app"
+    app.mkdir()
+    shutil.copy(os.path.join(ROOT, "packaging", "add-to-path.sh"), app)
+    (app / "askrgarden-cli").write_text("#!/bin/sh\necho ok\n", newline="\n")
+    os.chmod(app / "askrgarden-cli", 0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".bashrc").write_text("keep me", newline="\n")
+    env = {**os.environ, "HOME": str(home)}
+    for _ in range(2):
+        subprocess.run([sh, str(app / "add-to-path.sh")], env=env, check=True, capture_output=True)
+    rc = (home / ".bashrc").read_text()
+    assert rc.startswith("keep me\n") and rc.count("added by AskrGarden") == 1
+    subprocess.run([sh, str(app / "add-to-path.sh"), "--remove"], env=env, check=True, capture_output=True)
+    assert (home / ".bashrc").read_text() == "keep me\n"

@@ -55,9 +55,9 @@ que pode ser desfeita. Uma mensagem lista o que foi definido.
 ### Pela linha de comando {#cli}
 
 ```powershell
-.\treegen.cmd import bark.pbrpack                              # describe it, write nothing
-.\treegen.cmd import bark.pbrpack --extract textures           # unpack into textures\<pack name>\
-.\treegen.cmd pack-textures bark_manifest.json --kind bark --tile-size 0.8   # make a pack from a set
+.\askrgarden-cli.cmd import bark.pbrpack                              # describe it, write nothing
+.\askrgarden-cli.cmd import bark.pbrpack --extract textures           # unpack into textures\<pack name>\
+.\askrgarden-cli.cmd pack-textures bark_manifest.json --kind bark --tile-size 0.8   # make a pack from a set
 ```
 
 ### O que um pacote não pode conter {#safety}
@@ -75,8 +75,8 @@ caminho salvo nas configurações do editor, a variável de ambiente `TREEGEN_PB
 repositório (`../PBRGenerator`, `../PBrokkR`, `../pbr-generator`).
 
 ```powershell
-.\treegen.cmd pbrgen                                            # where PBrokkR was found, and its version
-.\treegen.cmd make-textures photos\oak_bark.jpg --kind bark --project my.treegen.json
+.\askrgarden-cli.cmd pbrgen                                            # where PBrokkR was found, and its version
+.\askrgarden-cli.cmd make-textures photos\oak_bark.jpg --kind bark --project my.treegen.json
 ```
 
 O novo conjunto vai para `<pasta do projeto>/textures/<nome>/`. Veja [`make-textures`](../reference/cli#make-textures)

@@ -58,7 +58,7 @@ No arguments.
 
 **List node types** · read-only
 
-Lists every node type of the tree graph with its category, one-line summary, input and output ports (typed: skeleton, foliage, volume, mesh, material) and how many parameters it has. A tree is a graph: generators (trunk, branches, space_colonization) make a skeleton of stems, modifiers (bend, prune, wobble, radius_rule) reshape it, meshers (bark_mesher, leaf_mesher) turn it into meshes, pbr_material adds materials and tree_output gathers everything for export. Use describe_node for the parameters of one type. Same data as `treegen nodes`. Read-only.
+Lists every node type of the tree graph with its category, one-line summary, input and output ports (typed: skeleton, foliage, volume, mesh, material) and how many parameters it has. A tree is a graph: generators (trunk, branches, space_colonization) make a skeleton of stems, modifiers (bend, prune, wobble, radius_rule) reshape it, meshers (bark_mesher, leaf_mesher) turn it into meshes, pbr_material adds materials and tree_output gathers everything for export. Use describe_node for the parameters of one type. Same data as `askrgarden-cli nodes`. Read-only.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ Lists every node type of the tree graph with its category, one-line summary, inp
 
 **Describe a node type** · read-only
 
-Full description of one node type: its ports and every parameter with kind (float, int, bool, enum, string, path, list, vec3, texture, object), default, minimum, maximum, enum options, whether it is 'varying' (accepts a number, {value, variance} or {curve, domain}), group, and help text in English and Portuguese. Read it before set_params or add_node so that values are valid. Lengths are meters, angles degrees. Same data as `treegen nodes -v` and the node catalog resource. Read-only.
+Full description of one node type: its ports and every parameter with kind (float, int, bool, enum, string, path, list, vec3, texture, object), default, minimum, maximum, enum options, whether it is 'varying' (accepts a number, {value, variance} or {curve, domain}), group, and help text in English and Portuguese. Read it before set_params or add_node so that values are valid. Lengths are meters, angles degrees. Same data as `askrgarden-cli nodes -v` and the node catalog resource. Read-only.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
@@ -116,7 +116,7 @@ Lists the sample projects that ship with treegen (samples/ and the textured spec
 
 **Create a project from a preset** · may overwrite or delete
 
-Writes a new .treegen.json from a preset or species (see list_presets), the same as `treegen new`. The project is a complete, valid, buildable graph (colour materials, no textures). Refuses to replace an existing file unless overwrite is true. Next: read_project / set_params to tune it, build_project, render_preview, export_project.
+Writes a new .treegen.json from a preset or species (see list_presets), the same as `askrgarden-cli new`. The project is a complete, valid, buildable graph (colour materials, no textures). Refuses to replace an existing file unless overwrite is true. Next: read_project / set_params to tune it, build_project, render_preview, export_project.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
@@ -142,7 +142,7 @@ Reads a project file. view=summary (default) lists node ids, types, which params
 
 **Validate a project** · read-only
 
-Checks a project file like `treegen validate`: document shell, node types, parameter types and ranges, port names and value types, required inputs, cycles, tree_output presence, absolute paths. Returns blocking errors (each with node id and param path) and warnings (mostly nodes that do not reach tree_output). A project with errors cannot be built or exported. Read-only, never fails because the project is invalid: read ok and errors.
+Checks a project file like `askrgarden-cli validate`: document shell, node types, parameter types and ranges, port names and value types, required inputs, cycles, tree_output presence, absolute paths. Returns blocking errors (each with node id and param path) and warnings (mostly nodes that do not reach tree_output). A project with errors cannot be built or exported. Read-only, never fails because the project is invalid: read ok and errors.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
@@ -258,7 +258,7 @@ Generic fallback edit: applies RFC 6902 JSON Patch operations (add, remove, repl
 
 **Build and report stats** · read-only
 
-Evaluates the graph for every LOD and reports what the tree is, like `treegen build`: height, crown radius and trunk radius in meters, bounds, stem count, leaf cards, triangles and vertices per LOD with screen sizes, material names and build warnings. Writes no files. Use it after edits to check size and budget; use export_project to get files. Errors if the project has blocking validation errors. The impostor is not baked unless impostor is true (slow: seconds).
+Evaluates the graph for every LOD and reports what the tree is, like `askrgarden-cli build`: height, crown radius and trunk radius in meters, bounds, stem count, leaf cards, triangles and vertices per LOD with screen sizes, material names and build warnings. Writes no files. Use it after edits to check size and budget; use export_project to get files. Errors if the project has blocking validation errors. The impostor is not baked unless impostor is true (slow: seconds).
 
 | Argument | Type | What it does |
 | --- | --- | --- |
@@ -281,7 +281,7 @@ Renders a PNG picture of the tree so you can look at it: one orthographic three-
 
 **Export model files** · may overwrite or delete
 
-Builds the tree and writes engine-ready files, like `treegen export`: GLB/glTF, FBX (binary 7.4), OBJ+MTL and USDA, every LOD, with wind vertex data, PBR textures bound to bark and leaves, and a &lt;name&gt;_export.json manifest. Options: atlas merges all materials into one material and texture set (one mesh per LOD); cards adds crossed textured vegetation planes (planes 1 = billboard; cards.only writes just those); impostor bakes the billboard atlas as the last LOD (default: as the tree_output node says; baking takes seconds); textures=false writes no texture files (factors only, no impostor). Units are meters, +Y up (writers convert per format). Overwrites files of the same name in out_dir. Default out_dir: &lt;root&gt;/out/exports/&lt;project name&gt;.
+Builds the tree and writes engine-ready files, like `askrgarden-cli export`: GLB/glTF, FBX (binary 7.4), OBJ+MTL and USDA, every LOD, with wind vertex data, PBR textures bound to bark and leaves, and a &lt;name&gt;_export.json manifest. Options: atlas merges all materials into one material and texture set (one mesh per LOD); cards adds crossed textured vegetation planes (planes 1 = billboard; cards.only writes just those); impostor bakes the billboard atlas as the last LOD (default: as the tree_output node says; baking takes seconds); textures=false writes no texture files (factors only, no impostor). Units are meters, +Y up (writers convert per format). Overwrites files of the same name in out_dir. Default out_dir: &lt;root&gt;/out/exports/&lt;project name&gt;.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
@@ -301,7 +301,7 @@ Builds the tree and writes engine-ready files, like `treegen export`: GLB/glTF, 
 
 **Inspect a mesh, manifest or texture pack** · may overwrite or delete
 
-Inspects a file without changing any project, like `treegen import`: a mesh (.glb .gltf .obj .fbx) -&gt; vertices, triangles, bounds; a PBRGenerator &lt;prefix&gt;_manifest.json -&gt; the material slots it maps to; a .pbrpack / .zip texture pack -&gt; name, kind and the pbr_material params it would set. With extract (packs only) the pack is unpacked into extract/&lt;pack name&gt; and the params to put on a pbr_material node are returned.
+Inspects a file without changing any project, like `askrgarden-cli import`: a mesh (.glb .gltf .obj .fbx) -&gt; vertices, triangles, bounds; a PBRGenerator &lt;prefix&gt;_manifest.json -&gt; the material slots it maps to; a .pbrpack / .zip texture pack -&gt; name, kind and the pbr_material params it would set. With extract (packs only) the pack is unpacked into extract/&lt;pack name&gt; and the params to put on a pbr_material node are returned.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
@@ -313,7 +313,7 @@ Inspects a file without changing any project, like `treegen import`: a mesh (.gl
 
 **Write a .pbrpack texture pack** · may overwrite or delete
 
-Bundles a PBRGenerator &lt;prefix&gt;_manifest.json and the maps it lists (they sit beside it) into one .pbrpack zip, like `treegen pack-textures`, with an optional material descriptor (tile size in meters, alpha mode, cutoff, double sided). Deterministic bytes.
+Bundles a PBRGenerator &lt;prefix&gt;_manifest.json and the maps it lists (they sit beside it) into one .pbrpack zip, like `askrgarden-cli pack-textures`, with an optional material descriptor (tile size in meters, alpha mode, cutoff, double sided). Deterministic bytes.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
@@ -330,7 +330,7 @@ Bundles a PBRGenerator &lt;prefix&gt;_manifest.json and the maps it lists (they 
 
 **Bundle a project into .treegenz** · may overwrite or delete
 
-Zips a project and every texture, manifest and mesh it references into one .treegenz file you can move to another computer, like `treegen pack`. Missing files are skipped with a note on stderr.
+Zips a project and every texture, manifest and mesh it references into one .treegenz file you can move to another computer, like `askrgarden-cli pack`. Missing files are skipped with a note on stderr.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
@@ -341,7 +341,7 @@ Zips a project and every texture, manifest and mesh it references into one .tree
 
 **Unpack a .treegenz bundle** · may overwrite or delete
 
-Unzips a .treegenz into a folder and returns the project file inside, like `treegen unpack`. Unsafe paths in the archive are refused.
+Unzips a .treegenz into a folder and returns the project file inside, like `askrgarden-cli unpack`. Unsafe paths in the archive are refused.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
@@ -354,7 +354,7 @@ Unzips a .treegenz into a folder and returns the project file inside, like `tree
 
 **Check for PBRGenerator** · read-only
 
-Reports whether the sibling tool PBRGenerator (makes PBR texture sets from photos) is installed and found, its version, the command used, the texture kinds and the defaults each kind implies. Same as `treegen pbrgen`. Call it before make_textures; when found is false the message says how to point treegen at it (the editor setting or the TREEGEN_PBRGEN environment variable). Read-only.
+Reports whether the sibling tool PBRGenerator (makes PBR texture sets from photos) is installed and found, its version, the command used, the texture kinds and the defaults each kind implies. Same as `askrgarden-cli pbrgen`. Call it before make_textures; when found is false the message says how to point treegen at it (the editor setting or the TREEGEN_PBRGEN environment variable). Read-only.
 
 No arguments.
 
@@ -362,7 +362,7 @@ No arguments.
 
 **Make a PBR texture set from an image** · may overwrite or delete
 
-Runs PBRGenerator on an image (a photo, or a height or normal map) and unpacks the resulting PBR set into &lt;project folder&gt;/textures/&lt;name&gt;/ (or out/&lt;name&gt;/), like `treegen make-textures`. Returns the manifest and the pbr_material params that bind the set (feed them to set_params on a pbr_material node). Slow: seconds to minutes. Needs PBRGenerator (check pbrgen_status). Overwrites a set of the same name.
+Runs PBRGenerator on an image (a photo, or a height or normal map) and unpacks the resulting PBR set into &lt;project folder&gt;/textures/&lt;name&gt;/ (or out/&lt;name&gt;/), like `askrgarden-cli make-textures`. Returns the manifest and the pbr_material params that bind the set (feed them to set_params on a pbr_material node). Slow: seconds to minutes. Needs PBRGenerator (check pbrgen_status). Overwrites a set of the same name.
 
 | Argument | Type | What it does |
 | --- | --- | --- |

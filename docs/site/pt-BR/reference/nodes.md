@@ -5,7 +5,7 @@ title: Referência dos nodes
 # Referência dos nodes
 
 ::: info
-Esta página é gerada a partir do registro de nodes por `scripts/docs_nodes.py`. O editor mostra os mesmos nomes e explicações no painel Propriedades (o botão de informação ao lado de cada campo) e na dica de cada node no painel Nodes. Na linha de comando: `treegen nodes -v --lang pt` ou `treegen nodes --json`.
+Esta página é gerada a partir do registro de nodes por `scripts/docs_nodes.py`. O editor mostra os mesmos nomes e explicações no painel Propriedades (o botão de informação ao lado de cada campo) e na dica de cada node no painel Nodes. Na linha de comando: `askrgarden-cli nodes -v --lang pt` ou `askrgarden-cli nodes --json`.
 :::
 
 Cada node abaixo lista as suas portas (o que recebe e o que entrega) e os seus parâmetros. O nome do parâmetro em negrito é o que o editor mostra; a chave em código é o que o arquivo `.treegen.json` guarda.

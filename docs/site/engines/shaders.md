@@ -39,10 +39,10 @@ The editor's **File > Install engine support…** copies the package of an engin
 the project folder, or tick **Save as a zip file instead**. The command line does the same:
 
 ```sh
-treegen engine-package --list
-treegen engine-package unity D:/Projects/MyGame
-treegen engine-package godot D:/Projects/MyGodotGame
-treegen engine-package unreal D:/Projects/MyUnrealGame --zip
+askrgarden-cli engine-package --list
+askrgarden-cli engine-package unity D:/Projects/MyGame
+askrgarden-cli engine-package godot D:/Projects/MyGodotGame
+askrgarden-cli engine-package unreal D:/Projects/MyUnrealGame --zip
 ```
 
 | Engine | Installs as | A project is recognised by |

@@ -70,7 +70,7 @@ function Counter({ value, limit }: { value: string; limit: number }) {
   );
 }
 
-export default function FeedbackDialog({ open, lang, version, onClose }: { open: boolean; lang: Lang; version: string; onClose: () => void }) {
+export default function FeedbackDialog({ open, lang, onClose }: { open: boolean; lang: Lang; onClose: () => void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [kind, setKind] = useState<FeedbackType>("general");
@@ -246,7 +246,6 @@ export default function FeedbackDialog({ open, lang, version, onClose }: { open:
             </label>
           </>
         )}
-        <p className="muted fb-privacy">{t(lang, "feedbackPrivacy").replace("{version}", version)}</p>
         {note && (
           <p className="error-line" data-feedback="note">
             {note}

@@ -17,7 +17,7 @@ Same design as PBrokkR's (sibling repository), adapted to AskrGarden's Vite edit
 | `askrgarden-cli` | `treegen/desktop.py` `cli_main` | yes | `treegen/cli.py` under the program name `askrgarden-cli` (new, validate, export, import, serve, mcp, engine-package, …) |
 
 From source the same entry points run through `askrgarden.cmd` / `askrgarden.sh` (pythonw, no console on Windows)
-and `askrgarden-cli.cmd` / `askrgarden-cli.sh`. `treegen.cmd` / `treegen.sh` / `python -m treegen` stay as they
+and `askrgarden-cli.cmd` / `askrgarden-cli.sh`. `treegen.cmd` / `treegen.sh` (now aliases of `askrgarden-cli`) and `python -m treegen` stay as they
 were; MCP set-ups and scripts that call them keep working. `--version` prints `AskrGarden <version>` under any name.
 
 ### Window lifecycle (`askrgarden`)
@@ -79,8 +79,10 @@ Manual only (`workflow_dispatch`, input `bump`: patch / minor / major). Nothing 
    (Windows and Linux, with `TREEGEN_SKIP_UI_SMOKE=1`: the browser smoke test runs on a developer machine before each
    commit); PyInstaller; smoke test (`--version` equals `AskrGarden <v>`, `new`, `validate`, a GLB + FBX `export`,
    `engine-package --list`); the installer (below), installed and checked on the runner; zip
-   `askrgarden-<v>-<platform>.zip` holding the folder `askrgarden-<v>-<platform>/` plus README and CHANGELOG; all
-   uploaded as a workflow artifact.
+   `askrgarden-<v>-<platform>.zip` holding the folder `askrgarden-<v>-<platform>/` plus the user README
+   (`packaging/README.md`, copied as `README.md`) and the add-to-PATH script; all uploaded as a workflow artifact.
+   The repository's README, CHANGELOG and licence are not shipped: the repository is private, so the download
+   carries only how to use the program (owner's request, 2026-12-04).
 3. **release**, only when every build passed: `release.py apply` again, commit `Release v<v>` to the branch the
    workflow ran on (when anything changed), annotated tag `v<v>`, push both, then `gh release create` with the
    installers, the zips, `SHA256SUMS.txt` and the CHANGELOG section of `<v>` as notes (`release.py notes`).
@@ -101,12 +103,26 @@ The workflow checks each installer before release: Windows installs silently (`/
 runner's temp folder, runs the installed `askrgarden-cli --version`, uninstalls and checks the folder is gone; macOS
 mounts the `.dmg` and runs `--version`, `new` and a GLB `export` from the app inside it. Linux keeps the zip only.
 
+## The command line on the PATH
+
+| Download | How | Checked by the workflow |
+| --- | --- | --- |
+| Windows installer | task `addtopath` (ticked by default): `[Code]` in `askrgarden.iss` appends `{app}` to `HKCU\Environment\Path` (HKLM for an all-users install) as `REG_EXPAND_SZ`, once; unticking it on an upgrade or uninstalling removes it. `ChangesEnvironment=yes` tells running programs | silent install puts the folder on the user PATH; uninstall takes it out |
+| Windows zip | `add-to-path.cmd` (`/remove`): reads and writes `HKCU\Environment\Path` raw (`DoNotExpandEnvironmentNames`), so `%VAR%` entries survive, then a dummy `SetEnvironmentVariable` broadcasts the change | add and remove on the runner |
+| macOS disk image | `Add askrgarden-cli to PATH.command`, a copy of `add-to-path.sh`: finds `AskrGarden.app` in `/Applications` or `~/Applications` (never the mounted image) | from the mounted image, with a fake home: `zsh -l` then runs `askrgarden-cli --version` |
+| macOS / Linux zip | `add-to-path.sh` (`--remove`): adds the script's own folder | add and remove with a fake home |
+
+The shell script writes one line ending with the marker `# askrgarden-cli (added by AskrGarden)` to the start-up
+files (macOS `~/.zprofile` + `~/.bash_profile` if present; Linux `~/.profile` + `~/.bashrc` / `~/.zshrc` if
+present); running it again replaces the line, `--remove` deletes it. No symlink in `/usr/local/bin`: that needs an
+administrator password on Apple Silicon Macs.
+
 Tests: `tests/test_release.py` (bump, first-release rule, numeric tag order, CHANGELOG rewrite and notes; the
 installer script, the spec and the workflow agree on names and the fixed `AppId`),
 `tests/test_feedback.py` (presence, the two entry points, `serve --exit-when-closed`).
 
 ## Open points
 
-Code signing (SmartScreen / Gatekeeper warnings), file association and a PATH entry from the installer, a Linux
+Code signing (SmartScreen / Gatekeeper warnings), file association, a Linux
 package, auto-update, and opening the Linux and macOS builds on a desktop are not done: roadmap item
 `recheck-in-future/desktop-app`.

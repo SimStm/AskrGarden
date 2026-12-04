@@ -7,19 +7,19 @@ tags: [product, mcp, agents, cli]
 
 # MCP server
 
-`treegen mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin / stdout so an AI
+`askrgarden-cli mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin / stdout so an AI
 agent (Claude Desktop, Claude Code, an IDE agent) can do what the CLI and the editor do: create a tree from a
 preset, edit its node graph, look at a preview, read the numbers, and export GLB / glTF / FBX / OBJ / USDA.
 
 It is a thin wrapper over `treegen.api` and the helpers the CLI uses (rule: `knowledge/rules/one-pipeline.md`). It
 holds no geometry code and **no state between calls**: every tool takes the project file path and reads or writes
-the file, so the same document gives the same bytes as `treegen export`. Standard library only, no `mcp` SDK, no
+the file, so the same document gives the same bytes as `askrgarden-cli export`. Standard library only, no `mcp` SDK, no
 network access. Code: `treegen/mcp_server.py`. Tests: `tests/test_mcp.py`.
 
 ## Start it
 
 ```
-treegen mcp [--root DIR] [--library DIR] [--allow DIR ...]
+askrgarden-cli mcp [--root DIR] [--library DIR] [--allow DIR ...]
 ```
 
 | Flag | Meaning |
@@ -28,7 +28,7 @@ treegen mcp [--root DIR] [--library DIR] [--allow DIR ...]
 | `--library DIR` | The user library folder (saved trees). Default: the editor's saved setting, else `Documents/AskrGarden`. |
 | `--allow DIR` | One more folder the tools may read and write. Repeatable. |
 
-Launchers: `treegen.cmd mcp ...` (Windows), `./treegen.sh mcp ...` (macOS / Linux). Nothing is printed to stdout
+Launchers: `askrgarden-cli.cmd mcp ...` (Windows), `./askrgarden-cli.sh mcp ...` (macOS / Linux). Nothing is printed to stdout
 except JSON-RPC messages; logs and stray prints go to stderr. The process ends when stdin closes.
 
 Protocol: newline-delimited JSON-RPC 2.0 (UTF-8, one message per line). Revision `2026-07-28` (every request
@@ -56,7 +56,7 @@ message that says how to fix the call. Protocol errors (unknown tool or method, 
 - No network access, no shell, no other program is started, except `make_textures`, which runs the PBRGenerator
   checkout the owner configured (the editor setting or `TREEGEN_PBRGEN`) on an image inside the allowed folders.
 - Exports overwrite files of the same name in the output folder (default `<root>/out/exports/<project name>`).
-- The server is local and single-user, like `treegen serve`: it has no authentication. Start it only from the
+- The server is local and single-user, like `askrgarden-cli serve`: it has no authentication. Start it only from the
   client you trust, and keep `--allow` narrow.
 
 ## Tools
@@ -67,12 +67,12 @@ Editing tools save the file and return the validation of the result (`ok`, `erro
 | Tool | Purpose | Main arguments | Result |
 | --- | --- | --- | --- |
 | `workspace_info` | Folders it may touch, library, samples, formats, version | none | folders, `export_formats`, counts |
-| `list_nodes` | Node types with category, summary and ports (`treegen nodes`) | `category`, `language` | `nodes[]`, `categories`, `value_types` |
+| `list_nodes` | Node types with category, summary and ports (`askrgarden-cli nodes`) | `category`, `language` | `nodes[]`, `categories`, `value_types` |
 | `describe_node` | One node type: ports and every parameter (kind, default, range, options, help en / pt) | `type`, `language` | `params[]`, ports, `value_hint` |
 | `list_presets` | Base presets and ~40 species for `new_project` | `category`, `kind`, `language` | `presets[]`, `categories` |
-| `new_project` | Write a project from a preset (`treegen new`) | `path`, `preset`, `name`, `seed`, `overwrite` | summary + validation |
+| `new_project` | Write a project from a preset (`askrgarden-cli new`) | `path`, `preset`, `name`, `seed`, `overwrite` | summary + validation |
 | `read_project` | Summary, one node in detail, or the full document | `path`, `view`, `node` | nodes, edges, or `document` |
-| `validate_project` | Check a project (`treegen validate`) | `path` | `ok`, `errors[]`, `warnings[]` |
+| `validate_project` | Check a project (`askrgarden-cli validate`) | `path` | `ok`, `errors[]`, `warnings[]` |
 | `save_project` | Write a full document, or copy a project / sample (rebases texture paths) | `path`, `doc` or `copy_from`, `name`, `overwrite`, `allow_invalid` | validation, `notes` |
 | `set_params` | Set node parameters, checked against the registry; `null` resets | `path`, `node`, `params` | `set`, `reset_to_default`, validation |
 | `add_node` | Add an unconnected node | `path`, `type`, `id`, `params` | node id, ports, validation |
@@ -81,17 +81,17 @@ Editing tools save the file and return the validation of the result (`ok`, `erro
 | `remove_node` | Delete a node and its edges | `path`, `node`, `force` | `removed_node`, `removed_connections` |
 | `set_project_settings` | Name, seed, export defaults | `path`, `name`, `seed`, `export` | validation |
 | `apply_patch` | RFC 6902 JSON Patch on the document, all or nothing | `path`, `operations`, `dry_run` | `saved`, validation |
-| `build_project` | Evaluate all LODs; height, crown, bounds, triangles per LOD, warnings (`treegen build`) | `path`, `impostor` | stats, `lods[]`, `materials`, `warnings` |
+| `build_project` | Evaluate all LODs; height, crown, bounds, triangles per LOD, warnings (`askrgarden-cli build`) | `path`, `impostor` | stats, `lods[]`, `materials`, `warnings` |
 | `render_preview` | PNG picture (orthographic three-quarter view, transparent background) | `path`, `size`, `save_to` | image content + metadata |
-| `export_project` | Write GLB / glTF / FBX / OBJ / USDA with textures, atlas, cards, impostor (`treegen export`) | `path`, `formats`, `all_formats`, `out_dir`, `textures`, `atlas`, `cards`, `impostor`, `fbx_via` | `files[]`, `warnings`, stats |
-| `import_info` | Inspect a mesh, a PBRGenerator manifest or a `.pbrpack` / `.zip` pack; optionally extract it (`treegen import`) | `path`, `project`, `extract` | `kind`, `info` |
-| `pack_textures` | Write a `.pbrpack` from a PBRGenerator manifest (`treegen pack-textures`) | `manifest`, `out`, `kind`, `name`, `tile_size_m`, `alpha_mode`, `alpha_cutoff`, `double_sided` | `path`, `bytes` |
-| `pack_project` | Zip a project and its files into `.treegenz` (`treegen pack`) | `path`, `out` | `path`, `bytes` |
-| `unpack_project` | Unzip a `.treegenz` (`treegen unpack`) | `path`, `out` | `project`, `folder` |
+| `export_project` | Write GLB / glTF / FBX / OBJ / USDA with textures, atlas, cards, impostor (`askrgarden-cli export`) | `path`, `formats`, `all_formats`, `out_dir`, `textures`, `atlas`, `cards`, `impostor`, `fbx_via` | `files[]`, `warnings`, stats |
+| `import_info` | Inspect a mesh, a PBRGenerator manifest or a `.pbrpack` / `.zip` pack; optionally extract it (`askrgarden-cli import`) | `path`, `project`, `extract` | `kind`, `info` |
+| `pack_textures` | Write a `.pbrpack` from a PBRGenerator manifest (`askrgarden-cli pack-textures`) | `manifest`, `out`, `kind`, `name`, `tile_size_m`, `alpha_mode`, `alpha_cutoff`, `double_sided` | `path`, `bytes` |
+| `pack_project` | Zip a project and its files into `.treegenz` (`askrgarden-cli pack`) | `path`, `out` | `path`, `bytes` |
+| `unpack_project` | Unzip a `.treegenz` (`askrgarden-cli unpack`) | `path`, `out` | `project`, `folder` |
 | `list_library` | Projects in the user library | `query`, `limit` | `projects[]`, `total`, `truncated` |
 | `list_samples` | Bundled sample projects (read-only) | `query`, `limit` | `projects[]`, `note` |
-| `pbrgen_status` | Is PBRGenerator found, which version (`treegen pbrgen`) | none | `found`, `version`, `kinds`, `error` |
-| `make_textures` | Make a PBR texture set from an image with PBRGenerator (`treegen make-textures`) | `image`, `kind`, `name`, `project`, `out`, `input_kind`, `preset`, `size`, `tile_size_m`, `seam_mode`, `normal_strength`, `timeout` | `manifest`, `params`, `files`, `folder` |
+| `pbrgen_status` | Is PBRGenerator found, which version (`askrgarden-cli pbrgen`) | none | `found`, `version`, `kinds`, `error` |
+| `make_textures` | Make a PBR texture set from an image with PBRGenerator (`askrgarden-cli make-textures`) | `image`, `kind`, `name`, `project`, `out`, `input_kind`, `preset`, `size`, `tile_size_m`, `seam_mode`, `normal_strength`, `timeout` | `manifest`, `params`, `files`, `folder` |
 
 Resources: `treegen://guide` (workflow and conventions), `treegen://nodes/catalog` (full node catalog),
 `treegen://nodes/{type}` (template, one node type), `treegen://schema/project` (JSON Schema) and
@@ -106,35 +106,39 @@ reports the impostor).
 
 ## Client config
 
-Most clients take the same stdio entry: a command and its arguments. Use the absolute path of the launcher in this
-repository, and set `--root` to the folder the agent should work in.
+Most clients take the same stdio entry: a command and its arguments. Use the absolute path of the released
+`askrgarden-cli` (a real executable, so clients that start commands without a shell can run it), and set `--root`
+to the folder the agent should work in. When the installer or an `add-to-path` script put it on the PATH, the bare
+name `askrgarden-cli` also works in clients that read the PATH.
 
-Windows:
+Windows (per-user install):
 
 ```json
 {
   "mcpServers": {
-    "treegen": {
-      "command": "G:\\path\\to\\TreeGenerator\\treegen.cmd",
+    "askrgarden": {
+      "command": "C:\\Users\\you\\AppData\\Local\\Programs\\AskrGarden\\askrgarden-cli.exe",
       "args": ["mcp", "--root", "C:\\Users\\you\\Trees"]
     }
   }
 }
 ```
 
-macOS / Linux:
+macOS:
 
 ```json
 {
   "mcpServers": {
-    "treegen": {
-      "command": "/path/to/TreeGenerator/treegen.sh",
-      "args": ["mcp", "--root", "/home/you/trees", "--allow", "/home/you/game/Assets/Trees"]
+    "askrgarden": {
+      "command": "/Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli",
+      "args": ["mcp", "--root", "/Users/you/trees", "--allow", "/Users/you/game/Assets/Trees"]
     }
   }
 }
 ```
 
-Claude Code: `claude mcp add treegen -- /path/to/TreeGenerator/treegen.sh mcp --root /home/you/trees`.
-Without the launcher: `"command": "<repo>/.venv/Scripts/python.exe", "args": ["-m", "treegen", "mcp"]` with
-`PYTHONPATH` set to the repository folder.
+Claude Code: `claude mcp add askrgarden -- /Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli mcp --root
+/Users/you/trees`. From a source checkout: `<repo>/askrgarden-cli.sh`, or on Windows `"command":
+"<repo>/.venv/Scripts/python.exe", "args": ["-m", "treegen", "mcp"]` with `PYTHONPATH` set to the repository folder
+(the `.cmd` launchers are batch files some clients cannot start). `treegen.cmd` / `treegen.sh` in older set-ups
+still work: they are aliases of `askrgarden-cli`.

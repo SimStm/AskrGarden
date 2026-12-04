@@ -1,6 +1,6 @@
 @tool
 extends RefCounted
-## Shared logic of the AskrGarden import helper. Reads <name>_export.json (written by `treegen export`), creates the
+## Shared logic of the AskrGarden import helper. Reads <name>_export.json (written by `askrgarden-cli export`), creates the
 ## shader materials, assigns them by material name, and sets the visibility ranges (LOD switches) and the impostor.
 ## Used by askr_import.gd (an EditorScenePostImport) and askr_fix_scene.gd (an EditorScript for an already imported
 ## scene). It works on ImporterMeshInstance3D (post-import) and on MeshInstance3D (finished scene) alike.
@@ -23,7 +23,7 @@ const SLOT_UNIFORMS := {
 static func build(root: Node, sidecar_path: String, addon_dir: String) -> PackedStringArray:
 	var msgs := PackedStringArray()
 	if not FileAccess.file_exists(sidecar_path):
-		msgs.append("AskrGarden: %s not found; nothing done. Export with `treegen export` and keep the file next to the GLB." % sidecar_path)
+		msgs.append("AskrGarden: %s not found; nothing done. Export with `askrgarden-cli export` and keep the file next to the GLB." % sidecar_path)
 		return msgs
 	var side = JSON.parse_string(FileAccess.get_file_as_string(sidecar_path))
 	if typeof(side) != TYPE_DICTIONARY:

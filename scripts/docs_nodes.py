@@ -28,7 +28,7 @@ CHROME = {
         "title": "Node reference",
         "generated": "This page is generated from the node registry by `scripts/docs_nodes.py`. The editor shows the "
         "same labels and help in the Properties panel (the info button beside each field) and in the tooltip of each "
-        "node in the Nodes panel. From the command line: `treegen nodes -v` or `treegen nodes --json`.",
+        "node in the Nodes panel. From the command line: `askrgarden-cli nodes -v` or `askrgarden-cli nodes --json`.",
         "intro": "Each node below lists its ports (what it receives and what it gives) and its parameters. The "
         "parameter name in bold is what the editor shows; the key in code is what the `.treegen.json` file stores.",
         "types": "Value types on links",
@@ -62,7 +62,7 @@ CHROME = {
         "title": "Referência dos nodes",
         "generated": "Esta página é gerada a partir do registro de nodes por `scripts/docs_nodes.py`. O editor mostra "
         "os mesmos nomes e explicações no painel Propriedades (o botão de informação ao lado de cada campo) e na dica "
-        "de cada node no painel Nodes. Na linha de comando: `treegen nodes -v --lang pt` ou `treegen nodes --json`.",
+        "de cada node no painel Nodes. Na linha de comando: `askrgarden-cli nodes -v --lang pt` ou `askrgarden-cli nodes --json`.",
         "intro": "Cada node abaixo lista as suas portas (o que recebe e o que entrega) e os seus parâmetros. O nome do "
         "parâmetro em negrito é o que o editor mostra; a chave em código é o que o arquivo `.treegen.json` guarda.",
         "types": "Tipos de valor nas ligações",

@@ -4,12 +4,13 @@ Agent-facing guide for this repository. Read it whole before changing anything. 
 (`@AGENTS.md`), so edits go here.
 
 **AskrGarden** (formerly TreeGenerator; slogan "Plant a graph. Grow a tree.") is **a node-based tree generator for
-game engines and render.** The product name is AskrGarden; the CLI, the Python package, the launchers and the file
-extensions keep the short name `treegen` (`.treegen.json`, `.treegenz`), so existing projects and scripts work
-unchanged. A tree is a graph of nodes (trunk, branches, leaves,
+game engines and render.** The product name is AskrGarden and the command line is `askrgarden-cli` (from a checkout:
+`askrgarden-cli.cmd` / `.sh`); the Python package and the file extensions keep the short name `treegen`
+(`.treegen.json`, `.treegenz`), so existing projects work unchanged. `treegen.cmd` / `.sh` remain only as old
+aliases of `askrgarden-cli`: docs, UI and examples name `askrgarden-cli`. A tree is a graph of nodes (trunk, branches, leaves,
 meshers, PBR materials, output) saved as one JSON document (`.treegen.json`). A headless Python core evaluates the
 graph into meshes and writes GLB/glTF, FBX, OBJ and USD, with PBR textures bound to bark and leaves. Front ends: a
-CLI, a local web editor (React Flow graph + three.js preview), an MCP server (`treegen mcp`), engine packages for
+CLI, a local web editor (React Flow graph + three.js preview), an MCP server (`askrgarden-cli mcp`), engine packages for
 Unity, Godot and Unreal (`engine/`), and two released programs, `askrgarden` (the editor window) and `askrgarden-cli`
 (PyInstaller, `knowledge/product/desktop-release.md`). A public web version is designed but not built.
 
@@ -37,7 +38,7 @@ Portuguese; durable artifacts stay in English.
 | Layer | Choice |
 | --- | --- |
 | Core | Python 3.12+ (developed on 3.13), numpy only |
-| CLI | `argparse` (`treegen/cli.py`), launchers `treegen.cmd` / `treegen.sh` |
+| CLI | `argparse` (`treegen/cli.py`), launchers `askrgarden-cli.cmd` / `askrgarden-cli.sh` |
 | Server | Python standard library `http.server`, bound to 127.0.0.1 (`treegen/server.py`) |
 | Editor | Vite + React + TypeScript, `@xyflow/react` (React Flow), three.js, in `web/` |
 | Formats | own writers/readers: GLB/glTF, FBX binary 7.4, OBJ+MTL, USDA; native `.treegen.json` |
@@ -185,10 +186,10 @@ py -3.13 -m venv .venv
 $env:PIP_CACHE_DIR = "$PWD\.cache\pip"
 .venv\Scripts\python -m pip install -r requirements.txt
 
-.\treegen.cmd new out\oak.treegen.json                      # sample project
-.\treegen.cmd validate out\oak.treegen.json
-.\treegen.cmd export out\oak.treegen.json -f glb -o out\oak  # GLB (also gltf, fbx, obj, usda)
-.\treegen.cmd serve --open                                  # editor on http://127.0.0.1:8770
+.\askrgarden-cli.cmd new out\oak.treegen.json                      # sample project
+.\askrgarden-cli.cmd validate out\oak.treegen.json
+.\askrgarden-cli.cmd export out\oak.treegen.json -f glb -o out\oak  # GLB (also gltf, fbx, obj, usda)
+.\askrgarden-cli.cmd serve --open                                  # editor on http://127.0.0.1:8770
 .\askrgarden.cmd                                            # the editor in its own window (the released program)
 .venv\Scripts\python -m pytest -q tests
 cd web; npm install; npm run build; npm test
@@ -198,7 +199,7 @@ cd web; npm install; npm run build; npm test
 # macOS / Linux
 python3 -m venv .venv
 PIP_CACHE_DIR="$PWD/.cache/pip" .venv/bin/python -m pip install -r requirements.txt
-./treegen.sh serve --open
+./askrgarden-cli.sh serve --open
 .venv/bin/python -m pytest -q tests
 ```
 

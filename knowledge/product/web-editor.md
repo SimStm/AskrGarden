@@ -81,7 +81,7 @@ Two folders, never mixed:
   the Windows "Personal" shell folder, `XDG_DOCUMENTS_DIR` / `user-dirs.dirs` on Linux, `~/Documents` elsewhere),
   changed in Preferences → Files, stored in `settings.json` of the per-user config folder
   (`%APPDATA%/AskrGarden`, `~/Library/Application Support/AskrGarden`, `$XDG_CONFIG_HOME/AskrGarden`; override
-  with `ASKRGARDEN_CONFIG_DIR`), or fixed for one run by `treegen serve --library <folder>`.
+  with `ASKRGARDEN_CONFIG_DIR`), or fixed for one run by `askrgarden-cli serve --library <folder>`.
 
   Layout of the library (folders are created on demand, by the first save or export that needs them):
 
@@ -185,7 +185,7 @@ and mesh extensions. All JSON, all through `treegen.api`:
 | `POST /api/upload?name=&project=&kind=` | raw file bytes as the body (not JSON, max 64 MB); `kind` texture (`.png`, PNG signature checked), mesh (`.glb .gltf .obj .fbx`) or manifest (`.json`); written to `<project folder>/textures/` or `/meshes/` (`<root>/uploads/…` without a project); name sanitised (`[A-Za-z0-9._-]`, no leading dot, ≤ 100 chars); same name + same bytes is reused, other bytes get `_2`, `_3`… → `{path (relative to the project folder or root), root_path, bytes, reused}` |
 | `POST /api/texpack?name=&project=` | raw bytes of a texture pack (`.pbrpack` or `.zip`, max 64 MB) as the body; unpacked into `<project folder>/textures/<pack name>/` (`<root>/uploads/textures/…` without a project; zip-slip, member count/size and PNG signature checked) → `{manifest, params, files, name, kind, folder, reused, notes, skipped}` (`manifest` is the material's `pbrgen_manifest`; format in `textures-and-materials.md`) |
 | `GET /api/pbrgen`, `GET /api/pbrgen/options`, `POST /api/pbrgen/run` | PBrokkR (PBRGenerator) integration: status and progress, run options and presets, and the run that makes a texture set from an image and unpacks it like `/api/texpack`; `POST /api/settings {pbrgen}` saves its location; `POST /api/upload?kind=photo` stores the source image in `textures/source/` (see `pbrokkr-integration.md`) |
-| `GET /api/engines`, `POST /api/engine-package` | engine support packages (`engine-packages.md`): the list with `available` and `reason`; `{engine, dest, zip}` installs one into a project or folder (or writes the zip) → `{engine, mode, path, files, detected_project, hint}`; 404 when the engine folder is not in this build, 400 bad engine or destination. CLI: `treegen engine-package <unity\|godot\|unreal> <dest> [--zip] [--list]`. Editor: File > Install engine support… (`data-engines` hooks in `EngineDialog.tsx`) |
+| `GET /api/engines`, `POST /api/engine-package` | engine support packages (`engine-packages.md`): the list with `available` and `reason`; `{engine, dest, zip}` installs one into a project or folder (or writes the zip) → `{engine, mode, path, files, detected_project, hint}`; 404 when the engine folder is not in this build, 400 bad engine or destination. CLI: `askrgarden-cli engine-package <unity\|godot\|unreal> <dest> [--zip] [--list]`. Editor: File > Install engine support… (`data-engines` hooks in `EngineDialog.tsx`) |
 | `POST /api/fs` | `{op, path, to}`; `rename` / `move` / `duplicate` only `.treegen.json` → `.treegen.json` (409 if `to` exists, parents created) → `{ok, path, from, rewritten_paths}`: relative texture, manifest and mesh paths are rewritten (`api.rebase_paths`) when the folder changes, files themselves stay; `delete` moves to `<root>/.trash/<timestamp>_<name>` → `{ok, path, trashed, from}`; `mkdir` (no dot names, no skipped folder names) → `{ok, path, created}` |
 | `GET /api/files?ext=.png,.json&project=` | files for pickers → `{files, groups, base}`: `groups` = `[{id: "project" \| "library" \| "app", files: [{path, abs}]}]` (each file once, in that order); `path` is what a document may store (relative to the project's folder) or `null` when the project cannot reach it; `abs` is the full path (previews, adopt); `files` = the flat list of the non-null `path`s |
 | `POST /api/adopt` | `{project, source}`: `source` (full path, inside the library or the app folder; a texture, mesh or `*_manifest.json`) is copied into `<project folder>/textures` or `/meshes` (a manifest with the maps it lists; `<root>/uploads/…` without a project), reusing identical files → `{path (relative to the project folder), copied}`; `copied: false` when the project could already reach it |
@@ -200,7 +200,7 @@ and mesh extensions. All JSON, all through `treegen.api`:
 | `GET /api/file?path=&project=` | serves a file under the root (textures); with `project`, `path` is relative to that project's folder |
 | anything else | static files from `web/dist/` (SPA fallback to `index.html`) |
 
-`treegen serve --open` opens the default browser; `--app` opens a chromeless app window (`--app=<url>` of Microsoft
+`askrgarden-cli serve --open` opens the default browser; `--app` opens a chromeless app window (`--app=<url>` of Microsoft
 Edge or Chrome/Chromium found in the usual install paths or on the PATH), falling back to the default browser.
 
 ### Thumbnails

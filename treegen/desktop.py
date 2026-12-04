@@ -5,7 +5,7 @@
     askrgarden-cli   the command line: exactly ``treegen ...`` (new, validate, export, import, serve, mcp, ...).
 
 From a source checkout the launchers ``askrgarden.cmd`` / ``askrgarden.sh`` and ``askrgarden-cli.cmd`` /
-``askrgarden-cli.sh`` call these too; ``treegen.cmd`` / ``treegen.sh`` and ``python -m treegen`` stay as they were.
+``askrgarden-cli.sh`` call these too; ``treegen.cmd`` / ``treegen.sh`` (old aliases) and ``python -m treegen`` run the same CLI.
 Design: ``knowledge/product/desktop-release.md``.
 """
 from __future__ import annotations

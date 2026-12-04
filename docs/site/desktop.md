@@ -19,18 +19,20 @@ Open the [releases page](https://github.com/SimStm/TreeGenerator/releases) and p
 
 - **Windows installer:** installs for your user, with no administrator rights (the first page also offers "all
   users"), adds AskrGarden to the Start menu (and the desktop if you tick it) and to **Settings > Apps**, from where
-  it uninstalls. A newer installer installs over the old version.
+  it uninstalls. It can also put `askrgarden-cli` on the PATH ([below](#path)). A newer installer installs over
+  the old version.
 - **macOS disk image:** open the `.dmg` and drag **AskrGarden** onto **Applications**. AskrGarden does not show in
   the Dock: its window is the browser's. The command line is inside the app:
   `/Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli`.
-- **Zip:** unzip the folder anywhere you like, for example `D:\Programs\AskrGarden`.
+- **Zip:** unzip the folder anywhere you like, for example `D:\Programs\AskrGarden`. Its `README.md` is a short
+  user guide.
 
 ## The two programs {#programs}
 
 | Program | What it does |
 | --- | --- |
 | `askrgarden` (`askrgarden.exe` on Windows) | the editor in its own window (Edge or Chrome in app mode, else your browser). Closing the window stops it. Starting it again while it is open just opens another window on the same editor. |
-| `askrgarden-cli` (`askrgarden-cli.exe`) | the command line: every command of the [command-line reference](./reference/cli), with `askrgarden-cli` in place of `treegen` |
+| `askrgarden-cli` (`askrgarden-cli.exe`) | the command line: every command of the [command-line reference](./reference/cli) |
 
 ```powershell
 .\askrgarden-cli.exe --version
@@ -51,11 +53,27 @@ The programs are not signed yet, so the system asks once:
   still refuses, remove the download mark once in Terminal:
   `xattr -dr com.apple.quarantine /Applications/AskrGarden.app` (or the unzipped folder).
 
+## The command line on the PATH {#path}
+
+With `askrgarden-cli` on the PATH, any terminal (and any MCP client) can run it by name: `askrgarden-cli --version`.
+
+| How you got AskrGarden | How |
+| --- | --- |
+| Windows installer | the **Add askrgarden-cli to the PATH** box, ticked by default. It changes your user PATH (the system PATH for an "all users" install); uninstalling takes the entry out again. |
+| Windows zip | double-click `add-to-path.cmd` in the folder; `add-to-path.cmd /remove` undoes it. Only your user PATH changes. |
+| macOS disk image | after dragging AskrGarden to Applications, double-click **Add askrgarden-cli to PATH.command** in the image (the first time: right click > **Open**). |
+| macOS or Linux zip | run `./add-to-path.sh` in the folder; `./add-to-path.sh --remove` undoes it. |
+
+The macOS and Linux script adds one marked line to your shell start-up file (macOS: `~/.zprofile`, and
+`~/.bash_profile` if you have one; Linux: `~/.profile`, and `~/.bashrc` / `~/.zshrc` if you have them). Nothing
+outside your home folder changes and no password is asked. Open a new terminal afterwards. If you move the folder,
+run the script again.
+
 ## Running from source {#from-source}
 
 From a source checkout ([Install and run](./guide/install)) the same two programs start with `askrgarden.cmd` and
-`askrgarden-cli.cmd` (`askrgarden.sh` and `askrgarden-cli.sh` on macOS and Linux). `treegen.cmd` and
-`python -m treegen` keep working as before.
+`askrgarden-cli.cmd` (`askrgarden.sh` and `askrgarden-cli.sh` on macOS and Linux). `treegen.cmd` / `treegen.sh`
+(old aliases of `askrgarden-cli`) and `python -m treegen` keep working.
 
 ## How a release is made {#releases}
 
@@ -66,6 +84,6 @@ when all of them pass tags the version and publishes the installers and the zips
 
 ## Not there yet {#not-yet}
 
-No code signing, no update check, no file association and no PATH entry from the installer, and no Linux package
+No code signing, no update check, no file association, and no Linux package
 (`.deb`, AppImage). The Linux and macOS builds are tested by the release workflow but have not been opened on a
 desktop yet.

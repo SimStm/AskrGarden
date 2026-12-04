@@ -32,12 +32,12 @@ no conversion. FBX through Godot's importer is not recommended.
 1. Export the tree as GLB with its impostor:
 
    ```sh
-   treegen export oak.treegen.json -f glb -o out/oak --impostor
+   askrgarden-cli export oak.treegen.json -f glb -o out/oak --impostor
    ```
 
    Keep `oak_export.json` and the `oak_Impostor_*.png` files next to `oak.glb`.
 2. Install the add-on into your Godot project (the folder with `project.godot`): in the editor, **File > Install
-   engine support…** and choose Godot, or `treegen engine-package godot D:/Projects/MyGame`. It lands in
+   engine support…** and choose Godot, or `askrgarden-cli engine-package godot D:/Projects/MyGame`. It lands in
    `res://addons/askrgarden/`. Copying `engine/godot/addons/askrgarden/` there by hand does the same.
 3. **Project Settings > Plugins**: enable **AskrGarden**. It adds the wind Shader Globals
    ([names and defaults](./shaders#wind-globals)) to the project settings.

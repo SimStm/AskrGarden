@@ -174,7 +174,7 @@ export function StatusBar({
       <span className="sb-root" title={root}>
         {root}
       </span>
-      <span>treegen {version}</span>
+      <span>AskrGarden {version}</span>
     </footer>
   );
 }

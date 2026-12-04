@@ -14,9 +14,9 @@ O Cursor lê os servidores MCP de um arquivo JSON:
 ```json
 {
   "mcpServers": {
-    "treegen": {
+    "askrgarden": {
       "type": "stdio",
-      "command": "/path/to/TreeGenerator/treegen.sh",
+      "command": "/Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli",
       "args": ["mcp", "--root", "${workspaceFolder}"]
     }
   }
@@ -29,11 +29,10 @@ Windows:
 ```json
 {
   "mcpServers": {
-    "treegen": {
+    "askrgarden": {
       "type": "stdio",
-      "command": "C:\\path\\to\\TreeGenerator\\.venv\\Scripts\\python.exe",
-      "args": ["-m", "treegen", "mcp", "--root", "${workspaceFolder}"],
-      "env": { "PYTHONPATH": "C:\\path\\to\\TreeGenerator" }
+      "command": "C:\\Users\\you\\AppData\\Local\\Programs\\AskrGarden\\askrgarden-cli.exe",
+      "args": ["mcp", "--root", "${workspaceFolder}"]
     }
   }
 }

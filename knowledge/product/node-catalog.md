@@ -8,7 +8,7 @@ tags: [product, nodes, graph]
 # Node catalog
 
 Node names are our own plain words (`knowledge/rules/originality.md`). The registry in `treegen/nodes/` is the
-single source of truth: `treegen nodes --json` and `GET /api/nodes` publish every node's ports, params, defaults,
+single source of truth: `askrgarden-cli nodes --json` and `GET /api/nodes` publish every node's ports, params, defaults,
 ranges, JSON Schema and bilingual help, and the editor builds its node panels from that. This page is the design
 overview; the generated catalog is the reference.
 

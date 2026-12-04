@@ -40,10 +40,10 @@ O menu **Arquivo > Instalar suporte para engines…** do editor copia o pacote d
 engine e a pasta do projeto, ou marque **Salvar como arquivo zip**. A linha de comando faz o mesmo:
 
 ```sh
-treegen engine-package --list
-treegen engine-package unity D:/Projects/MyGame
-treegen engine-package godot D:/Projects/MyGodotGame
-treegen engine-package unreal D:/Projects/MyUnrealGame --zip
+askrgarden-cli engine-package --list
+askrgarden-cli engine-package unity D:/Projects/MyGame
+askrgarden-cli engine-package godot D:/Projects/MyGodotGame
+askrgarden-cli engine-package unreal D:/Projects/MyUnrealGame --zip
 ```
 
 | Engine | Instala como | Um projeto é reconhecido por |

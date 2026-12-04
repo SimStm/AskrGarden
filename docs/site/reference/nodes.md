@@ -5,7 +5,7 @@ title: Node reference
 # Node reference
 
 ::: info
-This page is generated from the node registry by `scripts/docs_nodes.py`. The editor shows the same labels and help in the Properties panel (the info button beside each field) and in the tooltip of each node in the Nodes panel. From the command line: `treegen nodes -v` or `treegen nodes --json`.
+This page is generated from the node registry by `scripts/docs_nodes.py`. The editor shows the same labels and help in the Properties panel (the info button beside each field) and in the tooltip of each node in the Nodes panel. From the command line: `askrgarden-cli nodes -v` or `askrgarden-cli nodes --json`.
 :::
 
 Each node below lists its ports (what it receives and what it gives) and its parameters. The parameter name in bold is what the editor shows; the key in code is what the `.treegen.json` file stores.

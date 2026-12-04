@@ -21,7 +21,7 @@ texturas dele são copiadas junto.
 ## Modelos {#templates}
 
 A aba **Modelos** começa uma árvore nova a partir de uma predefinição, agrupada por categoria, cada uma com sua
-própria miniatura. Pela linha de comando, `treegen new <arquivo> --preset <id>` faz o mesmo.
+própria miniatura. Pela linha de comando, `askrgarden-cli new <arquivo> --preset <id>` faz o mesmo.
 
 ![As cinco predefinições base: broadleaf, conifer, birch, bush, colonized](/images/renders/presets.png)
 

@@ -29,12 +29,12 @@ Os materiais da Unreal são assets binários presos a uma versão da engine, ent
 1. Exporte a árvore como FBX com o impostor:
 
    ```sh
-   treegen export oak.treegen.json -f fbx -o out/oak --impostor
+   askrgarden-cli export oak.treegen.json -f fbx -o out/oak --impostor
    ```
 
    Mantenha o `oak_export.json`, as texturas e os arquivos `oak_Impostor_*.png` juntos.
 2. Ative o **Python Editor Script Plugin** (Edit > Plugins). Se quiser, copie os arquivos para o projeto (a pasta com
-   o `.uproject`) com **Arquivo > Instalar suporte para engines…** no editor ou `treegen engine-package unreal
+   o `.uproject`) com **Arquivo > Instalar suporte para engines…** no editor ou `askrgarden-cli engine-package unreal
    D:/Projects/MyGame`: eles vão para `Plugins/AskrGarden`.
 3. No Output Log (Cmd), rode `py "<repo>/engine/unreal/askr_build_materials.py"`. Ele copia os dois arquivos `.ush`
    para `<Project>/Shaders/` e cria os materiais base em `/Game/AskrGarden/`. **Reinicie o editor uma vez**: a Unreal

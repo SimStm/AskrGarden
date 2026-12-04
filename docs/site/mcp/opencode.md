@@ -8,13 +8,13 @@ The simplest way is OpenCode's own command, run in your project folder. Add `--g
 in every project:
 
 ```sh
-opencode mcp add treegen -- /path/to/TreeGenerator/treegen.sh mcp --root /home/you/trees
+opencode mcp add askrgarden -- /Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli mcp --root /Users/you/trees
 ```
 
 On Windows:
 
 ```sh
-opencode mcp add treegen --env PYTHONPATH=C:\path\to\TreeGenerator -- C:\path\to\TreeGenerator\.venv\Scripts\python.exe -m treegen mcp --root C:\Users\you\Trees
+opencode mcp add askrgarden -- C:\Users\you\AppData\Local\Programs\AskrGarden\askrgarden-cli.exe mcp --root C:\Users\you\Trees
 ```
 
 The entry it writes in the project configuration has this shape. In OpenCode the command and its arguments are one
@@ -25,9 +25,9 @@ array, and a local server has `"type": "local"`:
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
     "servers": {
-      "treegen": {
+      "askrgarden": {
         "type": "local",
-        "command": ["/path/to/TreeGenerator/treegen.sh", "mcp", "--root", "/home/you/trees"],
+        "command": ["/Applications/AskrGarden.app/Contents/MacOS/askrgarden-cli", "mcp", "--root", "/Users/you/trees"],
         "environment": {}
       }
     }

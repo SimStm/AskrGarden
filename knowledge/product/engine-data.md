@@ -88,4 +88,4 @@ radius, and **collision capsules** (trunk plus main boughs), so instances do not
 - Leaf atlas import: enable **Mip Maps Preserve Coverage** with the leaf `alpha_cutoff` in the texture importer, so
   leaves do not thin out with distance (coverage-preserving mips are standard practice in published talks).
 - The core never writes into a Unity project by itself. The package is copied into one only when the user asks
-  (`treegen engine-package unity <project>`, **File > Install engine support…**; `engine-packages.md`).
+  (`askrgarden-cli engine-package unity <project>`, **File > Install engine support…**; `engine-packages.md`).

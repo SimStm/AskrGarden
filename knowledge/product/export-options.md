@@ -17,8 +17,8 @@ export.write_all(result, fmts, out_dir, fbx_via="native", textures=True, atlas=F
 ```
 
 ```
-treegen export tree.treegen.json -f glb,obj --atlas
-treegen export tree.treegen.json -f glb --cards 3 --card-px 512 [--cards-only] [--card-back render]
+askrgarden-cli export tree.treegen.json -f glb,obj --atlas
+askrgarden-cli export tree.treegen.json -f glb --cards 3 --card-px 512 [--cards-only] [--card-back render]
 ```
 
 Both need textures: with `textures=False` / `--no-textures` they are left out with a warning in `warnings`.

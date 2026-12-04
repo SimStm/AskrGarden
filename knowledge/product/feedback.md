@@ -52,8 +52,9 @@ The text stays in the form after any error.
 
 ## Privacy
 
-This is the only network request AskrGarden makes, and only on **Send**. The dialog says what is sent and where; the
-About dialog says the editor is offline except for feedback.
+This is the only network request AskrGarden makes, and only on **Send**. The About dialog says the editor is offline
+except for feedback. The dialog no longer names the API host or lists the fields (owner's request, 2026-12-04): what
+is sent is documented here.
 
 Tests: `tests/test_feedback.py` (fake API: headers, allowed keys, error mapping, the route); `scripts/ui_smoke.mjs`
 step 8d (form check, then a send to a fake API in Node). No test calls the real API.

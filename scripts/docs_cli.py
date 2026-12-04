@@ -58,6 +58,10 @@ PT = {
     "make a PBR texture set from an image with PBRGenerator": "cria um conjunto de texturas PBR a partir de uma imagem com o PBRGenerator",
     "zip a project and its files into .treegenz": "compacta um projeto e os seus arquivos num .treegenz",
     "unzip a .treegenz into a folder": "descompacta um .treegenz numa pasta",
+    "app folder (examples, bundled textures; default: the folder AskrGarden runs from)":
+        "pasta do app (exemplos, texturas que vêm junto; padrão: a pasta de onde o AskrGarden roda)",
+    "stop the server once the editor page is closed (what the askrgarden program does)":
+        "para o servidor quando a página do editor fecha (o que o programa askrgarden faz)",
     "run the local editor": "abre o editor local",
     "run the MCP server on stdio (for AI agents; see knowledge/product/mcp-server.md)":
         "roda o servidor MCP pelo stdio (para agentes de IA)",
@@ -124,26 +128,26 @@ PT = {
 }
 
 EXAMPLES = {
-    "new": ["treegen new out/oak.treegen.json --preset broadleaf --seed 7",
-            "treegen new out/spruce.treegen.json --preset norway_spruce"],
-    "validate": ["treegen validate out/oak.treegen.json", "treegen validate out/oak.treegen.json --json"],
-    "nodes": ["treegen nodes", "treegen nodes -v --lang pt", "treegen nodes --json > catalog.json"],
-    "build": ["treegen build out/oak.treegen.json"],
-    "export": ["treegen export out/oak.treegen.json -f glb,fbx -o out/oak",
-               "treegen export out/oak.treegen.json --all-formats --impostor",
-               "treegen export out/oak.treegen.json --atlas",
-               "treegen export out/grass.treegen.json -f glb --cards 2 --card-px 512 --cards-only"],
-    "import": ["treegen import some_mesh.fbx", "treegen import bark_manifest.json",
-               "treegen import bark.pbrpack --extract textures"],
-    "pack-textures": ["treegen pack-textures bark_manifest.json --kind bark --tile-size 0.8"],
-    "pbrgen": ["treegen pbrgen", "treegen pbrgen --pbrgen D:/tools/PBRGenerator"],
-    "make-textures": ["treegen make-textures photos/oak_bark.jpg --kind bark --project out/oak.treegen.json"],
-    "pack": ["treegen pack out/oak.treegen.json"],
-    "unpack": ["treegen unpack oak.treegenz -o shared/oak"],
-    "serve": ["treegen serve --open", "treegen serve --app --library D:/Trees"],
-    "mcp": ["treegen mcp --root D:/Projects/MyGame --allow D:/Shared/Textures"],
-    "engine-package": ["treegen engine-package --list", "treegen engine-package unity D:/Projects/MyGame",
-                       "treegen engine-package godot out/packages --zip"],
+    "new": ["askrgarden-cli new out/oak.treegen.json --preset broadleaf --seed 7",
+            "askrgarden-cli new out/spruce.treegen.json --preset norway_spruce"],
+    "validate": ["askrgarden-cli validate out/oak.treegen.json", "askrgarden-cli validate out/oak.treegen.json --json"],
+    "nodes": ["askrgarden-cli nodes", "askrgarden-cli nodes -v --lang pt", "askrgarden-cli nodes --json > catalog.json"],
+    "build": ["askrgarden-cli build out/oak.treegen.json"],
+    "export": ["askrgarden-cli export out/oak.treegen.json -f glb,fbx -o out/oak",
+               "askrgarden-cli export out/oak.treegen.json --all-formats --impostor",
+               "askrgarden-cli export out/oak.treegen.json --atlas",
+               "askrgarden-cli export out/grass.treegen.json -f glb --cards 2 --card-px 512 --cards-only"],
+    "import": ["askrgarden-cli import some_mesh.fbx", "askrgarden-cli import bark_manifest.json",
+               "askrgarden-cli import bark.pbrpack --extract textures"],
+    "pack-textures": ["askrgarden-cli pack-textures bark_manifest.json --kind bark --tile-size 0.8"],
+    "pbrgen": ["askrgarden-cli pbrgen", "askrgarden-cli pbrgen --pbrgen D:/tools/PBRGenerator"],
+    "make-textures": ["askrgarden-cli make-textures photos/oak_bark.jpg --kind bark --project out/oak.treegen.json"],
+    "pack": ["askrgarden-cli pack out/oak.treegen.json"],
+    "unpack": ["askrgarden-cli unpack oak.treegenz -o shared/oak"],
+    "serve": ["askrgarden-cli serve --open", "askrgarden-cli serve --app --library D:/Trees"],
+    "mcp": ["askrgarden-cli mcp --root D:/Projects/MyGame --allow D:/Shared/Textures"],
+    "engine-package": ["askrgarden-cli engine-package --list", "askrgarden-cli engine-package unity D:/Projects/MyGame",
+                       "askrgarden-cli engine-package godot out/packages --zip"],
 }
 
 # Positional arguments carry no help in the parser: text per command, (English, Portuguese).
@@ -163,9 +167,11 @@ CHROME = {
     "en": {
         "title": "Command line",
         "generated": "This page is generated from the CLI's own parser by `scripts/docs_cli.py`. "
-        "`treegen <command> --help` prints the same text.",
-        "intro": "On Windows run `.\\treegen.cmd` from the repository folder; on macOS and Linux run `./treegen.sh`. "
-        "The examples below write `treegen` for short. Paths may be relative to the current folder.",
+        "`askrgarden-cli <command> --help` prints the same text.",
+        "intro": "The command is `askrgarden-cli` (`askrgarden-cli.exe` on Windows), the command-line program of the "
+        "[download](../desktop); the installers can put it on the PATH. From a source checkout run "
+        "`.\\askrgarden-cli.cmd` (Windows) or `./askrgarden-cli.sh` (macOS, Linux). Paths may be relative to the "
+        "current folder.",
         "commands": "Commands",
         "command": "Command",
         "does": "What it does",
@@ -184,9 +190,11 @@ CHROME = {
     "pt": {
         "title": "Linha de comando",
         "generated": "Esta página é gerada a partir do próprio parser da linha de comando por `scripts/docs_cli.py`. "
-        "`treegen <comando> --help` mostra o mesmo texto, em inglês.",
-        "intro": "No Windows rode `.\\treegen.cmd` na pasta do repositório; no macOS e no Linux rode `./treegen.sh`. "
-        "Os exemplos abaixo escrevem só `treegen`. Os caminhos podem ser relativos à pasta atual.",
+        "`askrgarden-cli <comando> --help` mostra o mesmo texto, em inglês.",
+        "intro": "O comando é o `askrgarden-cli` (`askrgarden-cli.exe` no Windows), o programa de linha de comando do "
+        "[download](../desktop); os instaladores podem colocá-lo no PATH. A partir do código-fonte rode "
+        "`.\\askrgarden-cli.cmd` (Windows) ou `./askrgarden-cli.sh` (macOS, Linux). Os caminhos podem ser "
+        "relativos à pasta atual.",
         "commands": "Comandos",
         "command": "Comando",
         "does": "O que faz",

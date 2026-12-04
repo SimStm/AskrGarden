@@ -236,7 +236,7 @@ def _describe(pack: dict, folder: str, rel_dir: str) -> tuple[dict, list[str]]:
 
 
 def describe_pack(path: str) -> dict:
-    """What importing ``path`` would do, without writing anything (``treegen import file.pbrpack``)."""
+    """What importing ``path`` would do, without writing anything (``askrgarden-cli import file.pbrpack``)."""
     pack = read_pack(path)
     info, snotes = _describe(pack, ".", ".")
     return {"pack": os.path.basename(path), "name": pack["name"], "kind": pack["kind"],

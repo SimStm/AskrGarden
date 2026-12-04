@@ -1,7 +1,7 @@
 # Tour pelo editor
 
 O editor funciona como um programa desktop dentro do navegador: barra de menus, painéis que você organiza, atalhos
-e diálogos. `treegen serve --app` o abre em uma janela própria. Ele está disponível em **português** e em
+e diálogos. `askrgarden-cli serve --app` o abre em uma janela própria. Ele está disponível em **português** e em
 **inglês** (o botão de idioma na barra de título).
 
 ![O editor, tema escuro](/images/editor.png)
@@ -128,5 +128,5 @@ explicação embaixo de cada campo; a chave técnica de cada parâmetro; e, em *
 **Ajuda > Deixe seu Feedback** manda um recado para o autor: seu nome e e-mail, o tipo (geral, reportar bug, sugerir
 funcionalidade, outras sugestões, reclamações, outros), de 1 a 5 estrelas e seus comentários, mais os campos
 opcionais "do que você gostou" e "do que você não gostou". É a única vez que o AskrGarden usa a internet, e só
-quando você clica em **Enviar**; o diálogo mostra exatamente o que é enviado. Seu nome e e-mail ficam lembrados neste
+quando você clica em **Enviar**. Seu nome e e-mail ficam lembrados neste
 computador para a próxima vez. Sem conexão, o texto continua no formulário e você pode tentar de novo.
