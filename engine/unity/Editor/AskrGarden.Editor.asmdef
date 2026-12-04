@@ -1,0 +1,7 @@
+{
+  "name": "AskrGarden.Editor",
+  "rootNamespace": "AskrGarden.Editor",
+  "references": ["AskrGarden.Runtime"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

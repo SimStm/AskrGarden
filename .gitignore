@@ -17,3 +17,8 @@ out/
 Thumbs.db
 .vscode/
 .idea/
+
+# Documentation site (docs/site)
+docs/site/node_modules/
+docs/site/.vitepress/dist/
+docs/site/.vitepress/cache/

@@ -36,10 +36,14 @@ def fbx_via_blender(result, base: str, out_dir: str, textures: bool = True) -> l
     if blender is None:
         raise RuntimeError("--fbx-via blender needs Blender: set TREEGEN_BLENDER or put blender on the PATH "
                            "(or use the built-in writer, the default)")
+    import dataclasses
+
     from ..textures import TextureExporter
     from .gltf import write_glb
 
     tex = TextureExporter(prefix=result.name, target="gltf") if textures else None
+    # the impostor card is not routed through Blender: its name would not end in _LOD<n>, so Unity would not group it
+    result = dataclasses.replace(result, impostor=None)
     with tempfile.TemporaryDirectory() as tmp:
         glb = write_glb(result, os.path.join(tmp, result.name + ".glb"), tex)
         script = os.path.join(tmp, "to_fbx.py")

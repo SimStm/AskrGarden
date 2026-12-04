@@ -143,6 +143,7 @@ def test_export_includes_impostor(tmp_path, built):
     names = {os.path.basename(f) for f in info["files"]}
     assert f"{built.name}_Impostor_BaseColor.png" in names
     assert f"{built.name}_Impostor_NormalDepth.png" in names
+    assert f"{built.name}_Impostor_Strips.png" in names
     d, _ = gltf.load(next(f for f in info["files"] if f.endswith(".glb")))
     card = [m for m in d["meshes"] if m["name"].endswith("_Impostor")]
     assert len(card) == 1
@@ -167,3 +168,16 @@ def test_fewer_strips_make_a_cheaper_card(built):
         assert abs(u.min() - min(lefts) / 32) < 1e-6
     finally:
         imp.card_strips = 8
+
+
+def test_strip_texture_matches_metadata():
+    """The strip bounds a shader samples are the same numbers the metadata carries."""
+    from treegen.impostor import ROWS, STEPS, strips_image, unpack_bounds
+
+    strips = [[0x10F32100, 0xF0E1D2C3], [0x0F0F0F0F, 0x00000000]]
+    img = imageio.decode_png(imageio.encode_png(strips_image(strips, [0.5, 1.0])))
+    assert img.shape[:2] == (2, ROWS)
+    for k, words in enumerate(strips):
+        got = [(int(round(float(img[k, r, 0]) * STEPS)), int(round(float(img[k, r, 1]) * STEPS))) for r in range(ROWS)]
+        assert got == unpack_bounds(words)
+    assert abs(float(img[0, 0, 2]) - 0.5) < 1 / 255 and float(img[1, 0, 2]) == 1.0

@@ -423,6 +423,22 @@ def unpack_bounds(words: list[int]) -> list[tuple[int, int]]:
     return out
 
 
+UV_NUDGE = 1 / 64  # of a strip row: see Impostor.card_mesh
+
+
+def strips_image(strips: list, silhouette: list) -> np.ndarray:
+    """The strip bounds as a small image a shader can sample: ``ROWS`` texels wide, one line per frame (frame 0 at
+    the top). R = left edge, G = right edge (fractions of the frame width, exact multiples of 1/32), B = the frame's
+    silhouette radius, A = 1. Linear data: point filter, no mip maps, no compression."""
+    img = np.ones((len(strips), ROWS, 4), np.float32)
+    for k, words in enumerate(strips):
+        for r, (left, right) in enumerate(unpack_bounds(words)):
+            img[k, r, 0] = left / STEPS
+            img[k, r, 1] = right / STEPS
+        img[k, :, 2] = silhouette[k]
+    return img
+
+
 # ---- result --------------------------------------------------------------------------------------------------------
 
 @dataclass
@@ -450,6 +466,17 @@ class Impostor:
     def mesh_name(self) -> str:
         return f"{self.name}_LOD{self.lod_index}_Impostor"
 
+    @property
+    def fbx_mesh_name(self) -> str:
+        """FBX name: Unity's FBX importer only groups models whose names END in ``_LOD<n>``, so the card cannot keep
+        the ``_Impostor`` suffix there."""
+        return f"{self.name}_LOD{self.lod_index}"
+
+    def format_mesh_names(self) -> dict:
+        """Name of the card model per export format (the manifest records it)."""
+        return {"glb": self.mesh_name, "gltf": self.mesh_name, "fbx": self.fbx_mesh_name, "obj": self.mesh_name,
+                "usda": self.mesh_name}
+
     def base_color_file(self) -> str:
         return f"{self.name}_Impostor_BaseColor.png"
 
@@ -459,17 +486,24 @@ class Impostor:
         return Material(f"{self.name}_impostor", textures={"base_color": ref}, roughness_factor=1.0,
                         alpha_mode="mask", alpha_cutoff=0.5, double_sided=True)
 
-    def card_mesh(self) -> Mesh:
-        """Static card for generic viewers: faces frame 0, strips = union of every frame's row bounds."""
+    def card_mesh(self, name: str | None = None) -> Mesh:
+        """Static card for generic viewers: faces frame 0, strips = union of every frame's row bounds.
+        ``name`` overrides the mesh name (FBX uses ``<name>_LOD<n>``).
+
+        UV0 is the atlas cell (0, 0). Its v is nudged ``UV_NUDGE`` of a strip row towards the inside of the strip, so
+        an engine shader can tell a strip's top edge from the bottom edge of the strip above from UV0 alone (the one
+        attribute every format and importer keeps): row = floor(v * grid * 8), top edge when the fraction is below
+        one half. The nudge is half a texel at 256 px frames."""
         d0 = grid_direction(0, 0, self.grid, self.layout)
         right, up = frame_axes(d0)
         P, UV, UV1, I = [], [], [], []
         for r, (left, rgt, v0, v1) in enumerate(self.card_rows()):
             u0, u1 = left / STEPS, rgt / STEPS  # v0, v1: card-local, 0 at the top
             base = len(P)
-            for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1)):
+            nudge = UV_NUDGE / ROWS
+            for u, v, vt in ((u0, v0, v0 + nudge), (u1, v0, v0 + nudge), (u1, v1, v1 - nudge), (u0, v1, v1 - nudge)):
                 P.append(self.centre + (u * 2 - 1) * self.radius * right + (1 - v * 2) * self.radius * up)
-                UV.append((u / self.grid, v / self.grid))  # frame 0 = atlas cell (0, 0)
+                UV.append((u / self.grid, vt / self.grid))  # frame 0 = atlas cell (0, 0)
                 UV1.append((u, v))
             I += [(base, base + 2, base + 1), (base, base + 3, base + 2)]
         n = len(P)
@@ -479,19 +513,19 @@ class Impostor:
         if len(idx) and np.dot(np.cross(tri[0, 1] - tri[0, 0], tri[0, 2] - tri[0, 0]), d0) < 0:
             idx = idx[:, [0, 2, 1]]  # front face towards frame 0's camera
         uv1 = np.array(UV1, np.float32).reshape(-1, 2)
-        return Mesh(self.mesh_name, self.material(), pos, np.tile(d0.astype(np.float32), (n, 1)),
+        return Mesh(name or self.mesh_name, self.material(), pos, np.tile(d0.astype(np.float32), (n, 1)),
                     np.tile(np.r_[right, 1.0].astype(np.float32), (n, 1)), np.array(UV, np.float32).reshape(-1, 2),
                     np.tile(np.array([0, 0, 0, 1], np.float32), (n, 1)), uv1, np.zeros((n, 2), np.float32), idx,
                     "impostor")
 
     def card_rows(self) -> list[tuple[int, int, float, float]]:
-        """(left, right, v0, v1) of each non-empty card strip: ``card_strips`` groups of the 8 union rows."""
+        """(left, right, v0, v1) of each card strip: ``card_strips`` groups of the 8 union rows. Every group is kept,
+        an empty one as a sliver (15, 17): an engine shader re-cuts the strips per view and needs all of them."""
         per = ROWS // max(1, self.card_strips)
         out = []
         for g in range(0, ROWS, per):
-            rows = [r for r in self.union_rows[g:g + per] if tuple(r) != (15, 17)]
-            if rows:
-                out.append((min(r[0] for r in rows), max(r[1] for r in rows), g / ROWS, (g + per) / ROWS))
+            rows = self.union_rows[g:g + per]
+            out.append((min(r[0] for r in rows), max(r[1] for r in rows), g / ROWS, (g + per) / ROWS))
         return out
 
     def metadata(self) -> dict:
@@ -514,9 +548,16 @@ class Impostor:
             "strip_bounds_layout": "per frame two uint32; row r in byte r%4 of word r//4: low nibble left, high "
                                    "nibble right-17, in 1/32 of the frame width; (15, 0) = empty row",
             "silhouette_radius": self.silhouette,
+            "strip_texture": {"file": f"{self.name}_Impostor_Strips.png", "width": ROWS,
+                              "height": len(self.strips),
+                              "layout": "texel (x = strip row from the top of the frame, y = frame k from the top "
+                                        "of the image): r = left edge, g = right edge as fractions of the frame "
+                                        "width, b = silhouette radius; linear, point filter, no mip maps"},
             "screen_size": self.screen_size,
             "source_lod": self.source_lod,
             "card_strips": self.card_strips,
+            "card_uv": "uv0 = atlas cell (0, 0), v from the top; v is nudged 1/64 of a strip row into its strip: "
+                       "row = floor(v * grid * 8), top edge when frac(v * grid * 8) < 0.5",
             "card_triangles": 2 * len(self.card_rows()),
         }
 
@@ -603,6 +644,9 @@ def bake_impostor(result, cfg: dict, base_dir: str = ".", warnings: list | None 
     channels = {f"{name}_Impostor_BaseColor.png": {"rgb": "base colour (sRGB)", "a": "coverage"},
                 f"{name}_Impostor_NormalDepth.png": {"rgb": "object-space normal, Y up, n*0.5+0.5 (linear)",
                                                      "a": "depth"}}
+    files[f"{name}_Impostor_Strips.png"] = imageio.encode_png(strips_image(strips, sil))
+    channels[f"{name}_Impostor_Strips.png"] = {"r": "strip left edge", "g": "strip right edge",
+                                               "b": "silhouette radius", "a": "unused (1)"}
     if cfg.get("extra_maps"):
         mask = np.zeros((nf, frame_px, frame_px, 4), np.float32)
         mask[..., 3] = 1

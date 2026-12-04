@@ -1,14 +1,42 @@
 # Changelog
 
-All notable changes to **TreeGenerator** are documented here (English, macro view).
+All notable changes to **AskrGarden** (formerly TreeGenerator) are documented here (English, macro view).
 
 Deep detail lives in OKF bundles under `knowledge/changes/<yyyy-MM-dd>/<feature-or-fix-name>/`.
 Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-04
+
+First release. `treegen --version`, the editor's About box, exported files (`generator`) and the Unity and
+Godot packages say 1.0.0.
 
 ### Added
 
+- **Unity package** `com.askrgarden.unity` (`engine/unity`): URP shaders "AskrGarden/Vegetation" (three-layer wind
+  from the exported vertex data, cutout leaves, translucency, packed ORM map, motion vectors) and
+  "AskrGarden/Impostor" (3 views blended with parallax, card cut to the silhouette per view, quality levels, strips
+  slider, shadows); Shader Graph versions of both for URP and HDRP; the `AskrWind` scene component; an importer
+  that builds materials, the impostor card and the LOD Group from `<name>_export.json`. [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
+- **Godot 4 addon** (`engine/godot`) and **Unreal 5 materials by script** (`engine/unreal`): wind, leaves and
+  impostor shaders with import helpers, written from the engines' documentation and not yet run in them. [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
+- **Install engine support…** in the File menu, `treegen engine-package <unity|godot|unreal> <dest> [--zip]
+  [--list]`, `GET /api/engines`, `POST /api/engine-package` and the MCP tool `install_engine_package`: copy a
+  package into a project or folder, or save it as a deterministic zip. [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
+- **MCP server** (`treegen mcp [--root] [--library] [--allow]`): 27 tools, 5 resources and 2 prompts on stdio that
+  mirror the CLI and the editor, confined to the allowed folders. [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
+- **Make with PBrokkR…** on the PBR material node: runs the sibling PBRGenerator on a photo, height map or normal
+  map and binds the result (`treegen/pbrgen.py`, `GET /api/pbrgen`, `GET /api/pbrgen/options`,
+  `POST /api/pbrgen/run`, Preferences > Files). [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
+- **Impostor card in FBX, OBJ and USDA** (it was GLB only); in FBX it is named `<name>_LOD<n>` so Unity adds it to
+  the LOD Group; `impostor.format_meshes` in the manifest. [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
+- Impostor export data for engine shaders: `<name>_Impostor_Strips.png` (per-frame strip bounds and silhouette
+  radius as a texture) and metadata `strip_texture`, `card_uv`. [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
+- **Documentation site** (`docs/site`, VitePress): the full manual in English and Brazilian Portuguese, with
+  generated node, CLI and MCP reference pages and MCP set-up guides per AI client. [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
+- Research: `knowledge/research/vegetation-shaders.md` (what vegetation and impostor shaders need in Unity, Unreal
+  and Godot, with the first-version cut). [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
+- `scripts/unity_shader_check.py`: compiles every pass of the Unity package and renders an export in a batch-mode
+  Unity; `scripts/unity/graphgen` generates the Shader Graph files. [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
 - Impostor preview: live debug panels (view dome, active atlas frames, nearest frame with parallax, overlap, card
   strips and a 3D wireframe of the card), a bake cache with a **Bake impostor again** button, and one explained
   control per impostor setting on the output node. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
@@ -24,6 +52,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- The impostor card's UV0 is nudged 1/64 of a strip row into its strip, and every strip group stays in the mesh (an
+  empty one as a sliver), so engine shaders can re-cut the card per view from UV0 alone. [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
 - The impostor preview is lit like the mesh preview (it was darker and more saturated), and the purple card tint
   is gone. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
 - Every sample and species graph uses the editor's automatic layout. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)

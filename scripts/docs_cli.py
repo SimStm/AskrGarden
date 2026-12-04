@@ -1,0 +1,296 @@
+"""Write the command-line reference of the documentation site from the CLI's own argument parser.
+
+    .venv/Scripts/python scripts/docs_cli.py
+
+Builds the real ``argparse`` parser of ``treegen.cli.main`` (it is caught before it parses anything) and writes
+``docs/site/reference/cli.md`` and ``docs/site/pt-BR/reference/cli.md``: every command, its arguments, defaults and
+choices. The help text of the parser is English; the Portuguese page takes its text from ``PT`` below and prints the
+English text, marked, when a string has no translation yet (the script lists those on stderr). Examples per command
+live in ``EXAMPLES``. Deterministic; never edit the output by hand.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from treegen import cli  # noqa: E402
+
+
+class _Caught(Exception):
+    def __init__(self, parser):
+        self.parser = parser
+
+
+def capture_parser() -> argparse.ArgumentParser:
+    original = argparse.ArgumentParser.parse_args
+
+    def grab(self, *a, **k):
+        raise _Caught(self)
+
+    argparse.ArgumentParser.parse_args = grab
+    try:
+        cli.main([])
+    except _Caught as c:
+        return c.parser
+    finally:
+        argparse.ArgumentParser.parse_args = original
+    raise RuntimeError("treegen.cli.main did not build a parser")
+
+
+# English help string -> Brazilian Portuguese. Keep in step with treegen/cli.py.
+PT = {
+    "write a sample project": "grava um projeto a partir de um preset",
+    "check a project file": "confere um arquivo de projeto",
+    "list node types (--json: full catalog with schemas)": "lista os tipos de node (--json: catálogo completo com schemas)",
+    "build and print stats": "gera a árvore e mostra os números",
+    "build and write files": "gera a árvore e grava os arquivos",
+    "inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip)":
+        "mostra o que há numa malha, num manifesto do PBRGenerator ou num pacote de texturas (.pbrpack, .zip)",
+    "write a .pbrpack from a PBRGenerator manifest and the maps it lists":
+        "grava um .pbrpack a partir de um manifesto do PBRGenerator e dos mapas que ele lista",
+    "show where PBRGenerator (PBrokkR) is found and its version (exit 1: not found)":
+        "mostra onde o PBRGenerator (PBrokkR) foi encontrado e a sua versão (saída 1: não encontrado)",
+    "make a PBR texture set from an image with PBRGenerator": "cria um conjunto de texturas PBR a partir de uma imagem com o PBRGenerator",
+    "zip a project and its files into .treegenz": "compacta um projeto e os seus arquivos num .treegenz",
+    "unzip a .treegenz into a folder": "descompacta um .treegenz numa pasta",
+    "run the local editor": "abre o editor local",
+    "run the MCP server on stdio (for AI agents; see knowledge/product/mcp-server.md)":
+        "roda o servidor MCP pelo stdio (para agentes de IA)",
+    "glb, gltf, fbx, obj, usda (comma separated)": "glb, gltf, fbx, obj, usda (separados por vírgula)",
+    "output folder (default out/exports/<name>)": "pasta de saída (padrão out/exports/<nome>)",
+    "bake the impostor even if tree_output has it off": "gera o impostor mesmo que o tree_output esteja com ele desligado",
+    "write no texture files; materials keep their factors only (the impostor is left out)":
+        "não grava texturas; os materiais ficam só com os fatores (o impostor fica de fora)",
+    "merge all materials into one material with one texture set (one mesh per LOD, UVs remapped)":
+        "junta todos os materiais num só material com um conjunto de texturas (uma malha por LOD, UVs refeitas)",
+    "also write vegetation cards: N crossed textured planes (1 = billboard), <name>_Card.<ext> + "
+    "<name>_Card_BaseColor.png / _Normal.png":
+        "grava também cartões de vegetação: N planos cruzados com textura (1 = billboard), <nome>_Card.<ext> + "
+        "<nome>_Card_BaseColor.png / _Normal.png",
+    "long side of one card frame in pixels, 128-2048": "lado maior de um quadro do cartão, em pixels, 128-2048",
+    "back of each card plane: mirror the front frame (default) or render its own frame (the plant seen from the "
+    "other side; 2N frames, single-sided material)":
+        "verso de cada plano: espelha o quadro da frente (padrão) ou desenha um quadro próprio (a planta vista do "
+        "outro lado; 2N quadros, material de um lado só)",
+    "write only the card files and the manifest": "grava só os arquivos dos cartões e o manifesto",
+    "project file the manifest paths are relative to": "arquivo de projeto a que os caminhos do manifesto se referem",
+    "texture pack: unpack into DIR/<pack name> and print the pbr_material params, instead of only describing it":
+        "pacote de texturas: descompacta em DIR/<nome do pacote> e mostra os parâmetros do pbr_material, em vez de só "
+        "descrevê-lo",
+    "<prefix>_manifest.json (the maps sit beside it)": "<prefixo>_manifest.json (os mapas ficam ao lado)",
+    "output file (default: <prefix>.pbrpack beside the manifest)": "arquivo de saída (padrão: <prefixo>.pbrpack ao lado do manifesto)",
+    "pack and material name (default: the manifest's output prefix)": "nome do pacote e do material (padrão: o prefixo do manifesto)",
+    "physical size of one tile in meters": "tamanho físico de uma repetição da textura, em metros",
+    "PBRGenerator folder (default: $TREEGEN_PBRGEN, else ../PBRGenerator)":
+        "pasta do PBRGenerator (padrão: $TREEGEN_PBRGEN, senão ../PBRGenerator)",
+    "photo (or height / normal map)": "foto (ou mapa de altura / normal)",
+    "what the set is for (material defaults)": "para que serve o conjunto (padrões do material)",
+    "material and folder name (default: the image name)": "nome do material e da pasta (padrão: o nome da imagem)",
+    "project file: the set goes to <its folder>/textures/<name>/ (default: ./textures)":
+        "arquivo de projeto: o conjunto vai para <pasta dele>/textures/<nome>/ (padrão: ./textures)",
+    "textures folder (the set goes to OUT/<name>/); overrides --project's folder":
+        "pasta de texturas (o conjunto vai para OUT/<nome>/); tem prioridade sobre a pasta de --project",
+    "a PBRGenerator preset name": "nome de um preset do PBRGenerator",
+    "work at this square size in pixels": "trabalha neste tamanho quadrado, em pixels",
+    "how the photo is made to tile (default: periodic for bark and ground)":
+        "como a foto vira uma textura que se repete (padrão: periodic para casca e chão)",
+    "seconds before the run is stopped": "segundos até a execução ser interrompida",
+    "app folder (examples, bundled textures)": "pasta do aplicativo (exemplos, texturas incluídas)",
+    "folder for saved trees and exports (default: the saved setting, else Documents/AskrGarden)":
+        "pasta das árvores salvas e das exportações (padrão: a configuração salva, senão Documentos/AskrGarden)",
+    "open the browser": "abre o navegador",
+    "open the editor in an app window (Edge or Chrome --app); falls back to the browser":
+        "abre o editor numa janela de aplicativo (Edge ou Chrome --app); se não houver, usa o navegador",
+    "workspace folder: relative paths start here (default: the current one)":
+        "pasta de trabalho: caminhos relativos partem daqui (padrão: a pasta atual)",
+    "user library folder (default: the saved setting, else Documents/AskrGarden)":
+        "pasta da biblioteca do usuário (padrão: a configuração salva, senão Documentos/AskrGarden)",
+    "one more folder tools may read and write (repeatable)": "mais uma pasta que as ferramentas podem ler e gravar (pode repetir)",
+    "show program's version number and exit": "mostra a versão do programa e sai",
+    "install the Unity / Godot / Unreal support package into a project or folder, or save it as a zip":
+        "instala o pacote de suporte de Unity / Godot / Unreal num projeto ou pasta, ou salva como zip",
+    "engine project folder (the package goes where the engine looks for it), any other folder, or with --zip the "
+    "folder for the zip":
+        "pasta do projeto da engine (o pacote vai onde a engine procura), qualquer outra pasta, ou com --zip a pasta "
+        "do zip",
+    "write AskrGarden-<Engine>-<version>.zip instead of copying": "grava AskrGarden-<Engine>-<versão>.zip em vez de copiar",
+    "list the engines and whether each is present in this build":
+        "lista as engines e se cada uma está presente nesta versão",
+}
+
+EXAMPLES = {
+    "new": ["treegen new out/oak.treegen.json --preset broadleaf --seed 7",
+            "treegen new out/spruce.treegen.json --preset norway_spruce"],
+    "validate": ["treegen validate out/oak.treegen.json", "treegen validate out/oak.treegen.json --json"],
+    "nodes": ["treegen nodes", "treegen nodes -v --lang pt", "treegen nodes --json > catalog.json"],
+    "build": ["treegen build out/oak.treegen.json"],
+    "export": ["treegen export out/oak.treegen.json -f glb,fbx -o out/oak",
+               "treegen export out/oak.treegen.json --all-formats --impostor",
+               "treegen export out/oak.treegen.json --atlas",
+               "treegen export out/grass.treegen.json -f glb --cards 2 --card-px 512 --cards-only"],
+    "import": ["treegen import some_mesh.fbx", "treegen import bark_manifest.json",
+               "treegen import bark.pbrpack --extract textures"],
+    "pack-textures": ["treegen pack-textures bark_manifest.json --kind bark --tile-size 0.8"],
+    "pbrgen": ["treegen pbrgen", "treegen pbrgen --pbrgen D:/tools/PBRGenerator"],
+    "make-textures": ["treegen make-textures photos/oak_bark.jpg --kind bark --project out/oak.treegen.json"],
+    "pack": ["treegen pack out/oak.treegen.json"],
+    "unpack": ["treegen unpack oak.treegenz -o shared/oak"],
+    "serve": ["treegen serve --open", "treegen serve --app --library D:/Trees"],
+    "mcp": ["treegen mcp --root D:/Projects/MyGame --allow D:/Shared/Textures"],
+    "engine-package": ["treegen engine-package --list", "treegen engine-package unity D:/Projects/MyGame",
+                       "treegen engine-package godot out/packages --zip"],
+}
+
+# Positional arguments carry no help in the parser: text per command, (English, Portuguese).
+POSITIONAL = {
+    "new": ("project file to write (`.treegen.json`)", "arquivo de projeto a gravar (`.treegen.json`)"),
+    "validate": ("project file to check", "arquivo de projeto a conferir"),
+    "build": ("project file to build", "arquivo de projeto a gerar"),
+    "export": ("project file to export", "arquivo de projeto a exportar"),
+    "import": ("a mesh (GLB, glTF, OBJ, FBX), a `<prefix>_manifest.json` or a texture pack",
+               "uma malha (GLB, glTF, OBJ, FBX), um `<prefixo>_manifest.json` ou um pacote de texturas"),
+    "pack": ("project file to bundle", "arquivo de projeto a empacotar"),
+    "unpack": ("the `.treegenz` bundle", "o pacote `.treegenz`"),
+    "engine-package": ("which engine", "qual engine"),
+}
+
+CHROME = {
+    "en": {
+        "title": "Command line",
+        "generated": "This page is generated from the CLI's own parser by `scripts/docs_cli.py`. "
+        "`treegen <command> --help` prints the same text.",
+        "intro": "On Windows run `.\\treegen.cmd` from the repository folder; on macOS and Linux run `./treegen.sh`. "
+        "The examples below write `treegen` for short. Paths may be relative to the current folder.",
+        "commands": "Commands",
+        "command": "Command",
+        "does": "What it does",
+        "usage": "Usage",
+        "args": "Arguments",
+        "arg": "Argument",
+        "default": "Default",
+        "choices": "Choices",
+        "help": "What it does",
+        "examples": "Examples",
+        "required": "required",
+        "repeatable": "repeatable",
+        "missing": "",
+        "global": "Global options",
+    },
+    "pt": {
+        "title": "Linha de comando",
+        "generated": "Esta página é gerada a partir do próprio parser da linha de comando por `scripts/docs_cli.py`. "
+        "`treegen <comando> --help` mostra o mesmo texto, em inglês.",
+        "intro": "No Windows rode `.\\treegen.cmd` na pasta do repositório; no macOS e no Linux rode `./treegen.sh`. "
+        "Os exemplos abaixo escrevem só `treegen`. Os caminhos podem ser relativos à pasta atual.",
+        "commands": "Comandos",
+        "command": "Comando",
+        "does": "O que faz",
+        "usage": "Uso",
+        "args": "Argumentos",
+        "arg": "Argumento",
+        "default": "Padrão",
+        "choices": "Opções",
+        "help": "O que faz",
+        "examples": "Exemplos",
+        "required": "obrigatório",
+        "repeatable": "pode repetir",
+        "missing": " *(texto em inglês: falta tradução)*",
+        "global": "Opções gerais",
+    },
+}
+
+_missing: set[str] = set()
+
+
+def say(text: str | None, lang: str) -> str:
+    text = " ".join((text or "").split())
+    if not text or lang == "en":
+        return text
+    if text in PT:
+        return PT[text]
+    _missing.add(text)
+    return text + CHROME["pt"]["missing"]
+
+
+def escape_html(text: str) -> str:
+    """Escape < and > outside `code` spans, so VitePress does not read them as HTML tags."""
+    parts = text.split("`")
+    for i in range(0, len(parts), 2):
+        parts[i] = parts[i].replace("<", "&lt;").replace(">", "&gt;")
+    return "`".join(parts)
+
+
+def cell(text: str) -> str:
+    return escape_html(text.replace("|", "\\|"))
+
+
+def arg_rows(parser: argparse.ArgumentParser, lang: str, c: dict, command: str = "") -> list[str]:
+    rows = []
+    for act in parser._actions:
+        if isinstance(act, (argparse._HelpAction, argparse._SubParsersAction)):
+            continue
+        name = ", ".join(f"`{s}`" for s in act.option_strings) or f"`{act.dest}` ({c['required']})"
+        if act.option_strings and act.metavar:
+            name += f" `{act.metavar}`"
+        default = act.default
+        if isinstance(act, (argparse._StoreTrueAction, argparse._StoreFalseAction, argparse._VersionAction)) \
+                or default in (None, [], argparse.SUPPRESS) or not act.option_strings:
+            default_s = "—"
+        else:
+            default_s = f"`{default}`"
+        choices = ", ".join(f"`{x}`" for x in act.choices) if act.choices and len(act.choices) <= 12 else (
+            f"{len(act.choices)} …" if act.choices else "—")
+        help_s = say(act.help, lang)
+        if not help_s and not act.option_strings and command in POSITIONAL:
+            help_s = POSITIONAL[command][0 if lang == "en" else 1]
+        if isinstance(act, argparse._AppendAction):
+            help_s += f" ({c['repeatable']})"
+        rows.append(f"| {name} | {default_s} | {cell(choices)} | {cell(help_s)} |")
+    return rows
+
+
+def first_upper(text: str) -> str:
+    """Upper-case the first letter only (str.capitalize would lower-case names such as Unity)."""
+    return text[:1].upper() + text[1:]
+
+
+def page(parser: argparse.ArgumentParser, lang: str) -> str:
+    c = CHROME[lang]
+    sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    helps = {ch.dest: ch.help for ch in sub._choices_actions}
+    out = ["---", f"title: {c['title']}", "---", "", f"# {c['title']}", "", "::: info", c["generated"], ":::", "",
+           c["intro"], "", f"## {c['commands']} {{#commands}}", "", f"| {c['command']} | {c['does']} |", "| --- | --- |"]
+    for name in sub.choices:
+        out.append(f"| [`{name}`](#{name}) | {cell(say(helps.get(name), lang))} |")
+    out += ["", f"## {c['global']} {{#global}}", "", f"| {c['arg']} | {c['default']} | {c['choices']} | {c['help']} |",
+            "| --- | --- | --- | --- |", *arg_rows(parser, lang, c), ""]
+    for name, sp in sub.choices.items():
+        usage = " ".join(sp.format_usage().split()).removeprefix("usage: ")
+        out += [f"## `{name}` {{#{name}}}", "", escape_html(first_upper(say(helps.get(name), lang))) + ".", "",
+                f"**{c['usage']}**", "", "```text", usage, "```", "",
+                f"| {c['arg']} | {c['default']} | {c['choices']} | {c['help']} |", "| --- | --- | --- | --- |",
+                *arg_rows(sp, lang, c, name), ""]
+        if name in EXAMPLES:
+            out += [f"**{c['examples']}**", "", "```sh", *EXAMPLES[name], "```", ""]
+    return "\n".join(out).rstrip() + "\n"
+
+
+def main() -> int:
+    parser = capture_parser()
+    targets = {"en": ROOT / "docs/site/reference/cli.md", "pt": ROOT / "docs/site/pt-BR/reference/cli.md"}
+    for lang, path in targets.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(page(parser, lang), encoding="utf-8", newline="\n")
+        print(f"wrote {path.relative_to(ROOT)}")
+    for text in sorted(_missing):
+        print(f"no Portuguese text for: {text}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

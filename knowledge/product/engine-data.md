@@ -60,7 +60,7 @@ of each channel (`web-editor.md`).
 - Leaf area is kept within 10% across LODs (fewer, larger cards; grid clusters below `cluster_below`), so the
   crown does not thin out.
 - Each mesh stays under 65,535 vertices per primitive (16-bit indices) and few materials (bark, leaves).
-- The last LOD can be an **octahedral impostor**, baked in the same export (`impostors.md`).
+- The last LOD can be an **octahedral impostor**, baked in the same export (`impostors.md`); the FBX export names its card `<name>_LOD<N>` so Unity adds it to the LOD Group.
 
 Research: `knowledge/research/industry-talks-sony-rockstar.md`, `industry-talks-ubisoft-and-others.md`.
 
@@ -81,8 +81,11 @@ radius, and **collision capsules** (trunk plus main boughs), so instances do not
   from the engine profile, in the material. The leaf material imports as **Opaque**: switch it to Cutout (alpha
   cutoff = the leaf `alpha_cutoff`) or use a foliage shader. Shadow proxies (`<name>_LOD<n>_Shadow`) import as
   separate children outside the LOD Group: set their renderer to *Shadows Only* and the LOD meshes to cast none.
-- A **reference URP shader** for the wind layout and two-sided leaves with translucency ships later in
-  `engine/unity/` (roadmap `unity-wind-shader`); until then the data is there for any custom shader.
+- The **AskrGarden Unity package** (`engine/unity`, `unity-shaders.md`) does all of the above by itself: its
+  importer reads `<name>_export.json`, builds the materials (cutout leaves, packed ORM map, wind on), the impostor
+  material and card, and the LOD Group with the exported screen sizes; its shaders read the wind layout. Without
+  the package the data is still there for any custom shader.
 - Leaf atlas import: enable **Mip Maps Preserve Coverage** with the leaf `alpha_cutoff` in the texture importer, so
   leaves do not thin out with distance (coverage-preserving mips are standard practice in published talks).
-- TreeGenerator is not a Unity package and never writes into a Unity project by itself.
+- The core never writes into a Unity project by itself. The package is copied into one only when the user asks
+  (`treegen engine-package unity <project>`, **File > Install engine support…**; `engine-packages.md`).

@@ -82,6 +82,11 @@ same as from the CLI.
   alpha = opacity when cut out), `NormalMap` (OpenGL), `SpecularFactor` (roughness file), `ReflectionFactor`
   (metallic file), `TransparentColor` (base colour with alpha, cut-out leaves). Texture files sit beside the FBX
   and are referenced by relative name.
+- A baked impostor adds one more model, the card, named `<name>_LOD<N>` (N = number of mesh LODs, so it is the last
+  LOD Group level; Unity only groups names that END in `_LOD<n>`, so the GLB name `<name>_LOD<N>_Impostor` is not
+  used here). Layers: normals, UV set 0 (atlas cell (0, 0)), UV set 1 `treegen_card_uv` (card-local), no wind data.
+  One material `<name>_impostor` with the BaseColor atlas linked as `DiffuseColor` and `TransparentColor` (cut-out).
+  With `--fbx-via blender` the card is left out (warning); the atlases and metadata are still written.
 - Global settings: Y up, front +Z, right-handed, `UnitScaleFactor` 100 (1 unit = 1 m).
 - The reader parses 7.x binary (32- and 64-bit records), applies `UnitScaleFactor`, triangulates polygons, reads
   normals and UV set 0 in every mapping mode, and takes only LOD0 of a treegen file.
@@ -91,7 +96,8 @@ same as from the CLI.
 A fallback for tools that read nothing else. One `.obj` per LOD (`<name>.obj` is LOD0, then `<name>_LOD<n>.obj`)
 sharing `<name>.mtl`. Writes `Kd`, `d`, `Pr`, `Pm`, `map_Kd` (alpha = opacity for leaves), `map_d` (grey opacity),
 `norm` + `map_Bump`, `map_Pr`, `map_Pm`, `disp`, `map_Ka` (AO). UV v is flipped (OBJ v grows upwards). No engine
-vertex data.
+vertex data. A baked impostor adds `<name>_LOD<N>_Impostor.obj` (one object, material `<name>_impostor` in the same
+`.mtl` with `map_Kd` = the BaseColor atlas; UV0 only, OBJ has no second set).
 
 ## USD
 
@@ -102,7 +108,8 @@ A hand-written `.usda` (text) per LOD, like OBJ (`<name>.usda` = LOD0, `<name>_L
 `upAxis = "Y"`, `metersPerUnit = 1`. A `LOD` variant set would be the USD way to hold LODs in one file, but the
 three.js reader does not compose inline variant sets (nor `active` / `visibility`), so each LOD gets its own file.
 No `usd-core` dependency (its licence still needs review and it adds 13+ MB). USDZ later, if an Apple target
-appears.
+appears. A baked impostor adds `<name>_LOD<N>_Impostor.usda` (Xform `LOD<N>_Impostor`, `primvars:st` into atlas cell
+(0, 0), `primvars:st1` card-local, opacity from the atlas alpha).
 
 ## How each writer is checked
 

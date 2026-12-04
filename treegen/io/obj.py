@@ -2,7 +2,7 @@
 
 OBJ spec: Wavefront "Object Files (.obj)" appendix B1; MTL PBR extension (``Pr``, ``Pm``, ``map_Pr``, ``map_Pm``,
 ``norm``) as read by Blender and three.js. One ``.obj`` per LOD sharing one ``.mtl``: LOD0 is ``<name>.obj``, the
-others ``<name>_LOD<n>.obj``. OBJ has no place for engine vertex data; UV v is flipped (OBJ v grows upwards).
+others ``<name>_LOD<n>.obj``; the impostor card is ``<name>_LOD<n>_Impostor.obj``. OBJ has no place for engine vertex data; UV v is flipped (OBJ v grows upwards).
 """
 
 from __future__ import annotations
@@ -73,7 +73,8 @@ def obj_text(meshes: list[Mesh], mtl_name: str, title: str) -> str:
 
 
 def write_obj(result, base: str, tex) -> list[str]:
-    """Write ``<base>.obj`` (LOD0), ``<base>_LOD<n>.obj`` and ``<base>.mtl``; returns the paths."""
+    """Write ``<base>.obj`` (LOD0), ``<base>_LOD<n>.obj``, the impostor card ``<base>_LOD<n>_Impostor.obj`` (when
+    baked) and ``<base>.mtl``; returns the paths."""
     Path(base).parent.mkdir(parents=True, exist_ok=True)
     stem = os.path.basename(base)
     mtl_name = stem + ".mtl"
@@ -85,6 +86,14 @@ def write_obj(result, base: str, tex) -> list[str]:
             materials.setdefault(m.material.name, m.material)
         path = base + (".obj" if lod.index == 0 else f"_LOD{lod.index}.obj")
         Path(path).write_text(obj_text(meshes, mtl_name, f"{stem} LOD{lod.index}"), encoding="utf-8", newline="\n")
+        files.append(path)
+    imp = getattr(result, "impostor", None)
+    if imp is not None:  # the octahedral card: one more object file, same .mtl (material + BaseColor atlas)
+        card = imp.card_mesh()
+        materials.setdefault(card.material.name, card.material)
+        path = base + f"_LOD{imp.lod_index}_Impostor.obj"
+        Path(path).write_text(obj_text([card], mtl_name, f"{stem} LOD{imp.lod_index} Impostor"), encoding="utf-8",
+                              newline="\n")
         files.append(path)
     mtl_path = os.path.join(os.path.dirname(base), mtl_name)
     Path(mtl_path).write_text(_mtl(materials, tex), encoding="utf-8", newline="\n")

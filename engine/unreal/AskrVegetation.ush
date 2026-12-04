@@ -1,0 +1,120 @@
+// AskrGarden vegetation for Unreal Engine 5: HLSL functions for Custom material nodes.
+// The wind is the formula set B4 of knowledge/research/vegetation-shaders.md (our own design, assembled from the
+// published GPU Gems 3 ch. 16 waves and bending, the Horizon Zero Dawn vegetation talk and Book of the Dead pivots).
+// Same layers, defaults and parameter names as the Unity and Godot ports.
+//
+// Unreal differences from the reference formulas:
+//  - units are centimetres in the world, Z is up and the ground plane is XY; the globals keep metres (gust scale,
+//    fade distances, flutter amplitude) as everywhere else, and are converted here;
+//  - the wind direction is (x, y) on the ground plane;
+//  - the displacement is returned for World Position Offset; normals are not rotated (WPO only).
+// The caller (askr_build_materials.py builds the nodes) supplies world-space data:
+//  WorldPos        absolute world position of the vertex (cm)        ObjectOrigin  object origin (cm)
+//  PivotRel        world-space vector from the origin to the stem pivot (cm, incl. scale and rotation)
+//  NormalWS        vertex normal in world space                      ScaleRef      local +Z transformed to world
+//  FlutterW, Phase, BendW      COLOR_0 r, g, b      Level  TEXCOORD_2.y      Time  seconds
+#pragma once
+
+static const float ASKR_TAU = 6.28318530718;
+
+// GPU Gems 3, listing 16-1: smooth triangle wave in 0..1
+float AskrSmoothCurve(float x)
+{
+	return x * x * (3.0 - 2.0 * x);
+}
+
+float AskrSmoothTriangle(float x)
+{
+	return AskrSmoothCurve(abs(frac(x + 0.5) * 2.0 - 1.0));
+}
+
+// Rodrigues rotation of v about the unit axis k by angle a (radians)
+float3 AskrRotate(float3 v, float3 k, float a)
+{
+	float s, c;
+	sincos(a, s, c);
+	return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c);
+}
+
+// Pivot in the mesh's local space (cm), from the two UV channels: UV1.xy = pivot x, y; UV2.x = pivot z (all metres in
+// the tree's own Y-up axes). AxisX/Y/Z are the Unreal local directions of the tree's x, y, z axes (they depend on how
+// the file was imported, see the README) and UnitScale the local units per metre (100 after an import in cm).
+float3 AskrPivotLocal(float2 UV1, float2 UV2, float3 AxisX, float3 AxisY, float3 AxisZ, float UnitScale)
+{
+	return (UV1.x * AxisX + UV1.y * AxisY + UV2.x * AxisZ) * UnitScale;
+}
+
+float3 AskrWindOffset(float3 WorldPos, float3 ObjectOrigin, float3 PivotRel, float3 NormalWS,
+	float FlutterW, float Phase, float BendW, float Level, float Time, float3 CameraPos, float3 ScaleRef,
+	float2 WindDir, float WindStrength, float GustScale, float GustSpeed, float GustAmount, float FadeStart, float FadeEnd,
+	float SwayAmp, float SwayFreq, float BranchAmp, float BranchFreq, float FlutterAmp, float FlutterFreq,
+	float TreeHeight)
+{
+	const float3 Up = float3(0.0, 0.0, 1.0);
+	float scale = max(length(ScaleRef), 1e-4); // object scale
+	float2 wd = dot(WindDir, WindDir) > 1e-6 ? normalize(WindDir) : float2(1.0, 0.0);
+	float2 pd = float2(-wd.y, wd.x);
+	float3 W3 = float3(wd, 0.0);
+	float3 P3 = float3(pd, 0.0);
+
+	float2 o = ObjectOrigin.xy * 0.01; // metres
+	float ph0 = frac(dot(o, float2(0.371, 0.613)));
+	// travelling gust: two summed world-space sines of the object origin
+	float k = ASKR_TAU / max(GustScale, 0.01);
+	float g = 0.5 + 0.5 * (0.6 * sin(dot(o, wd) * k - Time * GustSpeed * k)
+		+ 0.4 * sin(dot(o, pd) * k * 1.7 - Time * GustSpeed * k * 0.7 + 1.3));
+	float wl = WindStrength * lerp(1.0, 2.0 * g, GustAmount); // local wind, 0..about 2
+
+	// distance fade (metres): bend and sway over [start, end], flutter over half that range
+	float dist = length(ObjectOrigin - CameraPos) * 0.01;
+	float fd = 1.0;
+	float ff = 1.0;
+	if (FadeEnd > FadeStart + 0.001)
+	{
+		fd = 1.0 - smoothstep(FadeStart, FadeEnd, dist);
+		ff = 1.0 - smoothstep(0.5 * FadeStart, 0.5 * FadeEnd, dist);
+	}
+
+	float3 r0 = WorldPos - ObjectOrigin; // work relative to the object origin
+	float3 pos = r0;
+
+	// Layer 1, flutter (GPU Gems 3 "detail bending", frequencies 1.975 and 0.793): along the normal plus a small
+	// vertical term. FlutterAmp is in metres.
+	float a = AskrSmoothTriangle(Time * FlutterFreq * 1.975 + Phase + ph0);
+	float c = AskrSmoothTriangle(Time * FlutterFreq * 0.793 + Phase * 1.7 + ph0);
+	pos += FlutterW * FlutterAmp * 100.0 * scale * wl * ff * (a * normalize(NormalWS) + 0.5 * c * Up);
+
+	// Layer 2, branch bend: rigid rotation about the stem pivot, with a per-stem direction jitter.
+	float3 wb = normalize(lerp(W3, P3, 0.35 * sin(ASKR_TAU * Phase)));
+	float w2 = 0.6 + 0.4 * AskrSmoothTriangle(Time * BranchFreq * (1.0 + 0.8 * Level) + Phase + ph0);
+	float thb = radians(BranchAmp) * wl * fd * BendW * BendW * w2;
+	float3 kb = normalize(cross(Up, wb)); // rotating about Up x W takes Up towards W (also in a left-handed space)
+	pos = PivotRel + AskrRotate(pos - PivotRel, kb, thb);
+
+	// Layer 3, main sway: rigid rotation about the tree base, last so it carries the whole chain. The angle grows
+	// with height, so the trunk curves; a rotation keeps lengths.
+	float h = saturate(pos.z / max(TreeHeight * 100.0 * scale, 1.0));
+	float thm = radians(SwayAmp) * wl * fd * h * (0.75 + 0.25 * sin(ASKR_TAU * (SwayFreq * Time + ph0)));
+	float3 km = normalize(cross(Up, W3));
+	pos = AskrRotate(pos, km, thm);
+
+	return pos - r0; // world position offset, cm
+}
+
+// Albedo with a tint and a per-instance value shift (rnd in 0..1, from a PerInstanceRandom node)
+float3 AskrAlbedo(float3 TexColor, float3 Tint, float Variation, float Rnd)
+{
+	return TexColor * Tint * (1.0 + Variation * (Rnd * 2.0 - 1.0));
+}
+
+// Baked crown AO (COLOR_0.a) as an ambient-occlusion value; strength 0 = off
+float AskrAO(float VertexAO, float Strength)
+{
+	return lerp(1.0, VertexAO, Strength);
+}
+
+// Two Sided Foliage subsurface colour: the albedo times the translucency map times a strength
+float3 AskrSubsurface(float3 Albedo, float3 TranslucencyTex, float Amount)
+{
+	return Albedo * TranslucencyTex * Amount;
+}

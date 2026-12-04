@@ -1,0 +1,6 @@
+{
+  "name": "AskrGarden.Runtime",
+  "rootNamespace": "AskrGarden",
+  "references": [],
+  "autoReferenced": true
+}

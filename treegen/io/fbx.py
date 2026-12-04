@@ -6,7 +6,8 @@ Autodesk FBX SDK documentation (Objects + Connections, ``Properties70``, layer e
 descriptions; no code was copied from any exporter.
 
 Scene: a ``Null`` model ``<name>`` with one mesh model per LOD (``<name>_LOD<n>``, the suffix Unity uses to build an
-LOD Group). Each LOD geometry holds all its materials (``LayerElementMaterial`` by polygon). Layers: normals,
+LOD Group); a baked impostor adds its card as one more model ``<name>_LOD<N>`` (N = number of mesh LODs, so it is the
+last level), with UV set 1 card-local. Each LOD geometry holds all its materials (``LayerElementMaterial`` by polygon). Layers: normals,
 UV set 0 (``UVMap``), vertex colours (wind data), UV sets 1–2 (pivot, level). Y up, right-handed, 1 unit = 1 m
 (``UnitScaleFactor`` 100 cm). Output is deterministic: fixed creation time and file id, sorted ids.
 """
@@ -177,7 +178,7 @@ def _header(creator: str) -> list[Node]:
     return [ext, Node("FileId", Raw(_FILE_ID)), Node("CreationTime", _TIME), Node("Creator", creator), gs]
 
 
-def _geometry(gid: I64, name: str, parts: list[Mesh], wind: bool) -> Node:
+def _geometry(gid: I64, name: str, parts: list[Mesh], wind: bool, card: bool = False) -> Node:
     offs = np.cumsum([0] + [m.vertex_count for m in parts[:-1]])
     pos = np.concatenate([m.positions for m in parts]).astype(np.float64)
     tri = np.concatenate([m.indices.astype(np.int64) + o for m, o in zip(parts, offs)])
@@ -222,6 +223,8 @@ def _geometry(gid: I64, name: str, parts: list[Mesh], wind: bool) -> Node:
         e.add("ColorIndex", flat.astype(np.int32))
         uv_layer(1, "treegen_pivot_xy", np.concatenate([m.uv1 for m in parts]))
         uv_layer(2, "treegen_pivot_z_level", np.concatenate([m.uv2 for m in parts]))
+    elif card:  # impostor card: UV set 1 is card-local, no wind data
+        uv_layer(1, "treegen_card_uv", np.concatenate([m.uv1 for m in parts]))
 
     e = g.add("LayerElementMaterial", I32(0))
     e.add("Version", I32(101))
@@ -250,6 +253,8 @@ def _geometry(gid: I64, name: str, parts: list[Mesh], wind: bool) -> Node:
     if wind:
         layer(1, [("LayerElementUV", 1)])
         layer(2, [("LayerElementUV", 2)])
+    elif card:
+        layer(1, [("LayerElementUV", 1)])
     return g
 
 
@@ -328,6 +333,8 @@ def fbx_bytes(result, tex) -> bytes:
     link("OO", attr_id, root_id)
 
     mat_ids: dict[str, I64] = {}
+    imp = getattr(result, "impostor", None)
+    card_materials = {imp.material().name} if imp is not None else set()
     counts = {"Model": 1, "NodeAttribute": 1, "Geometry": 0, "Material": 0, "Texture": 0, "Video": 0}
 
     def material_id(mat) -> I64:
@@ -342,7 +349,7 @@ def fbx_bytes(result, tex) -> bytes:
             for slot, ref_slot in (("SpecularFactor", "roughness"), ("ReflectionFactor", "metallic")):
                 ref = mat.textures.get(ref_slot)
                 slots.append((slot, tex.gray(mat, ref) if ref else None))
-            if mat.alpha_mode == "mask" and mat.textures.get("opacity") is not None:
+            if mat.alpha_mode == "mask" and (mat.textures.get("opacity") is not None or mat.name in card_materials):
                 slots.append(("TransparentColor", tex.base_color(mat)))
             for slot, f in slots:
                 if not f:
@@ -381,6 +388,19 @@ def fbx_bytes(result, tex) -> bytes:
             link("OO", sgid, smid)
             for m in shadow:
                 link("OO", material_id(m.material), smid)
+
+    if imp is not None:
+        # the octahedral card is the last LOD level: named <name>_LOD<n> (n = mesh LOD count) so Unity's importer
+        # adds it to the LOD Group (a "_Impostor" suffix would break the grouping)
+        card = imp.card_mesh(imp.fbx_mesh_name)
+        mid, gid = ids(), ids()
+        objects.children.append(_geometry(gid, card.name, [card], False, card=True))
+        objects.children.append(_model(mid, card.name, "Mesh"))
+        counts["Model"] += 1
+        counts["Geometry"] += 1
+        link("OO", mid, root_id)
+        link("OO", gid, mid)
+        link("OO", material_id(card.material), mid)
 
     docs = Node("Documents")
     docs.add("Count", I32(1))

@@ -59,10 +59,23 @@ Research: `knowledge/research/realtime-rendering.md` (Brucks' method, Fortnite n
    - The edges are quantised to 1/32 of the frame width. Left is in 0…15/32, right is in 17/32…1 (stored minus 17).
    - Each edge takes 4 bits, so a frame packs into two 32-bit words. The pair (15, 0) marks an empty row.
    - Each frame also stores its **silhouette radius**: the smallest centred circle that holds every opaque pixel.
+   - The same numbers are written as a texture for engine shaders, `<name>_Impostor_Strips.png` (metadata
+     `strip_texture`): 8 texels wide (x = strip row from the top of the frame), one line per frame (frame 0 at the
+     top); R = left edge and G = right edge as fractions of the frame width, B = silhouette radius. Linear data:
+     point filter, no mip maps, no compression.
 6. **Card mesh.** A card sized to the capture sphere, cut into horizontal **strips** (`strips`: 8 = 16 triangles
    by default; 4, 2 or 1 merge neighbouring rows), so far fewer transparent pixels are shaded than with a full
    quad. Named `<name>_LOD<n>_Impostor`; UV0 points into atlas cell (0, 0), UV1 is card-local (0–1, v from the
-   top) for a shader that picks frames itself.
+   top) for a shader that picks frames itself. Every strip group is kept, an empty one as a sliver, so the card
+   always has `2 × strips` triangles and a shader can re-cut all of them per view.
+   - **UV0 nudge** (metadata `card_uv`): v is moved 1/64 of a strip row towards the inside of its strip (half a
+     texel at 256 px frames). A shader reads which strip edge a vertex is from UV0 alone, the one attribute every
+     format and importer keeps: `row = floor(v · grid · 8)`, top edge when `frac(v · grid · 8) < 0.5`.
+   - **Per format** (the manifest lists the name under `impostor.format_meshes`): GLB/glTF `<name>_LOD<n>_Impostor`
+     (UV0 only); FBX model `<name>_LOD<n>` because Unity's importer groups only names that END in `_LOD<n>`, so the
+     card becomes the last level of the automatic LOD Group (UV set 1 `treegen_card_uv` is card-local); OBJ
+     `<name>_LOD<n>_Impostor.obj` (UV0 only) and USDA `<name>_LOD<n>_Impostor.usda` (`st` and card-local `st1`).
+     Each has one material `<name>_impostor` (alpha cut-out, double sided) with the BaseColor atlas.
    - **In the GLB**, the card faces frame 0 and the strip shape is the union of all frames' bounds. That is what
      generic viewers see.
    - **The reference shaders** move the strip edges per view from the per-frame bounds.
@@ -79,7 +92,8 @@ Determinism: same document → same atlas bytes (fixed sampling, no random jitte
 
 ## Display
 
-- **Unity** (not built yet; roadmap `unity-wind-shader`): the reference shader will do the following:
+- **Unity** (`engine/unity`, see `unity-shaders.md`): the shader "AskrGarden/Impostor" (URP) and its Shader Graph
+  version (URP and HDRP) do the following:
   1. Encode the view direction to the grid. Below the horizon, clamp it to the horizon.
   2. Blend the **3 frames** of the grid triangle that holds the view, with weights `1 − max(t)`, `|t.x − t.y|` and
      `min(t)`.
@@ -87,12 +101,15 @@ Determinism: same document → same atlas bytes (fixed sampling, no random jitte
      to 0.05.
   4. Apply **one depth parallax step**, `uv = uv0 + off · (0.5 − depth)`. The ray goes from each card point to the
      camera and is computed per fragment, and the mip level comes from the unshifted `uv0`.
-  5. Cut the strips per view: the union of the 3 frames' row bounds, widened for roll and intersected with the
-     silhouette circle.
+  5. Cut the strips per view in the vertex stage, from `<name>_Impostor_Strips.png`: the union of the 3 frames' row
+     bounds plus a margin; near the poles (|d.y| > 0.85) the silhouette circle is used instead. **Strips Drawn**
+     (8, 4, 2, 1) merges rows: the first mesh strip of a group draws the group, the others collapse.
   6. Relight with the baked normals.
 
-  A **mobile** variant uses the nearest frame only, with parallax as an option. Method details:
-  `knowledge/research/impostors-kvyverse.md`.
+  Quality levels: High (3 frames + parallax), Medium (3 frames), Low (nearest frame). The shadow pass turns the
+  card to the light. The package's importer builds the material, the card mesh with safe bounds and the LOD Group.
+  Method details: `knowledge/research/impostors-kvyverse.md`, `knowledge/research/vegetation-shaders.md`.
+- **Godot and Unreal**: `godot-shaders.md`, `unreal-materials.md` (written, not yet run in those engines).
 - **Editor** (`web/src/impostor.ts`): pick **Impostor** in the viewport's LOD list. The server bakes the atlases
   (`POST /api/impostor`, the same bake as export, even when `impostor.enabled` is off) and the viewport draws them
   on one camera-facing quad with steps 1–4 above: 3-frame blend, virtual projection, one parallax step, alpha test
@@ -148,7 +165,7 @@ The impostor is baked and written only when one of these holds: `tree_output.imp
 impostor=True)` (the export dialog's **Include impostor**, `impostor: true` on `POST /api/export`); or `--impostor`
 on the CLI. `impostor=False` leaves it out even when the node has it on; so do `textures=False` and cards-only
 exports. The export result carries a warning when the impostor is left out only because the node has it off, and
-another when a chosen format (FBX, OBJ, USD) gets the atlases but no card. The editor preview always bakes it.
+another when the FBX is written through Blender, which gets the atlases but no card. The editor preview always bakes it.
 
 ## Limits and open points
 
@@ -157,7 +174,8 @@ another when a chosen format (FBX, OBJ, USD) gets the atlases but no card. The e
   frames. Measured on the development machine: broadleaf (about 8k triangles) 10 s, conifer (about 46k) 22 s; the
   test allows 60 s so slower machines pass. A GPU path (for example `moderngl`) would be an optional extra that
   needs the owner's yes.
-- The impostor card is written into GLB/glTF only. FBX, OBJ and USDA exports get the atlases and the metadata in
-  `<name>_export.json`, but no card mesh yet (roadmap `impostor-other-formats`).
-- Tests: `tests/test_impostor.py` (grid round trip, strip packing, fill, determinism, export contents, time
+- The card is written by GLB/glTF, FBX, OBJ and USDA. `--fbx-via blender` leaves it out (with a warning): its name
+  would not end in `_LOD<n>`. Implemented but not yet checked in a real Unity (roadmap `impostor-other-formats`,
+  in validation): confirm the FBX gets N mesh LODs plus the card in the LOD Group.
+- Tests: `tests/test_impostor_formats.py` (card in FBX/OBJ/USDA, FBX name, determinism), `tests/test_impostor.py` (grid round trip, strip packing, fill, determinism, export contents, time
   budget), the Khronos validator on a GLB with the impostor, the server route, and the UI smoke test.

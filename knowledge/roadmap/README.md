@@ -21,16 +21,16 @@ order, one change bundle each. Items without priority are designed for later.
 | [`engine-data-and-lods`](done/engine-data-and-lods/README.md) | done | 7 | Wind vertex data, LOD chain, crown normals and AO. |
 | [`impostor-lod`](done/impostor-lod/README.md) | done | 8 | Billboard / hemi-octahedral impostor final LOD. |
 | [`presets-and-docs`](done/presets-and-docs/README.md) | done | 9 | Sample trees, user guide and README screenshots. |
-| [`mcp-server`](pending/mcp-server/README.md) | pending | — | MCP server so AI agents can build trees (design only for now). |
+| [`mcp-server`](in-validation/mcp-server/README.md) | in-validation | — | MCP server on stdio (`treegen mcp`): 27 tools, resources and prompts implemented; real-client check open. |
 | [`desktop-app`](pending/desktop-app/README.md) | pending | — | Installable app for Windows, macOS and Linux with PyInstaller: one package with the editor app and the `treegen` CLI. |
 | [`web-publication`](pending/web-publication/README.md) | pending | — | Public web version (design only). |
-| [`impostor-other-formats`](pending/impostor-other-formats/README.md) | pending | — | Impostor card in FBX, OBJ and USDA exports (GLB has it). |
-| [`vegetation-shader-research`](pending/vegetation-shader-research/README.md) | pending | — | Study what the vegetation and impostor shaders need, with a first-version feature cut (comes before the shader items). |
-| [`unity-impostor-shader`](pending/unity-impostor-shader/README.md) | pending | — | Unity URP impostor shader (HLSL and Shader Graph) with an import helper and a strip / distance quality control. |
-| [`unity-wind-shader`](pending/unity-wind-shader/README.md) | pending | — | Unity URP vegetation shader (HLSL and Shader Graph) for trees, bushes and grass: wind, leaves, fine tuning. |
-| [`unreal-materials`](pending/unreal-materials/README.md) | pending | — | Reference Unreal materials for wind, leaves and impostors, with an import guide. |
-| [`godot-shaders`](pending/godot-shaders/README.md) | pending | — | Reference Godot 4 shaders and import script for wind, leaves and impostors. |
-| [`pbrgen-integration`](pending/pbrgen-integration/README.md) | pending | — | Call PBRGenerator from the editor. |
+| [`impostor-other-formats`](in-validation/impostor-other-formats/README.md) | in-validation | — | Impostor card in FBX, OBJ and USDA exports: implemented; the FBX card joins the LOD Group in Unity 6000.6 (batch check), OBJ and USD not opened in a DCC yet. |
+| [`vegetation-shader-research`](done/vegetation-shader-research/README.md) | done | — | Study of what the vegetation and impostor shaders need, with a first-version feature cut: `knowledge/research/vegetation-shaders.md`. |
+| [`unity-impostor-shader`](in-validation/unity-impostor-shader/README.md) | in-validation | — | Unity impostor shader (URP HLSL; Shader Graph for URP and HDRP) with the importer: compiles and renders in batch checks, not yet used in a real scene. |
+| [`unity-wind-shader`](in-validation/unity-wind-shader/README.md) | in-validation | — | Unity vegetation shader (URP HLSL; Shader Graph for URP and HDRP) with wind component: compiles and renders in batch checks; grass mode and motion check open. |
+| [`unreal-materials`](in-validation/unreal-materials/README.md) | in-validation | — | Unreal 5 materials built by a Python script from Custom-node HLSL (wind, leaves, impostor): written, never run in Unreal. |
+| [`godot-shaders`](in-validation/godot-shaders/README.md) | in-validation | — | Godot 4 shaders, wind node and import helper for wind, leaves and impostors: written, never run in Godot. |
+| [`pbrgen-integration`](in-validation/pbrgen-integration/README.md) | in-validation | — | Make textures with PBrokkR (PBRGenerator) from the editor: implemented, not yet run with the real PBrokkR. |
 | [`lsystem-node`](pending/lsystem-node/README.md) | pending | — | L-system generator node. |
 | [`growth-sim-node`](pending/growth-sim-node/README.md) | pending | — | Self-organizing growth node. |
 | [`bone-export`](pending/bone-export/README.md) | pending | — | Optional skeleton (bones) export for skinned wind. |

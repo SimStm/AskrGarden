@@ -92,6 +92,72 @@ export interface ServerSettings {
   root: string;
   examples: string | null;
   settings_file: string;
+  /** the saved PBrokkR location ("" = auto-detect) and what the server found with it */
+  pbrgen: string;
+  pbrgen_status: PbrgenStatus;
+}
+/** `GET /api/engines`: one engine support package. */
+export interface EngineInfo {
+  id: string;
+  title: string;
+  available: boolean;
+  reason: string | null;
+  files: number;
+  project_path: string;
+  detects: string;
+}
+/** `POST /api/engine-package`: where the package went. */
+export interface EngineInstall {
+  engine: string;
+  mode: "project" | "folder" | "zip";
+  path: string;
+  files: number;
+  detected_project: boolean;
+  hint: string;
+}
+/** `GET /api/pbrgen`: is PBrokkR (the PBRGenerator checkout) found, and is a run in progress. */
+export interface PbrgenStatus {
+  found: boolean;
+  path: string | null;
+  source: "setting" | "env" | "sibling" | null;
+  version: string | null;
+  command: string | null;
+  error: string | null;
+  /** name of the environment variable that also points to it */
+  env: string;
+  kinds: string[];
+  input_kinds: string[];
+  kind_defaults: Record<string, Record<string, unknown>>;
+  busy?: boolean;
+  job?: { name: string; elapsed: number; tail: string } | null;
+}
+export interface PbrgenOption {
+  key: string;
+  type: "int" | "float" | "str";
+  default: unknown;
+  choices?: string[] | null;
+  range?: [number, number] | null;
+  help_en: string;
+  help_pt: string;
+  tip_en: string;
+  tip_pt: string;
+}
+export interface PbrgenRunBody {
+  project: string | null;
+  source: string;
+  kind: string;
+  input_kind: string;
+  name: string;
+  preset?: string;
+  options: Record<string, unknown>;
+}
+/** a failed PBrokkR run: the message and what it printed */
+export class PbrgenRunError extends Error {
+  log: string;
+  constructor(message: string, log = "") {
+    super(message);
+    this.log = log;
+  }
 }
 export interface ExportResult {
   delivery: "folder" | "download";
@@ -132,6 +198,7 @@ export interface TexturePack {
   notes: string[];
   skipped: string[];
 }
+export type PbrgenResult = TexturePack & { log: string; seconds: number; pbrgen: { version: string | null; path: string } };
 
 export const api = {
   nodes: () => call<Catalog>("GET", "/api/nodes"),
@@ -142,6 +209,10 @@ export const api = {
   setLibrary: (library: string) => call<ServerSettings>("POST", "/api/settings", { library }),
   /** one folder of this computer, for the file dialogs; `ext`: the files to list ("" = folders only) */
   browse: (dir: string, ext: string) => call<Browse>("GET", "/api/browse" + q({ dir: dir || undefined, ext: ext || undefined })),
+  /** the engine support packages (unity, godot, unreal) and whether each ships in this build */
+  engines: () => call<{ engines: EngineInfo[] }>("GET", "/api/engines"),
+  /** install one into an engine project or folder, or write it as a zip */
+  installEngine: (engine: string, dest: string, zip: boolean) => call<EngineInstall>("POST", "/api/engine-package", { engine, dest, zip }),
   /** show a folder in the system's file manager */
   reveal: (path: string) => call<{ ok: boolean; path: string }>("POST", "/api/reveal", { path }),
   /** the dock layouts saved in `<library>/layouts/` (`data` is the layout file, validated by the editor) */
@@ -166,7 +237,7 @@ export const api = {
   library: () => call<LibraryInfo>("GET", "/api/library"),
   /** URL of a file of the working folder; with `project`, the path is relative to that project's folder */
   fileUrl: (path: string, project?: string | null) => "/api/file" + q({ path, project: project ?? undefined }),
-  upload: async (data: Blob, name: string, project: string | null, kind: "texture" | "mesh" | "manifest") => {
+  upload: async (data: Blob, name: string, project: string | null, kind: "texture" | "mesh" | "manifest" | "photo") => {
     const res = await fetch("/api/upload" + q({ name, project: project ?? "", kind }), { method: "POST", body: data });
     const out = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
     if (!res.ok) throw new ApiError(out.error ?? `HTTP ${res.status}`);
@@ -178,6 +249,17 @@ export const api = {
     const out = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
     if (!res.ok) throw new ApiError(out.error ?? `HTTP ${res.status}`);
     return out as TexturePack;
+  },
+  pbrgenStatus: () => call<PbrgenStatus>("GET", "/api/pbrgen"),
+  pbrgenOptions: () => call<{ options: PbrgenOption[]; presets: string[] }>("GET", "/api/pbrgen/options"),
+  /** where PBrokkR is ("" = find it again by itself) */
+  setPbrgen: (pbrgen: string) => call<ServerSettings>("POST", "/api/settings", { pbrgen }),
+  /** make a texture set from an image with PBrokkR; the request stays open until it finishes (progress: `pbrgenStatus`) */
+  pbrgenRun: async (body: PbrgenRunBody) => {
+    const res = await fetch("/api/pbrgen/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const out = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+    if (!res.ok) throw new PbrgenRunError(out.error ?? `HTTP ${res.status}`, out.log ?? "");
+    return out as PbrgenResult;
   },
   open: (path: string) => call<{ path: string; doc: TreeDoc; example?: boolean }>("GET", "/api/project" + q({ path })),
   /** `from`: the file the document came from (null: never saved). Relative file paths are rewritten when the folder changes. */

@@ -665,10 +665,41 @@ def test_export_impostor_flag(srv):
     st, ex = call(port, "POST", "/api/export", {"doc": doc, "path": PROJ, "formats": ["glb", "obj"],
                                                 "out_dir": "out/imp1", "impostor": True})
     assert st == 200 and [f for f in ex["files"] if "Impostor" in f]
-    assert any("no card mesh" in w["message"] for w in ex["warnings"])
+    assert not any("no card mesh" in w["message"] for w in ex["warnings"])
+    assert [f for f in ex["files"] if f.endswith("_Impostor.obj")]
     assert "impostor" in json.loads((work / "out" / "imp1" / "broadleaf_textured_export.json").read_text(encoding="utf-8"))
     st, ex = call(port, "POST", "/api/export", {"doc": doc, "path": PROJ, "formats": ["glb"], "out_dir": "out/imp2",
                                                 "impostor": False})
     assert st == 200 and not any("impostor" in w["message"] for w in ex["warnings"])
     st, _ = call(port, "POST", "/api/export", {"doc": doc, "path": PROJ, "formats": ["glb"], "impostor": "yes"})
     assert st == 400
+
+
+def test_engine_package_routes(srv, tmp_path):
+    port, work = srv
+    st, out = call(port, "GET", "/api/engines")
+    assert st == 200 and {e["id"] for e in out["engines"]} == {"unity", "godot", "unreal"}
+    assert all({"available", "title", "reason"} <= set(e) for e in out["engines"])
+    avail = [e["id"] for e in out["engines"] if e["available"]]
+    dest = tmp_path / "ue_dest"
+    dest.mkdir()
+    st, err = call(port, "POST", "/api/engine-package", {"engine": "nope", "dest": str(dest)})
+    assert st == 400 and "unknown engine" in err["error"]
+    st, err = call(port, "POST", "/api/engine-package", {"engine": "unity"})
+    assert st == 400 and "destination" in err["error"]
+    st, err = call(port, "POST", "/api/engine-package", {"engine": "unity", "dest": str(tmp_path / "missing")})
+    assert st == 400 and "does not exist" in err["error"]
+    if "unity" in avail:
+        (dest / "Assets").mkdir()
+        (dest / "Packages").mkdir()
+        st, res = call(port, "POST", "/api/engine-package", {"engine": "unity", "dest": str(dest)})
+        assert st == 200 and res["mode"] == "project" and res["detected_project"] is True
+        assert (dest / "Packages" / "com.askrgarden.unity" / "package.json").is_file()
+        assert "gets focus" in res["hint"]
+        st, res = call(port, "POST", "/api/engine-package", {"engine": "unity", "dest": str(dest), "zip": True})
+        assert st == 200 and res["mode"] == "zip" and res["path"].endswith(".zip")
+        assert os.path.isfile(res["path"])
+    for e in out["engines"]:
+        if not e["available"]:
+            st, err = call(port, "POST", "/api/engine-package", {"engine": e["id"], "dest": str(dest)})
+            assert st == 404 and "not present" in err["error"]

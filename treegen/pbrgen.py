@@ -1,0 +1,367 @@
+"""Make a texture set with PBRGenerator (PBrokkR) without leaving treegen.
+
+PBRGenerator is a separate program with its own Python and venv. treegen never imports its code: it launches the
+sibling checkout's own interpreter (``<checkout>/.venv/.../python -m pbrgen generate ...``, the same thing its
+``pbrgen.cmd`` / ``pbrgen.sh`` launchers do) as a child process, and binds what it wrote exactly like a texture pack
+(``treegen.texpack.import_pack``: one way to fill a ``pbr_material`` node).
+
+Locating the checkout, first hit wins:
+
+1. the explicit *setting* (saved with the editor's other settings, shown in Preferences),
+2. the ``TREEGEN_PBRGEN`` environment variable,
+3. a sibling folder of this repository (``../PBRGenerator``, ``../PBrokkR``, ``../pbr-generator``).
+
+An explicit path that is wrong is reported as an error, never silently replaced by the next candidate. The value may be
+the checkout folder or one of its launcher files.
+
+A run executes ``pbrgen generate PHOTO --kind photo --pack KIND -o WORK --set ...`` in a scratch folder, takes the
+``<name>.pbrpack`` it wrote (or builds one from its manifest when the installed PBRGenerator predates ``--pack``) and
+imports it into ``<textures dir>/<name>/``. Format: knowledge/product/textures-and-materials.md ("Make textures with
+PBRGenerator").
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+from . import texpack
+
+ENV = "TREEGEN_PBRGEN"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SIBLINGS = ("PBRGenerator", "PBrokkR", "pbr-generator")  # folder names tried beside this repository
+PACKAGES = ("pbrgen",)  # the Python package of the checkout (its ``python -m`` name)
+VENV_PYTHONS = (".venv/Scripts/python.exe", ".venv/bin/python")
+DEFAULT_TIMEOUT = 300.0
+LOG_LIMIT = 24000  # characters of log kept in answers (the tail)
+PHOTO_EXTS = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".tga")
+INPUT_KINDS = ("photo", "height", "normal")
+# PBRGenerator parameters a run may set (``--set key=value``), with their Python type. Their ranges, choices and help
+# are read from PBRGenerator itself (``pbrgen params --json``), see ``options_help``; PBRGenerator validates values.
+OPTIONS = {"resize": int, "seam_mode": str, "tile_size_m": float, "normal_strength": float}
+# what a texture kind implies for a photo that does not tile by itself (the user may change it)
+KIND_DEFAULTS = {"bark": {"seam_mode": "periodic"}, "ground": {"seam_mode": "periodic"}, "leaf": {}, "generic": {}}
+_PRESET_NAME = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+
+
+class PbrgenError(RuntimeError):
+    """A run could not be made. ``log`` is what PBRGenerator printed (tail), ``code`` its exit code when it ran."""
+
+    def __init__(self, message: str, log: str = "", code: int | None = None, bad_input: bool = False):
+        super().__init__(message)
+        self.log = log
+        self.code = code
+        self.bad_input = bad_input  # the caller's input was wrong (not a failure of PBRGenerator)
+
+
+@dataclass(frozen=True)
+class Checkout:
+    root: Path
+    package: str
+    python: Path
+    source: str  # "setting" | "env" | "sibling"
+
+    def command(self, *args: str) -> list[str]:
+        return [str(self.python), "-m", self.package, *args]
+
+    def launcher(self) -> str:
+        """The command a person types for the same thing (documentation, status)."""
+        return f"{self.python} -m {self.package}"
+
+
+# ---- locating --------------------------------------------------------------------------------------------------------
+
+
+def _check(path: str | Path, source: str) -> Checkout:
+    p = Path(str(path)).expanduser()
+    if p.is_file():  # a launcher (pbrgen.cmd / pbrgen.sh) names its folder
+        p = p.parent
+    if not p.is_dir():
+        raise PbrgenError(f"{p} is not a folder")
+    p = p.resolve()
+    package = next((k for k in PACKAGES if (p / k / "__main__.py").is_file()), None)
+    if package is None:
+        raise PbrgenError(f"{p} is not a PBRGenerator checkout (no {PACKAGES[0]}/__main__.py)")
+    python = next((p / v for v in VENV_PYTHONS if (p / v).is_file()), None)
+    if python is None:
+        raise PbrgenError(f"PBRGenerator at {p} has no .venv: create it as its README says (python -m venv .venv, "
+                          "then pip install -r requirements.txt)")
+    return Checkout(p, package, python, source)
+
+
+def locate(explicit: str | None = None) -> tuple[Checkout | None, str | None, str | None]:
+    """``(checkout, source, error)``: the checkout found (or None), where the choice came from, and why it failed."""
+    env = os.environ.get(ENV, "").strip()
+    for source, value in (("setting", (explicit or "").strip()), ("env", env)):
+        if value:
+            try:
+                return _check(value, source), source, None
+            except PbrgenError as e:
+                label = f"the {ENV} variable" if source == "env" else "the saved PBRGenerator location"
+                return None, source, f"{label}: {e}"
+    for name in SIBLINGS:
+        cand = REPO_ROOT.parent / name
+        if cand.is_dir():
+            try:
+                return _check(cand, "sibling"), "sibling", None
+            except PbrgenError as e:
+                return None, "sibling", str(e)
+    return None, None, None
+
+
+def find(explicit: str | None = None) -> Checkout | None:
+    """The PBRGenerator checkout to use, or ``None`` (``locate`` says why)."""
+    return locate(explicit)[0]
+
+
+_VERSIONS: dict[tuple, str | None] = {}
+_HELP: dict[tuple, dict] = {}
+
+
+def version(checkout: Checkout) -> str | None:
+    """PBRGenerator's version (``pbrgen --version``), cached per checkout; ``None`` when it cannot be read."""
+    init = checkout.root / checkout.package / "__init__.py"
+    try:
+        key = (str(checkout.python), init.stat().st_mtime_ns)
+    except OSError:
+        return None
+    if key not in _VERSIONS:
+        try:
+            code, out = _exec(checkout, ["--version"], 60.0)
+        except PbrgenError:
+            code, out = 1, ""
+        m = re.search(r"(\d+(?:\.\d+)+[\w.+-]*)", out)
+        _VERSIONS[key] = m.group(1) if code == 0 and m else None
+    return _VERSIONS[key]
+
+
+def status(explicit: str | None = None) -> dict:
+    """What the editor shows: ``{found, path, source, version, command, error}``."""
+    checkout, source, error = locate(explicit)
+    out = {"found": checkout is not None, "path": None, "source": source, "version": None, "command": None,
+           "error": error, "env": ENV, "kinds": list(texpack.KINDS), "input_kinds": list(INPUT_KINDS),
+           "kind_defaults": KIND_DEFAULTS}
+    if checkout is not None:
+        out["path"] = checkout.root.as_posix()
+        out["command"] = checkout.launcher()
+        out["version"] = version(checkout)
+        if out["version"] is None:
+            out["found"] = False
+            out["error"] = f"PBRGenerator at {checkout.root} did not answer `--version`: its venv may be broken"
+    return out
+
+
+# ---- running ---------------------------------------------------------------------------------------------------------
+
+
+def _env(checkout: Checkout) -> dict:
+    env = dict(os.environ)
+    env.pop("PYTHONHOME", None)
+    env["PYTHONPATH"] = str(checkout.root) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONUNBUFFERED"] = "1"  # the log (and the progress text) arrives line by line
+    env["PYTHONIOENCODING"] = "utf-8"
+    return env
+
+
+def _kill_tree(proc: subprocess.Popen) -> None:
+    if sys.platform == "win32":  # a venv's python.exe may start the real interpreter as a child
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, check=False)
+    try:
+        proc.kill()
+    except OSError:
+        pass
+
+
+def _exec(checkout: Checkout, args: list[str], timeout: float, cwd: str | None = None,
+          on_line: Callable[[str], None] | None = None) -> tuple[int, str]:
+    """Run ``python -m pbrgen ARGS``; stdout and stderr are merged into one log. Raises ``PbrgenError`` when it cannot
+    start or runs past ``timeout`` seconds (the process tree is killed, the log so far is attached)."""
+    try:
+        proc = subprocess.Popen(
+            checkout.command(*args), cwd=cwd or str(checkout.root), env=_env(checkout), stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError as e:
+        raise PbrgenError(f"cannot start PBRGenerator ({checkout.python}): {e.strerror or e}")
+    lines: list[str] = []
+
+    def pump() -> None:
+        for line in proc.stdout:
+            line = line.rstrip("\r\n")
+            lines.append(line)
+            if on_line:
+                on_line(line)
+
+    reader = threading.Thread(target=pump, daemon=True)
+    reader.start()
+    try:
+        code = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_tree(proc)
+        reader.join(5)
+        raise PbrgenError(f"PBRGenerator did not finish within {timeout:g} s and was stopped", _tail(lines))
+    reader.join(10)
+    return code, "\n".join(lines)
+
+
+def _tail(lines: list[str]) -> str:
+    text = "\n".join(lines)
+    return text if len(text) <= LOG_LIMIT else "…" + text[-LOG_LIMIT:]
+
+
+def options_help(explicit: str | None = None) -> dict:
+    """The run options with the help PBRGenerator itself prints (``pbrgen params --json``), plus its presets:
+    ``{options: [{key, type, default, choices, range, help_en, help_pt, tip_en, tip_pt}], presets: [...]}``.
+    Empty lists when PBRGenerator is not found or does not answer."""
+    checkout = find(explicit)
+    if checkout is None:
+        return {"options": [], "presets": []}
+    params_py = checkout.root / checkout.package / "params.py"
+    key = (str(checkout.python), params_py.stat().st_mtime_ns if params_py.is_file() else 0)
+    if key not in _HELP:
+        try:
+            code, out = _exec(checkout, ["params", "--json"], 60.0)
+            data = json.loads(out) if code == 0 else {}
+        except (PbrgenError, ValueError):
+            data = {}
+        options = []
+        for k, typ in OPTIONS.items():
+            e = data.get(k)
+            if isinstance(e, dict):
+                options.append({"key": k, "type": typ.__name__, "default": e.get("default"),
+                                "choices": e.get("choices"), "range": e.get("range"),
+                                **{f: e.get(f, "") for f in ("help_en", "help_pt", "tip_en", "tip_pt")}})
+        presets_dir = checkout.root / "presets"
+        presets = sorted(p.stem for p in presets_dir.glob("*.json")) if presets_dir.is_dir() else []
+        if options:  # an empty answer (PBRGenerator broken) is not cached
+            _HELP[key] = {"options": options, "presets": presets}
+        else:
+            return {"options": [], "presets": presets}
+    return _HELP[key]
+
+
+def _clean_options(options: dict | None) -> dict:
+    out: dict = {}
+    for k, v in (options or {}).items():
+        typ = OPTIONS.get(k)
+        if typ is None:
+            raise PbrgenError(f"unknown option {k!r} (known: {', '.join(OPTIONS)})", bad_input=True)
+        if v is None or v == "":
+            continue
+        try:
+            if typ is str:
+                if not isinstance(v, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,40}", v):
+                    raise ValueError("a short word")
+                out[k] = v
+            else:
+                if isinstance(v, bool):
+                    raise ValueError("a number")
+                n = typ(float(v)) if typ is int else float(v)
+                if not math.isfinite(n):
+                    raise ValueError("a finite number")
+                out[k] = n
+        except (TypeError, ValueError) as e:
+            raise PbrgenError(f"option {k}: expected {e}, got {v!r}", bad_input=True)
+    return out
+
+
+def _set_arg(key: str, value) -> str:
+    return f"{key}={str(value).lower() if isinstance(value, bool) else value}"
+
+
+def run(source: str, textures_dir: str, base_dir: str, *, kind: str = "generic", name: str | None = None,
+        input_kind: str = "photo", preset: str | None = None, options: dict | None = None,
+        explicit: str | None = None, timeout: float = DEFAULT_TIMEOUT,
+        on_line: Callable[[str], None] | None = None) -> dict:
+    """Make a texture set from the image ``source`` and unpack it into ``<textures_dir>/<name>/``.
+
+    ``kind`` is the texture kind (``bark``, ``leaf``, ``ground``, ``generic``: it chooses the material defaults the
+    importer applies), ``input_kind`` what the image is (``photo``, ``height``, ``normal``), ``preset`` a PBRGenerator
+    preset name, ``options`` the keys of ``OPTIONS``. ``base_dir`` is the project folder the answer's paths are
+    relative to. Returns what ``texpack.import_pack`` answers plus ``log``, ``seconds`` and ``pbrgen``
+    (``{version, path}``); the manifest and params are bound the same way as an imported pack.
+    Raises ``PbrgenError`` (``bad_input`` for the caller's mistakes, ``log`` and ``code`` for a failed run)."""
+    if kind not in texpack.KINDS:
+        raise PbrgenError(f"kind must be one of {', '.join(texpack.KINDS)}", bad_input=True)
+    if input_kind not in INPUT_KINDS:
+        raise PbrgenError(f"input_kind must be one of {', '.join(INPUT_KINDS)}", bad_input=True)
+    src = Path(source)
+    if src.suffix.lower() not in PHOTO_EXTS:
+        raise PbrgenError(f"the source must be an image ({', '.join(PHOTO_EXTS)})", bad_input=True)
+    if not src.is_file():
+        raise PbrgenError(f"image not found: {source}", bad_input=True)
+    if preset and not _PRESET_NAME.match(preset):
+        raise PbrgenError(f"bad preset name {preset!r}", bad_input=True)
+    opts = {**(KIND_DEFAULTS.get(kind, {}) if input_kind == "photo" else {}), **_clean_options(options)}
+    stem = texpack._safe_stem(name or src.stem, "material")
+    checkout, _, error = locate(explicit)
+    if checkout is None:
+        raise PbrgenError(error or "PBRGenerator was not found: set its folder in Preferences or in "
+                          f"the {ENV} environment variable")
+    work = tempfile.mkdtemp(prefix="treegen-pbrgen-")
+    started = time.monotonic()
+    try:
+        base_args = ["generate", str(src.resolve()), "--kind", input_kind, "-o", work,
+                     "--set", f"output_prefix={stem}"]
+        if preset:
+            base_args += ["-p", preset]
+        if input_kind == "photo":
+            base_args += ["--set", "albedo_enabled=true"]  # the seamless photo is the albedo of the set
+        for k, v in opts.items():
+            base_args += ["--set", _set_arg(k, v)]
+        code, log = _exec(checkout, base_args + ["--pack", kind, "--set", f"texpack_name={stem}"], timeout, work,
+                          on_line)
+        if code == 2 and "--pack" in log and "unrecognized" in log:  # PBRGenerator older than texture packs
+            code, log = _exec(checkout, base_args, timeout, work, on_line)
+            legacy = True
+        else:
+            legacy = False
+        if code != 0:
+            raise PbrgenError(f"PBRGenerator failed (exit code {code}): {_last_message(log)}", _tail(log.splitlines()),
+                              code)
+        pack_file = _find_pack(Path(work), stem, kind, opts, legacy, checkout)
+        try:
+            out = texpack.import_pack(pack_file.read_bytes(), textures_dir, base_dir, stem)
+        except texpack.PackError as e:
+            raise PbrgenError(f"PBRGenerator wrote a set that cannot be imported: {e}", _tail(log.splitlines()), code)
+        out.update(log=_tail(log.splitlines()), seconds=round(time.monotonic() - started, 2),
+                   pbrgen={"version": version(checkout), "path": checkout.root.as_posix()})
+        return out
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _last_message(log: str) -> str:
+    """The last meaningful line of a failed run (``error: ...``), for the one-line error."""
+    lines = [ln.strip() for ln in log.splitlines() if ln.strip()]
+    for ln in reversed(lines):
+        if ln.lower().startswith("error") or re.match(r"^\w*(Error|Exception)", ln):
+            return ln[:300]
+    return lines[-1][:300] if lines else "no output"
+
+
+def _find_pack(work: Path, stem: str, kind: str, opts: dict, legacy: bool, checkout: Checkout) -> Path:
+    packs = sorted(work.glob("*.pbrpack"))
+    if packs and not legacy:
+        return next((p for p in packs if p.stem == stem), packs[0])
+    manifests = sorted(work.glob("*_manifest.json"))
+    if not manifests:
+        raise PbrgenError("PBRGenerator finished but wrote no manifest and no .pbrpack", "")
+    material = {"tile_size_m": opts["tile_size_m"]} if 0.01 <= opts.get("tile_size_m", 0) <= 100 else None
+    try:
+        return Path(texpack.write_pack(str(manifests[0]), str(work / f"{stem}.pbrpack"), kind=kind, name=stem,
+                                       material=material, generator=f"pbrgen {version(checkout) or ''}".strip()))
+    except (texpack.PackError, OSError) as e:
+        raise PbrgenError(f"cannot pack what PBRGenerator wrote: {e}")

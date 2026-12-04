@@ -19,6 +19,7 @@ import { ReactFlowProvider } from "@xyflow/react";
 import {
   AlertTriangle,
   Box,
+  Boxes,
   Dices,
   Download,
   FolderOpen,
@@ -37,6 +38,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "./api";
 import { AboutDialog, ExportDialog, PrefsDialog, ShortcutsDialog } from "./components/Dialogs";
+import EngineDialog from "./components/EngineDialog";
 import Dock, { layoutAfterDrop } from "./components/Dock";
 import { invalidateFiles } from "./components/Fields";
 import { dirName, isAbsPath, joinDir, pickPath } from "./components/FileDialog";
@@ -73,7 +75,7 @@ import { isImage, uploadTexture } from "./upload";
 import { setValidationLang } from "./validation";
 
 type Status = "idle" | "building" | "ready" | "error";
-type DialogName = "export" | "prefs" | "shortcuts" | "about" | "palette" | "gallery-projects" | "gallery-templates";
+type DialogName = "export" | "engines" | "prefs" | "shortcuts" | "about" | "palette" | "gallery-projects" | "gallery-templates";
 
 const MAX_VIEWPORTS = 6;
 const NO_ISSUES: Issue[] = [];
@@ -728,6 +730,7 @@ export default function App() {
     save: { id: "save", group: G.file, label: T("save"), shortcut: "Ctrl+S", icon: <Save size={14} />, run: () => save(false) },
     saveAs: { id: "saveAs", group: G.file, label: T("saveAs") + "…", shortcut: "Ctrl+Shift+S", run: () => save(true) },
     export: { id: "export", group: G.file, label: T("export") + "…", shortcut: "Ctrl+E", icon: <Download size={14} />, run: () => setDialog("export") },
+    engines: { id: "engines", group: G.file, label: T("engineInstall") + "…", icon: <Boxes size={14} />, run: () => setDialog("engines") },
     copyCli: { id: "copyCli", group: G.file, label: T("copyCli"), run: copyCli },
     prefs: { id: "prefs", group: G.file, label: T("preferences") + "…", shortcut: "Ctrl+,", icon: <SlidersHorizontal size={14} />, run: () => setDialog("prefs") },
     undo: { id: "undo", group: G.edit, label: T("undo"), shortcut: "Ctrl+Z", icon: <Undo2 size={14} />, run: undo, disabled: !past.current.length },
@@ -797,7 +800,7 @@ export default function App() {
     {
       id: "file",
       label: G.file,
-      items: [c.new, c.open, c.openFile, { label: T("openRecent"), items: recentCmds as MenuEntry[] }, "sep", c.save, c.saveAs, "sep", c.export, c.copyCli, "sep", c.prefs],
+      items: [c.new, c.open, c.openFile, { label: T("openRecent"), items: recentCmds as MenuEntry[] }, "sep", c.save, c.saveAs, "sep", c.export, c.copyCli, "sep", c.engines, c.prefs],
     },
     { id: "edit", label: G.edit, items: [c.undo, c.redo, "sep", c.copy, c.paste, c.duplicate, c.delete, c.selectAll, "sep", c.rerollSeed] },
     {
@@ -1152,6 +1155,7 @@ export default function App() {
         onBrowse={() => void c.openFile.run()}
       />
       <ExportDialog open={dialog === "export"} doc={doc} path={path} library={server.library} lang={lang} onClose={() => setDialog(null)} onBusy={setBusyText} />
+      <EngineDialog open={dialog === "engines"} library={server.library} lang={lang} onClose={() => setDialog(null)} />
       <PrefsDialog
         open={dialog === "prefs"}
         lang={lang}

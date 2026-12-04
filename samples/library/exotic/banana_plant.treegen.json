@@ -1,7 +1,7 @@
 {
   "format": "treegen",
   "schema_version": 1,
-  "generator": "treegen 0.1.0",
+  "generator": "treegen 1.0.0",
   "name": "Banana plant",
   "units": "meters",
   "up_axis": "+Y",

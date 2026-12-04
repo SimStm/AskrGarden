@@ -1,0 +1,274 @@
+// AskrGarden octahedral impostor for Unreal Engine 5: HLSL functions for Custom material nodes.
+// Port of the reference display in web/src/impostor.ts (knowledge/product/impostors.md): hemi-octahedral or full
+// octahedral frame grid, three-frame blend with weights 1 - max(t), |t.x - t.y|, min(t), virtual projection of the
+// view ray on each frame's plane (divisor clamped to 0.05), one depth parallax step, coverage-weighted blend, alpha
+// test. Method background: knowledge/research/impostors-kvyverse.md and Brucks' octahedral impostors.
+//
+// All grid maths run in the TREE's own axes (metres, +Y up, as baked). The caller passes TreeX/TreeY/TreeZ: the
+// world-space vectors of the tree's x, y, z axes (the Unreal local directions AxisX/Y/Z transformed to world, so each
+// has the object scale as its length) and UnitScale (local units per metre, 100 after a cm import). Helpers below
+// convert between world cm and tree metres.
+//
+// Card (treegen/impostor.py Impostor.card_mesh): UV0 = atlas cell (0,0) with v nudged 1/64 of a strip row into its
+// strip: row = floor(v * grid * 8), top edge when frac(v * grid * 8) < 0.5; UV1 = card-local (u, v from the top), u <
+// 0.5 is the left edge. The vertex function moves the card (World Position Offset): billboard around the centre, strip
+// edges at the union of the strip bounds of the frames that can show (read from <name>_Impostor_Strips.png: 8 texels
+// wide, one line per frame, r = left, g = right, b = silhouette radius), widened by 1/32 and by the frames' roll, cut by
+// the silhouette circle. Strips = 8/4/2/1 merges neighbouring rows.
+#pragma once
+
+float3 AskrToTree(float3 w, float3 X, float3 Y, float3 Z, float UnitScale)
+{
+	float s = max(length(X), 1e-4);
+	return float3(dot(w, X), dot(w, Y), dot(w, Z)) / (s * s * UnitScale);
+}
+
+float3 AskrFromTree(float3 t, float3 X, float3 Y, float3 Z, float UnitScale)
+{
+	return (t.x * X + t.y * Y + t.z * Z) * UnitScale;
+}
+
+// grid point (i, j) -> unit direction from the centre to that frame's camera
+float3 AskrGridDir(float2 ij, float Grid, bool Hemi)
+{
+	float2 e = ij / (Grid - 1.0) * 2.0 - 1.0;
+	float3 d;
+	if (Hemi)
+	{
+		float2 p = float2(e.x + e.y, e.x - e.y) * 0.5;
+		d = float3(p.x, 1.0 - abs(p.x) - abs(p.y), -p.y);
+	}
+	else
+	{
+		d = float3(e.x, 1.0 - abs(e.x) - abs(e.y), -e.y);
+		if (d.y < 0.0)
+		{
+			float2 s = float2(d.x >= 0.0 ? 1.0 : -1.0, d.z >= 0.0 ? 1.0 : -1.0);
+			d.xz = float2((1.0 - abs(d.z)) * s.x, (1.0 - abs(d.x)) * s.y);
+		}
+	}
+	return normalize(d);
+}
+
+// inverse: direction -> continuous grid coordinates in 0..Grid-1
+float2 AskrEncodeDir(float3 d, float Grid, bool Hemi)
+{
+	if (Hemi)
+	{
+		d.y = max(d.y, 0.0);
+	}
+	float3 q = d / max(abs(d.x) + abs(d.y) + abs(d.z), 1e-6);
+	float2 e;
+	if (Hemi)
+	{
+		float2 p = float2(q.x, -q.z);
+		e = float2(p.x + p.y, p.x - p.y);
+	}
+	else
+	{
+		float2 xz = float2(q.x, -q.z);
+		if (q.y < 0.0)
+		{
+			float2 s = float2(xz.x >= 0.0 ? 1.0 : -1.0, xz.y >= 0.0 ? 1.0 : -1.0);
+			xz = float2((1.0 - abs(xz.y)) * s.x, (1.0 - abs(xz.x)) * s.y);
+		}
+		e = xz;
+	}
+	return (e + 1.0) * 0.5 * (Grid - 1.0);
+}
+
+float3 AskrFrameRight(float3 d)
+{
+	return normalize(abs(d.y) > 0.9999 ? float3(1.0, 0.0, 0.0) : cross(float3(0.0, 1.0, 0.0), d));
+}
+
+// Vertex: returns the world position offset (cm) that places this card vertex.
+float3 AskrImpostorCardOffset(float2 UV0, float2 UV1, float3 WorldPos, float3 ObjectOrigin, float3 CameraPos,
+	float3 TreeX, float3 TreeY, float3 TreeZ, Texture2D StripsTex, float Grid, float HemiFlag, float3 Centre,
+	float Radius, float CardStrips, float Strips, float Quality, float CardMargin, float UnitScale)
+{
+	bool hemi = HemiFlag > 0.5;
+	float3 cam = AskrToTree(CameraPos - ObjectOrigin, TreeX, TreeY, TreeZ, UnitScale);
+	float3 toCam = normalize(cam - Centre);
+	// camera-facing basis (web/src/impostor.ts cameraBasis)
+	float3 up = abs(toCam.y) > 0.999 ? float3(0.0, 0.0, 1.0) : float3(0.0, 1.0, 0.0);
+	float3 right = normalize(cross(up, toCam));
+	float3 up2 = cross(toCam, right);
+
+	// the frames shown for a view from the card centre
+	float2 g = clamp(AskrEncodeDir(toCam, Grid, hemi), 0.0, Grid - 1.0 - 1e-4);
+	float2 f0 = floor(g);
+	float2 t = g - f0;
+	float2 f1 = f0 + (t.x > t.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
+	float2 f2 = f0 + float2(1.0, 1.0);
+	if (Quality > 1.5)
+	{
+		f0 = floor(g + 0.5);
+		f1 = f0;
+		f2 = f0;
+	}
+
+	// which strip and which of its edges this vertex is
+	float rr = UV0.y * Grid * 8.0;
+	int row = (int)floor(rr);
+	bool isTop = frac(rr) < 0.5;
+	int cs = 8 / max((int)(CardStrips + 0.5), 1);
+	int first = isTop ? row : row - (cs - 1);
+	int sCount = Strips >= 7.5 ? 8 : (Strips >= 3.5 ? 4 : (Strips >= 1.5 ? 2 : 1));
+	int per = max(8 / sCount, cs);
+	int kStrip = first / cs;
+	int perK = per / cs;
+	int grp = kStrip / perK;
+	int idx = kStrip % perK; // 0: this strip covers the whole group, the others collapse
+	int rTop = grp * per;
+	int rBot = rTop + per; // rows [rTop, rBot)
+	float vt = rTop / 8.0;
+	float vb = rBot / 8.0;
+
+	// roll of each frame against the camera-facing card; small roll: widen by 0.5 sin(roll) and read the neighbour
+	// rows, large roll: full width (the silhouette circle still cuts it)
+	float sinRoll = 0.0;
+	[unroll] for (int fr = 0; fr < 3; fr++)
+	{
+		float3 rf = AskrFrameRight(AskrGridDir(fr == 0 ? f0 : (fr == 1 ? f1 : f2), Grid, hemi));
+		float3 rp = rf - toCam * dot(rf, toCam);
+		sinRoll = max(sinRoll, abs(dot(rp, up2)) / max(length(rp), 1e-4));
+	}
+	bool smallRoll = sinRoll < 0.25; // about 14 degrees
+	int ra = max(rTop - (smallRoll ? 1 : 0), 0);
+	int rb = min(rBot - 1 + (smallRoll ? 1 : 0), 7);
+
+	float lo = 1.0;
+	float hi = 0.0;
+	float sil = 0.0;
+	[unroll] for (int fi = 0; fi < 3; fi++)
+	{
+		float2 cell = fi == 0 ? f0 : (fi == 1 ? f1 : f2);
+		int k = (int)cell.y * (int)Grid + (int)cell.x; // frame k = j * grid + i, frame 0 at the top of the image
+		sil = max(sil, StripsTex.Load(int3(0, k, 0)).b);
+		for (int r = ra; r <= rb; r++)
+		{
+			float4 sb = StripsTex.Load(int3(r, k, 0));
+			lo = min(lo, round(sb.r * 32.0) / 32.0); // edges are exact multiples of 1/32; undo the 8-bit rounding
+			hi = max(hi, round(sb.g * 32.0) / 32.0);
+		}
+	}
+	float widen = 1.0 / 32.0 + (smallRoll ? 0.5 * sinRoll : 0.0);
+	lo = smallRoll ? lo - widen : 0.0;
+	hi = smallRoll ? hi + widen : 1.0;
+	// chord of the silhouette circle (radius in units of the half frame) at the row nearest to the centre
+	float yA = 1.0 - 2.0 * vt;
+	float yB = 1.0 - 2.0 * vb;
+	float yNear = (yA > 0.0 && yB < 0.0) ? 0.0 : min(abs(yA), abs(yB));
+	float sr = min(sil + 1.0 / 32.0, 1.5);
+	float halfChord = sqrt(max(sr * sr - yNear * yNear, 0.0)) * 0.5;
+	lo = max(lo, 0.5 - halfChord);
+	hi = min(hi, 0.5 + halfChord);
+	if (hi <= lo)
+	{
+		lo = 0.5;
+		hi = 0.5;
+	}
+	lo = clamp(lo, 0.0, 1.0);
+	hi = clamp(hi, 0.0, 1.0);
+
+	float u = UV1.x < 0.5 ? lo : hi;
+	float v = isTop ? vt : (idx == 0 ? vb : vt);
+	float3 p = Centre + (right * (2.0 * u - 1.0) + up2 * (1.0 - 2.0 * v)) * Radius * CardMargin;
+	float3 newWorld = ObjectOrigin + AskrFromTree(p, TreeX, TreeY, TreeZ, UnitScale);
+	return newWorld - WorldPos;
+}
+
+// one frame: virtual projection of the view ray onto the frame's plane, then a depth parallax step
+float4 AskrFrameSample(float2 cell, float3 ro, float3 rd, bool usePar, float Grid, bool hemi, float FramePx,
+	float3 Centre, float Radius, Texture2D AtlasColor, SamplerState AtlasColorSampler, Texture2D AtlasND,
+	SamplerState AtlasNDSampler, out float4 nd)
+{
+	float3 d = AskrGridDir(cell, Grid, hemi);
+	float3 right = AskrFrameRight(d);
+	float3 up = cross(d, right);
+	float denom = min(dot(rd, d), -0.05);
+	float3 hit = ro + rd * (dot(Centre - ro, d) / denom);
+	float3 rel = hit - Centre;
+	float2 uv = float2(dot(rel, right), -dot(rel, up)) / (2.0 * Radius) + 0.5;
+	float2 base = cell / Grid;
+	if (usePar)
+	{
+		float depth = AtlasND.SampleLevel(AtlasNDSampler, base + clamp(uv, 0.0, 1.0) / Grid, 0).a;
+		float2 off = float2(dot(rd, right), -dot(rd, up)) / denom;
+		uv += off * (0.5 - depth);
+	}
+	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0)
+	{
+		nd = float4(0.5, 1.0, 0.5, 1.0);
+		return float4(0.0, 0.0, 0.0, 0.0);
+	}
+	float2 a = base + clamp(uv, 0.5 / FramePx, 1.0 - 0.5 / FramePx) / Grid;
+	nd = AtlasND.SampleLevel(AtlasNDSampler, a, 0);
+	return AtlasColor.SampleLevel(AtlasColorSampler, a, 0);
+}
+
+// Pixel: returns rgb = albedo, a = coverage (use as opacity mask, clip value 0.5); WorldNormal is the blended baked
+// normal in world space (the material must have Tangent Space Normal off).
+float4 AskrImpostorShade(float3 WorldPos, float3 ObjectOrigin, float3 CameraPos, float3 TreeX, float3 TreeY,
+	float3 TreeZ, Texture2D AtlasColor, SamplerState AtlasColorSampler, Texture2D AtlasND, SamplerState AtlasNDSampler,
+	float Grid, float HemiFlag, float FramePx, float3 Centre, float Radius, float Quality, float UnitScale,
+	out float3 WorldNormal)
+{
+	bool hemi = HemiFlag > 0.5;
+	float3 ro = AskrToTree(CameraPos - ObjectOrigin, TreeX, TreeY, TreeZ, UnitScale);
+	float3 pos = AskrToTree(WorldPos - ObjectOrigin, TreeX, TreeY, TreeZ, UnitScale);
+	float3 rd = normalize(pos - ro);
+	float2 g = clamp(AskrEncodeDir(-rd, Grid, hemi), 0.0, Grid - 1.0 - 1e-4);
+	float2 f0 = floor(g);
+	float2 t = g - f0;
+	float2 f1 = f0 + (t.x > t.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
+	float2 f2 = f0 + float2(1.0, 1.0);
+	float3 w = float3(1.0 - max(t.x, t.y), abs(t.x - t.y), min(t.x, t.y));
+	if (Quality > 1.5)
+	{
+		float2 rr = floor(g + 0.5);
+		f0 = rr;
+		f1 = rr;
+		f2 = rr;
+		w = float3(1.0, 0.0, 0.0);
+	}
+	bool usePar = Quality < 0.5;
+	float4 n0 = float4(0.5, 1.0, 0.5, 1.0);
+	float4 n1 = n0;
+	float4 n2 = n0;
+	float4 c0 = AskrFrameSample(f0, ro, rd, usePar, Grid, hemi, FramePx, Centre, Radius, AtlasColor, AtlasColorSampler,
+		AtlasND, AtlasNDSampler, n0);
+	float4 c1 = float4(0.0, 0.0, 0.0, 0.0);
+	float4 c2 = float4(0.0, 0.0, 0.0, 0.0);
+	if (w.y > 0.0)
+	{
+		c1 = AskrFrameSample(f1, ro, rd, usePar, Grid, hemi, FramePx, Centre, Radius, AtlasColor, AtlasColorSampler,
+			AtlasND, AtlasNDSampler, n1);
+	}
+	else
+	{
+		n1 = n0;
+	}
+	if (w.z > 0.0)
+	{
+		c2 = AskrFrameSample(f2, ro, rd, usePar, Grid, hemi, FramePx, Centre, Radius, AtlasColor, AtlasColorSampler,
+			AtlasND, AtlasNDSampler, n2);
+	}
+	else
+	{
+		n2 = n0;
+	}
+	float alpha = c0.a * w.x + c1.a * w.y + c2.a * w.z;
+	// colour weighted by coverage, so frames that miss this texel do not darken it
+	float3 wc = w * float3(c0.a, c1.a, c2.a);
+	float ws = max(wc.x + wc.y + wc.z, 1e-4);
+	float3 albedo = (c0.rgb * wc.x + c1.rgb * wc.y + c2.rgb * wc.z) / ws;
+	float3 n = normalize((n0.rgb * 2.0 - 1.0) * wc.x + (n1.rgb * 2.0 - 1.0) * wc.y + (n2.rgb * 2.0 - 1.0) * wc.z);
+	// tree-space normal -> world (orthogonal axes, so the same transform as a direction)
+	float3 X = normalize(TreeX);
+	float3 Y = normalize(TreeY);
+	float3 Z = normalize(TreeZ);
+	WorldNormal = normalize(n.x * X + n.y * Y + n.z * Z);
+	return float4(albedo, alpha);
+}
