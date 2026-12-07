@@ -310,6 +310,9 @@ your name and e-mail. It is the only time AskrGarden talks to the internet, and 
   not yet in a real project; its HDRP target is only compiled, the GLB route and the wind motion are unchecked
   (`unity-impostor-shader`, `unity-wind-shader`). The Godot addon and the Unreal scripts have never been run in
   those engines (`godot-shaders`, `unreal-materials`). No grass mode in the vegetation shader yet.
+- Unity: no forest renderer in the package yet. Drawing tens of thousands of trees with instancing, LODs that
+  dissolve instead of popping and a leaf flutter that holds in a storm exist only in the first game scene
+  (`unity-forest-rendering`).
 - The impostor card in FBX, OBJ and USD is checked in Unity through FBX only (`impostor-other-formats`).
 - The impostor is exported only when **Export the impostor** is on in the tree output node or **Include
   impostor** is on in the export dialog (`--impostor` on the command line); the export says so when it is left

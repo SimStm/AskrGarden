@@ -37,6 +37,7 @@ order, one change bundle each. Items without priority are designed for later.
 | [`seasons`](pending/seasons/README.md) | pending | — | Season-ready leaves. |
 | [`variants-batch`](pending/variants-batch/README.md) | pending | — | Size classes and variants in one export. |
 | [`rt-and-shadow-proxies`](pending/rt-and-shadow-proxies/README.md) | pending | — | Ray-tracing and shadow proxy LODs. |
+| [`unity-forest-rendering`](pending/unity-forest-rendering/README.md) | pending | — | Unity package: instanced forest renderer, distance LOD cross-fade in the shaders, grass fade and storm-proof leaf flutter, moved in from the first real scene. |
 | [`assembly-export`](pending/assembly-export/README.md) | pending | — | Export a tree as a base mesh plus instanced twig/leaf-cluster parts. |
 | [`photo-reference`](pending/photo-reference/README.md) | pending | — | Starting graph from tree photos: mark the tree, trace branches, fit crown/trunk/limbs (numpy only). |
 | [`photo-depth-lift`](pending/photo-depth-lift/README.md) | pending | — | Optional CPU depth model (ONNX) that gives traced limbs their 3D direction. |
