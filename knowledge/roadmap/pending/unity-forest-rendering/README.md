@@ -9,6 +9,15 @@ tags: [roadmap, pending, unity, shaders, lod, instancing, wind]
 
 **Status:** pending · **Priority:** — · **Created:** 2026-12-07 · **Updated:** 2026-12-07 · **Depends on:** unity-wind-shader, unity-impostor-shader · **Origin:** Owner, 2026-12-07, after the first real scene built with the package (Driver2Driving, `MangroveMarina`): "everything done there on shaders, LOD, tree and grass instancing related to AskrGarden must be part of the Unity package"
 
+## Progress
+
+2026-12-08: step 4 started (wind). Done in `engine/unity`: the flutter knee and frequency scale (`flutterKnee`,
+`flutterFrequencyScale`, global `_AskrWindFlutter`, off by default) and `AskrWind.Source.External` with
+`AskrWind.Publish(...)`. Still open: the twist about the stem, steps 1-3 (fade in the package shaders, `AskrForest`,
+editor support), grass. The game project now holds the package as `Assets/SIMSDEV/AskrGarden/` (copy of this
+`engine/unity`); the installer here still writes `Packages/com.askrgarden.unity` (an option for `Assets/SIMSDEV/AskrGarden`
+is open).
+
 ## Goal
 
 The Unity package draws a whole forest of AskrGarden trees by itself: tens of thousands of trees at 60 fps, with
