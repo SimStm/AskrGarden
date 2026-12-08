@@ -16,6 +16,8 @@ namespace AskrGarden
             Artificial,
             /// <summary>Direction, strength and turbulence of a WindZone, scaled by the values here.</summary>
             WindZone,
+            /// <summary>Another system owns the wind (for example Arcade Weather Physics) and calls <see cref="Publish(Vector3, float, float, float, float, float, float)"/>; this component only sets the flutter and fade values below.</summary>
+            External,
         }
 
         [Tooltip("Artificial: the values below. Wind Zone: direction, main and turbulence come from the zone.")]
@@ -47,9 +49,19 @@ namespace AskrGarden
         [Tooltip("Distance where the motion is gone. Keep it before the impostor takes over.")]
         [Min(0.01f)] public float fadeEnd = 120f;
 
+        [Header("Leaf flutter in strong wind")]
+        [Tooltip("Wind strength (0 to 1) at which the leaf flutter is half of what the material asks for. Flutter grows " +
+                 "linearly with the wind, so in a storm the leaf cards tear apart; 0 keeps the old behaviour.")]
+        [Min(0f)] public float flutterKnee = 0f;
+
+        [Tooltip("Multiplies the flutter frequency. Below 1 slows the trembling of the leaves in a strong wind.")]
+        [Range(0.2f, 2f)] public float flutterFrequencyScale = 1f;
+
         static readonly int DirectionId = Shader.PropertyToID("_AskrWindDirection");
         static readonly int GustId = Shader.PropertyToID("_AskrWindGust");
         static readonly int FadeId = Shader.PropertyToID("_AskrWindFade");
+        static readonly int FlutterId = Shader.PropertyToID("_AskrWindFlutter");
+
 
         void OnEnable() => Publish();
 
@@ -66,6 +78,12 @@ namespace AskrGarden
         /// <summary>Send the current values to the shaders. Called every frame; call it after changing values by script.</summary>
         public void Publish()
         {
+            Shader.SetGlobalVector(FlutterId, new Vector4(flutterKnee, flutterFrequencyScale, 0f, 0f));
+            if (source == Source.External)
+            {
+                Shader.SetGlobalVector(FadeId, new Vector4(fadeStart, fadeEnd, 0f, 0f));
+                return; // direction, strength and gusts come from Publish(...)
+            }
             Vector3 direction = transform.forward;
             float s = strength;
             float gusts = gustAmount;
@@ -84,6 +102,19 @@ namespace AskrGarden
             Shader.SetGlobalVector(DirectionId, new Vector4(direction.x, direction.y, direction.z, s));
             Shader.SetGlobalVector(GustId, new Vector4(gustSize, gustSpeed, gusts, 1f));
             Shader.SetGlobalVector(FadeId, new Vector4(fadeStart, fadeEnd, 0f, 0f));
+        }
+
+        /// <summary>
+        /// For an outside wind (Source = External): send direction (blows towards, world), strength 0..1, gust size (m),
+        /// gust speed (m/s) and gust amount 0..1 to the shaders. Call it every frame the wind changes.
+        /// </summary>
+        public static void Publish(Vector3 direction, float strength, float gustSize, float gustSpeed, float gustAmount, float fadeStart, float fadeEnd)
+        {
+            direction.y = 0f;
+            direction = direction.sqrMagnitude > 1e-6f ? direction.normalized : Vector3.right;
+            Shader.SetGlobalVector(DirectionId, new Vector4(direction.x, 0f, direction.z, Mathf.Clamp01(strength)));
+            Shader.SetGlobalVector(GustId, new Vector4(Mathf.Max(gustSize, 1f), Mathf.Max(gustSpeed, 0f), Mathf.Clamp01(gustAmount), 1f));
+            Shader.SetGlobalVector(FadeId, new Vector4(fadeStart, Mathf.Max(fadeEnd, fadeStart + 0.01f), 0f, 0f));
         }
     }
 }

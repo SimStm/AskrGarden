@@ -23,6 +23,7 @@
 float4 _AskrWindDirection; // xyz = direction the wind blows towards (world, unit), w = strength 0..1
 float4 _AskrWindGust;      // x = gust size (m), y = gust speed (m/s), z = gust amount 0..1, w = 1 when a component set it
 float4 _AskrWindFade;      // x = distance where the motion starts to fade (m), y = distance where it is gone
+float4 _AskrWindFlutter;   // x = knee: wind strength at which the flutter is half (0 = off), y = flutter frequency scale (0 = 1)
 
 struct AskrWindSettings
 {
@@ -40,12 +41,16 @@ struct AskrWindSettings
     float flutterAmp;   // m
     float flutterFreq;  // Hz
     float treeHeight;   // m, world
+    float flutterKnee;  // wind strength at which the leaf flutter is half (0 = off)
+    float flutterFreqScale;
 };
 
 // Scene wind when an AskrWind component is active, else the material's default.
 AskrWindSettings AskrSceneWind(float defaultStrength, float fadeStart, float fadeEnd)
 {
     AskrWindSettings s = (AskrWindSettings)0;
+    s.flutterKnee = _AskrWindFlutter.x;
+    s.flutterFreqScale = _AskrWindFlutter.y > 0.0 ? _AskrWindFlutter.y : 1.0;
     if (_AskrWindGust.w > 0.5)
     {
         float3 d = float3(_AskrWindDirection.x, 0.0, _AskrWindDirection.z);
@@ -104,9 +109,12 @@ void AskrApplyWind(inout float3 positionWS, inout float3 normalWS, float3 pivotW
     float fadeFlutter = 1.0 - smoothstep(0.5 * w.fadeStart, 0.5 * w.fadeEnd, dist);
 
     // Layer 1, flutter: small and fast, along the normal, per leaf.
-    float a = AskrSmoothTriangle(time * w.flutterFreq * 1.975 + phase + phase0) * 2.0 - 1.0;
-    float c = AskrSmoothTriangle(time * w.flutterFreq * 0.793 + phase * 1.7 + phase0) * 2.0 - 1.0;
-    positionWS += (flutter * w.flutterAmp * local * fadeFlutter) * (a * normalWS + 0.5 * c * up);
+    // A knee above 0 saturates the amplitude with the wind (a strong wind makes the cards tremble, not tear apart).
+    float flutterFreq = w.flutterFreq * (w.flutterFreqScale > 0.0 ? w.flutterFreqScale : 1.0);
+    float flutterAmp = w.flutterAmp / (1.0 + (w.flutterKnee > 0.0 ? w.strength / w.flutterKnee : 0.0));
+    float a = AskrSmoothTriangle(time * flutterFreq * 1.975 + phase + phase0) * 2.0 - 1.0;
+    float c = AskrSmoothTriangle(time * flutterFreq * 0.793 + phase * 1.7 + phase0) * 2.0 - 1.0;
+    positionWS += (flutter * flutterAmp * local * fadeFlutter) * (a * normalWS + 0.5 * c * up);
 
     // Layer 2, branch bend: a rigid rotation about the stem's pivot, each stem a little off the wind direction.
     float3 branchDir = normalize(lerp(dir, side, 0.35 * sin(ASKR_TWO_PI * phase)));

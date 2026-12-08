@@ -40,7 +40,10 @@ globals) and compile with `DOTS_INSTANCING_ON` for the GPU Resident Drawer. Shar
   (UV1, UV2) and the impostor's tree-space values by it. Checked by render for FBX.
 - **Wind globals** (set by `AskrWind` with `Shader.SetGlobalVector`): `_AskrWindDirection` (xyz direction the wind
   blows to, w strength 0–1), `_AskrWindGust` (x size m, y speed m/s, z amount, w = 1 when a component is active),
-  `_AskrWindFade` (x start, y end, m). With no component the material's own defaults are used (`_WindDefaultStrength`,
+  `_AskrWindFade` (x start, y end, m), `_AskrWindFlutter` (x knee, y frequency scale; knee 0 = off: the flutter
+  amplitude is divided by `1 + strength / knee`, so a storm trembles the leaf cards instead of tearing them). `Source =
+  External` lets another system (for example Arcade Weather Physics) own the wind and call the static
+  `AskrWind.Publish(direction, strength, gustSize, gustSpeed, gustAmount, fadeStart, fadeEnd)`. With no component the material's own defaults are used (`_WindDefaultStrength`,
   `_WindFadeStart`, `_WindFadeEnd`). A Unity `WindZone` is not passed to custom shaders by the engine; the component
   can copy one (source **Wind Zone**).
 - **Vegetation material properties** (same names in the shader and the graph): `_BaseMap`, `_BaseColor`, `_Cutoff`,

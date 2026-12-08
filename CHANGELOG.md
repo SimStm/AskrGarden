@@ -7,7 +7,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- Unity package: `AskrWind` source *External* with the static `AskrWind.Publish(...)`, so a scene wind owned by
+  another system drives the vegetation; flutter knee and flutter frequency scale (`_AskrWindFlutter`, off by default)
+  that keep leaf cards from tearing in a storm. Compiles with `scripts/unity_shader_check.py`, 0 messages.
 
 ## [1.1.1] - 2026-12-04
 
