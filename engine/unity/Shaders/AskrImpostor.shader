@@ -60,6 +60,8 @@ Shader "AskrGarden/Impostor"
             ZWrite On
 
             HLSLPROGRAM
+            // DXC on DX12 and WebGPU only: Unity's DXC crashes on DOTS_INSTANCING_ON for Vulkan and Metal, which keep FXC like URP/Lit.
+            #pragma use_dxc dx12 webgpu
             #pragma vertex AskrVertex
             #pragma fragment Frag
 
@@ -135,6 +137,8 @@ Shader "AskrGarden/Impostor"
             ColorMask 0
 
             HLSLPROGRAM
+            // DXC on DX12 and WebGPU only: Unity's DXC crashes on DOTS_INSTANCING_ON for Vulkan and Metal, which keep FXC like URP/Lit.
+            #pragma use_dxc dx12 webgpu
             #define ASKR_SHADOW_PASS
             #define ASKR_SIMPLE_PASS
             #pragma vertex AskrVertex
@@ -162,6 +166,8 @@ Shader "AskrGarden/Impostor"
             ColorMask R
 
             HLSLPROGRAM
+            // DXC on DX12 and WebGPU only: Unity's DXC crashes on DOTS_INSTANCING_ON for Vulkan and Metal, which keep FXC like URP/Lit.
+            #pragma use_dxc dx12 webgpu
             #define ASKR_SIMPLE_PASS
             #pragma vertex AskrVertex
             #pragma fragment Frag
@@ -187,6 +193,8 @@ Shader "AskrGarden/Impostor"
             ZWrite On
 
             HLSLPROGRAM
+            // DXC on DX12 and WebGPU only: Unity's DXC crashes on DOTS_INSTANCING_ON for Vulkan and Metal, which keep FXC like URP/Lit.
+            #pragma use_dxc dx12 webgpu
             #define ASKR_SIMPLE_PASS
             #pragma vertex AskrVertex
             #pragma fragment Frag

@@ -7,6 +7,12 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- Unity package: `AskrVegetation` and `AskrImpostor` compile with DXC on DirectX 12 and WebGPU
+  (`#pragma use_dxc dx12 webgpu`), much faster builds there; Vulkan and Metal stay on FXC because Unity's DXC crashes on
+  their DOTS instancing variants. OKF: [`knowledge/changes/2026-12-16/unity-shaders-dxc`](knowledge/changes/2026-12-16/unity-shaders-dxc/README.md).
+
 ### Added
 
 - Unity package: `AskrWind` source *External* with the static `AskrWind.Publish(...)`, so a scene wind owned by

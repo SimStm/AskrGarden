@@ -76,6 +76,8 @@ Shader "AskrGarden/Vegetation"
             AlphaToMask [_AlphaToMask]
 
             HLSLPROGRAM
+            // DXC on DX12 and WebGPU only: Unity's DXC crashes on DOTS_INSTANCING_ON for Vulkan and Metal, which keep FXC like URP/Lit.
+            #pragma use_dxc dx12 webgpu
             #define ASKR_PASS_FORWARD
             #pragma vertex AskrVertex
             #pragma fragment Frag
@@ -170,6 +172,8 @@ Shader "AskrGarden/Vegetation"
             ColorMask 0
 
             HLSLPROGRAM
+            // DXC on DX12 and WebGPU only: Unity's DXC crashes on DOTS_INSTANCING_ON for Vulkan and Metal, which keep FXC like URP/Lit.
+            #pragma use_dxc dx12 webgpu
             #define ASKR_PASS_SHADOW
             #pragma vertex AskrVertex
             #pragma fragment Frag
@@ -194,6 +198,8 @@ Shader "AskrGarden/Vegetation"
             ColorMask R
 
             HLSLPROGRAM
+            // DXC on DX12 and WebGPU only: Unity's DXC crashes on DOTS_INSTANCING_ON for Vulkan and Metal, which keep FXC like URP/Lit.
+            #pragma use_dxc dx12 webgpu
             #define ASKR_PASS_DEPTH
             #pragma vertex AskrVertex
             #pragma fragment Frag
@@ -217,6 +223,8 @@ Shader "AskrGarden/Vegetation"
             ZWrite On
 
             HLSLPROGRAM
+            // DXC on DX12 and WebGPU only: Unity's DXC crashes on DOTS_INSTANCING_ON for Vulkan and Metal, which keep FXC like URP/Lit.
+            #pragma use_dxc dx12 webgpu
             #define ASKR_PASS_DEPTHNORMALS
             #pragma vertex AskrVertex
             #pragma fragment Frag
@@ -241,6 +249,8 @@ Shader "AskrGarden/Vegetation"
             ColorMask RG
 
             HLSLPROGRAM
+            // DXC on DX12 and WebGPU only: Unity's DXC crashes on DOTS_INSTANCING_ON for Vulkan and Metal, which keep FXC like URP/Lit.
+            #pragma use_dxc dx12 webgpu
             #define ASKR_PASS_MOTION
             #pragma vertex AskrVertex
             #pragma fragment Frag
