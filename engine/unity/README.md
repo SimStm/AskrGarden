@@ -16,11 +16,11 @@ vertex data, two-sided leaves, and the octahedral impostor as the last LOD.
 
 Pick one:
 
-1. **From AskrGarden**: in the editor, `File > Install engine supportâ€¦`, choose Unity and your project folder. From
+1. **From AskrGarden**: in the editor, `File > Install engine support…`, choose Unity and your project folder. From
    the command line: `askrgarden-cli engine-package unity D:\MyGame`. The package lands in `Packages/com.askrgarden.unity`.
 2. **As a zip**: `askrgarden-cli engine-package unity D:\somewhere --zip` (or the same dialog with "Save as zip"), then
    unzip it into your project's `Packages` folder.
-3. **From disk**: Package Manager > `+` > *Install package from diskâ€¦* and pick `engine/unity/package.json` of an
+3. **From disk**: Package Manager > `+` > *Install package from disk…* and pick `engine/unity/package.json` of an
    AskrGarden checkout.
 
 ## Use
@@ -42,7 +42,7 @@ Pick one:
 | --- | --- |
 | `Shaders/AskrVegetation.shader` | "AskrGarden/Vegetation" (URP): bark and leaves, alpha clip or alpha to coverage, normal and ORM maps, crown occlusion, translucency, colour variation per tree, three-layer wind, motion vectors. |
 | `Shaders/AskrImpostor.shader` | "AskrGarden/Impostor" (URP): 3-frame blend with parallax, the card cut to the silhouette in up to 8 strips, shadows that face the light, three quality levels. |
-| `Shaders/Graph/Vegetation.shadergraph`, `Impostor.shadergraph` | "AskrGarden/Graph/â€¦": the same maths as Shader Graphs with URP Lit and HDRP Lit targets. |
+| `Shaders/Graph/Vegetation.shadergraph`, `Impostor.shadergraph` | "AskrGarden/Graph/…": the same maths as Shader Graphs with URP Lit and HDRP Lit targets. |
 | `Shaders/AskrWind.hlsl`, `AskrImpostor.hlsl` | The maths, shared by the shaders and the graphs. |
 | `Shaders/AskrVegetationGraph.hlsl`, `AskrImpostorGraph.hlsl` | The Custom Function entry points the graphs call. |
 | `Runtime/AskrWind.cs` | The scene wind component. |
@@ -79,7 +79,7 @@ In a URP-only project Unity shows the graphs' HDRP target as unavailable; that i
 
 1. Install the package and [export the tree and its impostor](IMPOSTORS.md). Use the supplied hand-written AskrGarden/Vegetation and AskrGarden/Impostor shaders. Shader Graph materials do not read the indirect buffers.
 2. Create one empty GameObject per species and spatial cell. Add AskrGpuForest. Assign AskrForest.compute, a camera in View and optionally a second camera in Reflection. Use cameras whose transforms and projection are ready by LateUpdate.
-3. Assign a near mesh with its bark and leaf materials in submesh order, then the generated ImpostorCard mesh and impostor material. Both must use the same root and units. Set Radius From Root large enough for the tallest branch including wind. Set Mesh Distance, Draw Distance and Shadow Distance in metres.
+3. Assign a near mesh with its bark and leaf materials in submesh order, then the generated ImpostorCard mesh and impostor material. Both must use the same root and units. Set Radius From Root large enough for the tallest branch including wind. Optionally add LOD0 and LOD1 to Details, each with its materials and distance. Set Mesh Distance, Draw Distance and Shadow Distance in metres.
 4. Supply world positions with positive uniform scale in W. This sample creates 900 placements once. Do not create a GameObject per tree.
 
 ~~~csharp
@@ -89,6 +89,7 @@ if (AskrGarden.AskrGpuForest.Supported)
     for (int i = 0; i < positions.Length; i++)
         positions[i] = new Vector4((i % 30 - 15) * 6, 0, i / 30 * 6, 1);
     forest.trees = positions;
+    forest.turns = System.Array.ConvertAll(positions, p => Random.Range(0f, 360f)); // degrees around the trunk
     forest.Rebuild();
 }
 ~~~
@@ -96,10 +97,10 @@ if (AskrGarden.AskrGpuForest.Supported)
 5. Verify the camera and layer mask. Disable the old renderers only for the instances now drawn by the component. Keep the existing prefab path on unsupported hardware. Rebuild after replacing meshes, materials, bounds, placements or adding a reflection camera. LateUpdate calls Submit automatically.
 6. Check the Frame Debugger for indirect draws. The main camera uses a separate shadow-only impostor list, including off-screen casters. The reflection view has independent visibility and no extra casters. Use the Profiler to compare identical camera paths, shadow distances and resolution. Do not read counters back every frame.
 
-Static upright roots only. Two discrete levels, no occlusion test, no per-tree light probes. Each view scans the stand once on the GPU. A million placements use 16 MB for GPU positions plus 12 MB per configured view for index capacity, excluding CPU data, meshes, materials, textures and driver allocations. The same atlas can be shared across cells. This is a capacity example, not a frame-rate target.
+Static upright roots only. Up to three meshes and the impostor, changed without a crossfade, no occlusion test, no per-tree light probes. Each view scans the stand once on the GPU. A million placements use 20 MB for GPU positions and turns plus 12 MB per configured view for index capacity (4 MB more per closer mesh), excluding CPU data, meshes, materials, textures and driver allocations. The same atlas can be shared across cells. This is a capacity example, not a frame-rate target.
 
 ### Floresta na GPU — configuração rápida
 
-Crie um objeto por espécie e região. Adicione AskrGpuForest, arraste o compute shader AskrForest, a câmera principal e, se necessário, a câmera de reflexo. Use os shaders HLSL do pacote em URP. Informe a malha próxima, os materiais na ordem dos submeshes, a malha ImpostorCard e seu material. Preencha trees com XYZ em coordenadas de mundo e W como escala positiva. Execute Rebuild uma vez após a carga ou mudança dos dados. O exemplo acima cria 900 árvores.
+Crie um objeto por espécie e região. Adicione AskrGpuForest, arraste o compute shader AskrForest, a câmera principal e, se necessário, a câmera de reflexo. Use os shaders HLSL do pacote em URP. Informe a malha próxima, os materiais na ordem dos submeshes, a malha ImpostorCard e seu material. Preencha trees com XYZ em coordenadas de mundo e W como escala positiva, e turns com a rotação em graus de cada árvore. Se quiser, coloque LOD0 e LOD1 em Details. Execute Rebuild uma vez após a carga ou mudança dos dados. O exemplo acima cria 900 árvores.
 
 Use Radius From Root para cobrir a árvore inteira com vento. Mesh Distance controla a troca direta de malha para impostor. Draw Distance limita a distância visível. Shadow Distance limita as sombras por impostor, inclusive de árvores fora da tela. A câmera de reflexo tem seleção própria. Para validar, compare a mesma rota no player e confira as chamadas indiretas no Frame Debugger. Mantenha o sistema anterior em dispositivos sem suporte. Não duplique a vegetação nos dois sistemas.
