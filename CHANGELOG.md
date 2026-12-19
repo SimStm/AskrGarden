@@ -7,6 +7,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.2.0] - 2026-12-19
+
 OKF: [Impostor mipmaps](knowledge/changes/2026-12-19/impostor-mips/README.md).
 
 ### Added
