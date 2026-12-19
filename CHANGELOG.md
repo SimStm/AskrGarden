@@ -7,6 +7,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.3.0] - 2026-12-19
+
 OKF: [GPU forest](knowledge/changes/2026-12-19/gpu-forest/README.md).
 
 ### Added
