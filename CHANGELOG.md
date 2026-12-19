@@ -7,6 +7,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.4.0] - 2026-12-19
+
 OKF: [Impostor guide](knowledge/changes/2026-12-19/impostor-guide/README.md).
 
 ### Added
