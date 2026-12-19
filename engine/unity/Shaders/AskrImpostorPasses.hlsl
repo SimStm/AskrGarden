@@ -18,6 +18,7 @@ CBUFFER_START(UnityPerMaterial)
     float _Cutoff;
     float _Smoothness;
     float _Translucency;
+    float _CrownShading;
     float _Strips;
     float _StripMargin;
     float _Radius;
