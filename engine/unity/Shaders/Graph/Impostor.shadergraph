@@ -43,6 +43,9 @@
             "m_Id": "ab87727ea8b4485bbc00865e7cc9815b"
         },
         {
+            "m_Id": "b51b73893c1d401ab429cd37716e98bc"
+        },
+        {
             "m_Id": "7a1a48eff49241609da1c4c6db514b41"
         },
         {
@@ -1744,6 +1747,51 @@
 {
     "m_SGVersion": 1,
     "m_Type": "UnityEditor.ShaderGraph.Internal.Vector1ShaderProperty",
+    "m_ObjectId": "b51b73893c1d401ab429cd37716e98bc",
+    "m_Guid": {
+        "m_GuidSerialized": "ce011ee5-d73f-4fce-8e9e-8f413941fa58"
+    },
+    "promotedFromAssetID": "",
+    "promotedFromCategoryName": "",
+    "promotedOrdering": -1,
+    "m_Name": "Safe Atlas Mip",
+    "m_DefaultRefNameVersion": 1,
+    "m_RefNameGeneratedByDisplayName": "Safe Atlas Mip",
+    "m_DefaultReferenceName": "_Safe_Atlas_Mip",
+    "m_OverrideReferenceName": "_AtlasMaxMip",
+    "m_GeneratePropertyBlock": true,
+    "m_UseCustomSlotLabel": false,
+    "m_CustomSlotLabel": "",
+    "m_DismissedVersion": 0,
+    "m_Precision": 0,
+    "overrideHLSLDeclaration": false,
+    "hlslDeclarationOverride": 0,
+    "hideConnector": false,
+    "m_Hidden": false,
+    "m_PerRendererData": false,
+    "m_customAttributes": [],
+    "m_Value": 0.0,
+    "m_FloatType": 0,
+    "m_LiteralFloatMode": false,
+    "m_RangeValues": {
+        "x": 0.0,
+        "y": 1.0
+    },
+    "m_SliderType": 0,
+    "m_SliderPower": 3.0,
+    "m_EnumType": 0,
+    "m_CSharpEnumString": "",
+    "m_EnumNames": [
+        "Default"
+    ],
+    "m_EnumValues": [
+        0
+    ]
+}
+
+{
+    "m_SGVersion": 1,
+    "m_Type": "UnityEditor.ShaderGraph.Internal.Vector1ShaderProperty",
     "m_ObjectId": "afec014789004253ba12d7e46cf91c2e",
     "m_Guid": {
         "m_GuidSerialized": "41c3f149-cebd-44de-b738-3d8a6d183e9f"
@@ -1981,6 +2029,9 @@
         },
         {
             "m_Id": "ab87727ea8b4485bbc00865e7cc9815b"
+        },
+        {
+            "m_Id": "b51b73893c1d401ab429cd37716e98bc"
         },
         {
             "m_Id": "7a1a48eff49241609da1c4c6db514b41"

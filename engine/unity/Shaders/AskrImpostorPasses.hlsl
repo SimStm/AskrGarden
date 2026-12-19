@@ -7,7 +7,6 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
-#include "AskrImpostor.hlsl"
 
 // One block, the same in every pass (SRP Batcher).
 CBUFFER_START(UnityPerMaterial)
@@ -22,13 +21,17 @@ CBUFFER_START(UnityPerMaterial)
     float _StripMargin;
     float _Radius;
     float _Grid;
+    float _AtlasMaxMip;
     float _FramePx;
     float _Hemi;
     float _MeshStrips;
     float _AskrQuality;
 CBUFFER_END
+#include "AskrImpostor.hlsl"
 
 TEXTURE2D(_BaseMap);
+SAMPLER(sampler_BaseMap);
+SAMPLER(sampler_NormalDepthMap);
 TEXTURE2D(_NormalDepthMap);
 TEXTURE2D(_StripsMap);
 
@@ -151,8 +154,8 @@ AskrImpostorSurface AskrSurface(Varyings input, out float3 rd)
     AskrView view = AskrGetView();
     rd = view.parallel ? -view.toView : normalize(input.positionTree - view.origin);
     float3 ro = input.positionTree - rd * (4.0 * _Radius);
-    AskrImpostorSurface s = AskrImpostorFragment(TEXTURE2D_ARGS(_BaseMap, sampler_LinearClamp),
-        TEXTURE2D_ARGS(_NormalDepthMap, sampler_LinearClamp), ro, rd,
+    AskrImpostorSurface s = AskrImpostorFragment(TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap),
+        TEXTURE2D_ARGS(_NormalDepthMap, sampler_NormalDepthMap), ro, rd,
         ddx(input.positionTree), ddy(input.positionTree),
         _Centre.xyz, _Radius, _Grid, _Hemi, _FramePx, AskrBlendFrames(), AskrUseParallax());
     clip(s.alpha - _Cutoff);

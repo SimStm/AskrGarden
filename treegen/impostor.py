@@ -460,6 +460,7 @@ class Impostor:
     union_rows: list = field(default_factory=list)
     screen_size: float = 0.005
     bake_ms: float = 0.0
+    padding_px: int = 0
     source_lod: int = 0
 
     @property
@@ -536,6 +537,8 @@ class Impostor:
             "layout": self.layout,
             "frame_px": self.frame_px,
             "normal_px": self.normal_px,
+            "padding_px": self.padding_px,
+            "max_mip": max(0, self.padding_px.bit_length() - 1),
             "frame_order": "frame k = j * grid + i; atlas cell column i, row j from the top",
             "centre": [round(float(x), 5) for x in self.centre],
             "radius": round(float(self.radius), 5),
@@ -594,6 +597,11 @@ def bake_impostor(result, cfg: dict, base_dir: str = ".", warnings: list | None 
     lo, hi = pts.min(0), pts.max(0)
     centre = (lo + hi) / 2
     radius = float(np.sqrt(((pts - centre) ** 2).sum(1)).max()) * 1.002
+    # Expand the projection before rasterization so depth, strips and card share one radius.
+    padding = frame_px // 32 if (frame_px >= 128 and frame_px & (frame_px - 1) == 0
+                                 and grid & (grid - 1) == 0 and down in (1, 2)
+                                 and grid * frame_px <= 8192) else 0
+    radius *= frame_px / (frame_px - 2 * padding)
     prepared = [_prepare(m) for m in meshes]
     size = frame_px * SUPERSAMPLE
     nf = grid * grid
@@ -663,4 +671,5 @@ def bake_impostor(result, cfg: dict, base_dir: str = ".", warnings: list | None 
     imp = Impostor(name, len(result.lods), grid, layout, frame_px, npx, centre, radius, pivot, strips, sil, files,
                    channels, card_strips, union, source_lod=src)
     imp.bake_ms = round((time.perf_counter() - t0) * 1000, 1)
+    imp.padding_px = padding
     return imp

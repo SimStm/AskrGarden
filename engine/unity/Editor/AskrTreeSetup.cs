@@ -418,10 +418,15 @@ namespace AskrGarden.Editor
             Material material = LoadOrCreate(materialDir + "/" + name + "_impostor.mat", Pick(ImpostorShader, ImpostorGraph));
             if (material == null) return null;
             string prefix = dir + "/" + name + "_Impostor_";
+            int padding = (int)AskrJson.Num(impostor, "padding_px", 0);
+            int maxMip = (int)AskrJson.Num(impostor, "max_mip", 0);
+            bool mips = maxMip > 0 && maxMip <= 8 && padding >= (1 << maxMip) && material.HasProperty("_AtlasMaxMip");
+            if (material.HasProperty("_AtlasMaxMip")) material.SetFloat("_AtlasMaxMip", mips ? maxMip : 0);
+            float cutoff = material.GetFloat("_Cutoff");
             if (File.Exists(prefix + "BaseColor.png"))
-                material.SetTexture("_BaseMap", AtlasTexture(prefix + "BaseColor.png", true));
+                material.SetTexture("_BaseMap", AtlasTexture(prefix + "BaseColor.png", true, mips, cutoff));
             if (File.Exists(prefix + "NormalDepth.png"))
-                material.SetTexture("_NormalDepthMap", AtlasTexture(prefix + "NormalDepth.png", false));
+                material.SetTexture("_NormalDepthMap", AtlasTexture(prefix + "NormalDepth.png", false, mips, cutoff));
             if (File.Exists(prefix + "Strips.png"))
                 material.SetTexture("_StripsMap", DataTexture(prefix + "Strips.png", false, FilterMode.Point, TextureWrapMode.Clamp, true));
             else
@@ -472,19 +477,33 @@ namespace AskrGarden.Editor
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
-        // An impostor atlas: no mip maps (they would mix neighbouring frames), clamped, never resized.
-        static Texture2D AtlasTexture(string path, bool srgb)
+        // An impostor atlas: mips only for padded exports, clamped, never resized.
+        static Texture2D AtlasTexture(string path, bool srgb, bool mips, float cutoff)
         {
             if (AssetImporter.GetAtPath(path) is TextureImporter importer)
             {
-                bool change = importer.sRGBTexture != srgb || importer.mipmapEnabled || importer.wrapMode != TextureWrapMode.Clamp
+                bool change = importer.sRGBTexture != srgb || importer.mipmapEnabled != mips
+                    || importer.streamingMipmaps != mips || importer.mipMapsPreserveCoverage != (mips && srgb)
+                    || (mips && (importer.filterMode != FilterMode.Trilinear || importer.anisoLevel != 1
+                        || importer.mipmapFilter != TextureImporterMipFilter.BoxFilter
+                        || (srgb && !Mathf.Approximately(importer.alphaTestReferenceValue, cutoff))))
+                    || importer.wrapMode != TextureWrapMode.Clamp
                     || importer.alphaIsTransparency || importer.maxTextureSize < 8192
                     || importer.textureCompression != TextureImporterCompression.CompressedHQ
                     || importer.npotScale != TextureImporterNPOTScale.None;
                 if (change)
                 {
                     importer.sRGBTexture = srgb;
-                    importer.mipmapEnabled = false;
+                    importer.mipmapEnabled = mips;
+                    importer.streamingMipmaps = mips;
+                    importer.mipMapsPreserveCoverage = mips && srgb;
+                    if (mips)
+                    {
+                        importer.filterMode = FilterMode.Trilinear;
+                        importer.anisoLevel = 1;
+                        importer.mipmapFilter = TextureImporterMipFilter.BoxFilter;
+                        if (srgb) importer.alphaTestReferenceValue = cutoff;
+                    }
                     importer.wrapMode = TextureWrapMode.Clamp;
                     importer.alphaIsTransparency = false;
                     importer.maxTextureSize = 8192;

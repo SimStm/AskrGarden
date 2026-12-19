@@ -22,6 +22,7 @@ Shader "AskrGarden/Impostor"
         _Centre("Centre (tree space)", Vector) = (0, 0, 0, 0)
         _Radius("Radius", Float) = 1
         _Grid("Grid", Float) = 8
+        _AtlasMaxMip("Safe Atlas Mip", Float) = 0
         _FramePx("Frame Size (px)", Float) = 256
         [Toggle] _Hemi("Hemisphere Layout", Float) = 1
         _MeshStrips("Strips In The Card Mesh", Float) = 8

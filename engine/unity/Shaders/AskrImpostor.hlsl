@@ -119,10 +119,20 @@ float4 AskrFrameSample(TEXTURE2D_PARAM(colorMap, colorSampler), TEXTURE2D_PARAM(
     // gradients in atlas uv; the v flip of AskrAtlasUV changes the sign only
     float2 gx = float2(dot(dpx, right), dot(dpx, up)) * (scale / grid);
     float2 gy = float2(dot(dpy, right), dot(dpy, up)) * (scale / grid);
+    // Bound the footprint in original atlas texels, including the initial depth lookup.
+    float span = exp2(_AtlasMaxMip);
+    float edge = 0.5 * span / framePx;
+    if (_AtlasMaxMip > 0.0)
+    {
+        float limit = span / (framePx * grid);
+        float factor = min(1.0, limit * rsqrt(max(1e-20, max(dot(gx, gx), dot(gy, gy)))));
+        gx *= factor;
+        gy *= factor;
+    }
     if (parallax)
     {
         float depth = SAMPLE_TEXTURE2D_GRAD(normalDepthMap, normalDepthSampler,
-            AskrAtlasUV(cell, saturate(uv), grid), gx, gy).a;
+            AskrAtlasUV(cell, clamp(uv, edge, 1.0 - edge), grid), gx, gy).a;
         float2 off = float2(dot(rd, right), -dot(rd, up)) / denom;
         uv += off * (0.5 - depth);
     }
@@ -131,7 +141,7 @@ float4 AskrFrameSample(TEXTURE2D_PARAM(colorMap, colorSampler), TEXTURE2D_PARAM(
         nd = float4(0.5, 1.0, 0.5, 0.5);
         return float4(0.0, 0.0, 0.0, 0.0);
     }
-    float edge = 0.5 / framePx;
+
     float2 a = AskrAtlasUV(cell, clamp(uv, edge, 1.0 - edge), grid);
     nd = SAMPLE_TEXTURE2D_GRAD(normalDepthMap, normalDepthSampler, a, gx, gy);
     return SAMPLE_TEXTURE2D_GRAD(colorMap, colorSampler, a, gx, gy);
