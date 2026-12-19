@@ -64,7 +64,7 @@ Shader "AskrGarden/Vegetation"
         #pragma shader_feature_local_vertex _ASKR_WIND
         #pragma multi_compile _ LOD_FADE_CROSSFADE
         #pragma multi_compile_instancing
-        #pragma instancing_options renderinglayer
+        #pragma instancing_options renderinglayer procedural:AskrSetupForest
         ENDHLSL
 
         Pass
