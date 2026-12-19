@@ -181,3 +181,15 @@ def test_strip_texture_matches_metadata():
         got = [(int(round(float(img[k, r, 0]) * STEPS)), int(round(float(img[k, r, 1]) * STEPS))) for r in range(ROWS)]
         assert got == unpack_bounds(words)
     assert abs(float(img[0, 0, 2]) - 0.5) < 1 / 255 and float(img[1, 0, 2]) == 1.0
+
+
+def test_padded_frames_and_legacy_fallback(built):
+    assert built.metadata["impostor"]["max_mip"] == 0
+    result = api.build(_doc(grid=2, frame_px=256), cache=None)
+    meta = result.metadata["impostor"]
+    assert (meta["padding_px"], meta["max_mip"], meta["normal_px"]) == (8, 3, 128)
+    rgba = imageio.decode_png(result.impostor.files[result.name + "_Impostor_BaseColor.png"])
+    alpha = rgba[:, :, 3].reshape(2, 256, 2, 256)
+    assert alpha.max() > 0
+    for axis in (1, 3):
+        assert not np.take(alpha, [*range(8), *range(248, 256)], axis=axis).any()

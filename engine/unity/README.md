@@ -10,15 +10,17 @@ vertex data, two-sided leaves, and the octahedral impostor as the last LOD.
   renders. The HDRP target of the graphs compiles (HDRP 17.6, every pass, no messages) but has not been looked at in
   an HDRP scene yet.
 
+[Step-by-step impostor guide / Guia de impostores](IMPOSTORS.md)
+
 ## Install
 
 Pick one:
 
-1. **From AskrGarden**: in the editor, `File > Install engine support…`, choose Unity and your project folder. From
+1. **From AskrGarden**: in the editor, `File > Install engine supportâ€¦`, choose Unity and your project folder. From
    the command line: `askrgarden-cli engine-package unity D:\MyGame`. The package lands in `Packages/com.askrgarden.unity`.
 2. **As a zip**: `askrgarden-cli engine-package unity D:\somewhere --zip` (or the same dialog with "Save as zip"), then
    unzip it into your project's `Packages` folder.
-3. **From disk**: Package Manager > `+` > *Install package from disk…* and pick `engine/unity/package.json` of an
+3. **From disk**: Package Manager > `+` > *Install package from diskâ€¦* and pick `engine/unity/package.json` of an
    AskrGarden checkout.
 
 ## Use
@@ -40,7 +42,7 @@ Pick one:
 | --- | --- |
 | `Shaders/AskrVegetation.shader` | "AskrGarden/Vegetation" (URP): bark and leaves, alpha clip or alpha to coverage, normal and ORM maps, crown occlusion, translucency, colour variation per tree, three-layer wind, motion vectors. |
 | `Shaders/AskrImpostor.shader` | "AskrGarden/Impostor" (URP): 3-frame blend with parallax, the card cut to the silhouette in up to 8 strips, shadows that face the light, three quality levels. |
-| `Shaders/Graph/Vegetation.shadergraph`, `Impostor.shadergraph` | "AskrGarden/Graph/…": the same maths as Shader Graphs with URP Lit and HDRP Lit targets. |
+| `Shaders/Graph/Vegetation.shadergraph`, `Impostor.shadergraph` | "AskrGarden/Graph/â€¦": the same maths as Shader Graphs with URP Lit and HDRP Lit targets. |
 | `Shaders/AskrWind.hlsl`, `AskrImpostor.hlsl` | The maths, shared by the shaders and the graphs. |
 | `Shaders/AskrVegetationGraph.hlsl`, `AskrImpostorGraph.hlsl` | The Custom Function entry points the graphs call. |
 | `Runtime/AskrWind.cs` | The scene wind component. |
