@@ -49,7 +49,7 @@ Shader "AskrGarden/Impostor"
         #pragma shader_feature_local _ASKRQUALITY_HIGH _ASKRQUALITY_MEDIUM _ASKRQUALITY_LOW
         #pragma multi_compile _ LOD_FADE_CROSSFADE
         #pragma multi_compile_instancing
-        #pragma instancing_options renderinglayer
+        #pragma instancing_options renderinglayer procedural:AskrSetupForest
 
         ENDHLSL
 

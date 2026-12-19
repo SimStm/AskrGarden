@@ -7,7 +7,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-Nothing yet.
+OKF: [GPU forest](knowledge/changes/2026-12-19/gpu-forest/README.md).
+
+### Added
+
+- Unity package 1.2.0: optional URP forest renderer with GPU frustum and distance tests, two levels of detail, separate shadow casters and indirect draws for the main and reflection cameras. See engine/unity/README.md.
 
 ## [1.2.0] - 2026-12-19
 
@@ -52,7 +56,7 @@ OKF: [`knowledge/changes/2026-12-04/cli-name-path-and-download-readme`](knowledg
 - **Installers**: `askrgarden-<v>-windows-x64-setup.exe` (Inno Setup, `packaging/askrgarden.iss`: per-user install
   with no administrator, Start menu, uninstaller) and `askrgarden-<v>-macos-arm64.dmg` (`AskrGarden.app` to drag to
   Applications), next to the zips. The workflow installs each one and checks it before publishing. `scripts/release.py` decides the version and writes it with the CHANGELOG.
-- **Help > Leave your feedback**: name, e-mail, kind, 1â€“5 stars and comments, relayed by the local server to the
+- **Help > Leave your feedback**: name, e-mail, kind, 1Ã¢â‚¬â€œ5 stars and comments, relayed by the local server to the
   author's feedback API (`treegen/feedback.py`, `POST /api/feedback`); only the API's fields leave the computer.
 - `serve --exit-when-closed`; `POST /api/heartbeat` and `/api/bye`; `/api/settings` reports the name and version.
 
@@ -77,12 +81,12 @@ Godot packages say 1.0.0.
   that builds materials, the impostor card and the LOD Group from `<name>_export.json`. [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
 - **Godot 4 addon** (`engine/godot`) and **Unreal 5 materials by script** (`engine/unreal`): wind, leaves and
   impostor shaders with import helpers, written from the engines' documentation and not yet run in them. [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
-- **Install engine supportâ€¦** in the File menu, `treegen engine-package <unity|godot|unreal> <dest> [--zip]
+- **Install engine supportÃ¢â‚¬Â¦** in the File menu, `treegen engine-package <unity|godot|unreal> <dest> [--zip]
   [--list]`, `GET /api/engines`, `POST /api/engine-package` and the MCP tool `install_engine_package`: copy a
   package into a project or folder, or save it as a deterministic zip. [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
 - **MCP server** (`treegen mcp [--root] [--library] [--allow]`): 27 tools, 5 resources and 2 prompts on stdio that
   mirror the CLI and the editor, confined to the allowed folders. [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
-- **Make with PBrokkRâ€¦** on the PBR material node: runs the sibling PBRGenerator on a photo, height map or normal
+- **Make with PBrokkRÃ¢â‚¬Â¦** on the PBR material node: runs the sibling PBRGenerator on a photo, height map or normal
   map and binds the result (`treegen/pbrgen.py`, `GET /api/pbrgen`, `GET /api/pbrgen/options`,
   `POST /api/pbrgen/run`, Preferences > Files). [OKF](knowledge/changes/2026-12-04/engine-shaders-mcp-and-docs/README.md)
 - **Impostor card in FBX, OBJ and USDA** (it was GLB only); in FBX it is named `<name>_LOD<n>` so Unity adds it to
@@ -103,7 +107,7 @@ Godot packages say 1.0.0.
 - Named window layouts saved as JSON in `<library>/layouts`, with import and export; a new default layout (the old
   one stays as "Classic"). [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
 - Texture packs (`.pbrpack`): `treegen pack-textures`, `treegen import`, `POST /api/texpack` and **Import texture
-  packâ€¦** on the PBR material node. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
+  packÃ¢â‚¬Â¦** on the PBR material node. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
 - **Include impostor** in the export dialog (`impostor` on `POST /api/export` and `api.export`), and a warning
   when an export leaves the impostor out or a format gets no card. [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
 - Vegetation cards can render their own back side (`--card-back render`). [OKF](knowledge/changes/2026-12-03/impostor-debug-library-and-layouts/README.md)
@@ -126,7 +130,7 @@ Godot packages say 1.0.0.
 ### Added
 
 - Trees are saved, opened and exported anywhere on the computer through the editor's own file dialog; the default
-  folder is `<Documents>/AskrGarden` (Preferences â†’ Files, `treegen serve --library`). Each save writes a
+  folder is `<Documents>/AskrGarden` (Preferences Ã¢â€ â€™ Files, `treegen serve --library`). Each save writes a
   thumbnail beside the tree. [OKF](knowledge/changes/2026-12-03/files-viewport-and-export-options/README.md)
 - Export options: one texture atlas for all materials (`--atlas`) and crossed vegetation cards of 1 to 4 planes
   (`--cards N --card-px 512 --cards-only`).
@@ -161,7 +165,7 @@ Godot packages say 1.0.0.
   [OKF](knowledge/changes/2026-12-03/askrgarden-name/README.md)
 - Species library: 41 ready-made trees, palms and shrubs in six categories (oak, mango, fig, baobab, jacaranda,
   ipe, willow, spruce, pines, cypress, sequoia, araucaria, coconut and royal palms, mangrove, topiaries, bamboo,
-  dragon tree, bananaâ€¦) as presets and as textured projects in `samples/library/`, with 15 seamless PBR bark sets
+  dragon tree, bananaÃ¢â‚¬Â¦) as presets and as textured projects in `samples/library/`, with 15 seamless PBR bark sets
   and 22 leaf sprigs made with an image model and PBRGenerator.
   [OKF](knowledge/changes/2026-12-03/species-library/README.md)
 - Desktop-like editor: menu bar, status bar, command palette, themes, shortcuts; a dock layout where every panel

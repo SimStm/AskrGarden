@@ -1,6 +1,6 @@
 {
   "name": "com.askrgarden.unity",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "displayName": "AskrGarden for Unity",
   "description": "Shaders and import tools for trees made with AskrGarden: octahedral impostor and vegetation (wind, leaves) shaders for URP, Shader Graph functions for URP and HDRP, and an importer that builds materials and the LOD Group from <name>_export.json.",
   "unity": "6000.0",
