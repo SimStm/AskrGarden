@@ -49,6 +49,9 @@ Em **Saída da árvore → Impostor**:
 
 Os rótulos acima são os do painel Propriedades; cada campo tem a própria explicação lá.
 
+Passo a passo na Unity, com mipmaps, streaming e sombras: [Impostores e florestas grandes na
+Unity](../engines/unity-impostors).
+
 ## Quando o impostor é exportado {#when}
 
 Só quando uma destas condições é verdadeira:

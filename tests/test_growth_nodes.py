@@ -697,4 +697,8 @@ def test_new_samples_match_presets():
         path = os.path.join("samples", f"{name}.treegen.json")
         assert os.path.isfile(path), path
         with open(path, encoding="utf-8") as fh:
-            assert fh.read() == project.dumps(api.new_project(name))
+            saved = json.load(fh)
+        fresh = json.loads(project.dumps(api.new_project(name)))
+        # The sample keeps the version that wrote it, which every release changes.
+        saved.pop("generator"), fresh.pop("generator")
+        assert saved == fresh

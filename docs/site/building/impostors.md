@@ -49,6 +49,9 @@ In **Tree output → Impostor**:
 
 The labels above are those of the Properties panel; each field has its own explanation there.
 
+Step by step in Unity, with mipmaps, streaming and shadows: [Impostors and large forests in
+Unity](../engines/unity-impostors).
+
 ## When the impostor is exported {#when}
 
 Only when one of these is true:
