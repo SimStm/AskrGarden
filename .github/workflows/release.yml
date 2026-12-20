@@ -255,6 +255,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # main only takes reviewed pull requests; this key may push the version commit.
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
