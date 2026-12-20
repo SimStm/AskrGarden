@@ -1,6 +1,7 @@
 """The MCP server (treegen/mcp_server.py): JSON-RPC over the pipes of a real ``python -m treegen mcp`` subprocess."""
 
 import base64
+import gzip
 import json
 import os
 import subprocess
@@ -412,3 +413,118 @@ def test_install_engine_package_tool(env):
         assert "already exists" in c.fail("install_engine_package", engine="unity", dest=str(extra), zip=True,
                                           overwrite=False)
     assert "does not exist" in c.fail("install_engine_package", engine="godot", dest="nope")
+
+
+SPEEDTREE_SPM = (
+    '<SpeedTree Version="8" VersionString="10.0.0" Title="test">'
+    "<Generators>"
+    '<Generator Type="Tree"><Name>Tree</Name><GUID>gt</GUID><Properties/></Generator>'
+    '<Generator Type="Branch"><Name>Trunk</Name><GUID>gt0</GUID><Properties>'
+    '<SplineProperty><Name>Spine:Length:Absolute</Name><Value>20</Value><Variance>0</Variance></SplineProperty>'
+    '<Property><Name>Skin:Radius:Absolute</Name><Value>1</Value></Property>'
+    "</Properties></Generator>"
+    "</Generators>"
+    "<Nodes>"
+    '<Node Type="Tree"><GeneratorGUID>gt</GeneratorGUID><ParentGUID>root</ParentGUID><GUID>n0</GUID></Node>'
+    '<Node Type="Branch"><GeneratorGUID>gt0</GeneratorGUID><ParentGUID>n0</ParentGUID><GUID>n1</GUID></Node>'
+    "</Nodes>"
+    "</SpeedTree>"
+)
+
+
+def test_import_speedtree_tool(env, tools):
+    c, work, lib, extra, outside = env
+    assert "import_speedtree" in tools and len(tools) >= 25
+    (work / "simple.spm").write_bytes(gzip.compress(SPEEDTREE_SPM.encode("utf-8")))
+    r = c.ok("import_speedtree", path="simple.spm")
+    assert schema_errors(r, tools["import_speedtree"]["outputSchema"]) == []
+    assert r["report"]["format"] == "speedtree" and r["report"]["generators"]
+    assert r["doc"]["format"] == "treegen" and r["saved"] is None
+    saved = c.ok("import_speedtree", path="simple.spm", out="imported.treegen.json", name="Imported", scale=1.0)
+    assert saved["saved"] == "imported.treegen.json" and saved["doc"]["format"] == "treegen"
+    assert (work / "imported.treegen.json").is_file()
+    summary = c.ok("read_project", path="imported.treegen.json")
+    assert summary["name"]
+    assert c.ok("validate_project", path="imported.treegen.json")["ok"] is True
+    (work / "broken.spm").write_bytes(b"not a speedtree file")
+    assert "import failed" in c.fail("import_speedtree", path="broken.spm")
+    assert "outside the allowed folders" in c.fail("import_speedtree", path=str(outside / "x.spm"))
+
+
+SPEEDTREE_TEXTURED_SPM = (
+    '<SpeedTree Version="8" VersionString="10.0.0" Title="test">'
+    "<Assets>"
+    '<Material_v8 ID="1" Name="Bark"><TwoSided>false</TwoSided><CutoutMeshID>-1</CutoutMeshID>'
+    '<Map Name="Color"><TexFilename>Bark/bark.png</TexFilename><TexEnabled>true</TexEnabled>'
+    "<ColorX>1</ColorX><ColorY>1</ColorY><ColorZ>1</ColorZ></Map>"
+    "</Material_v8></Assets>"
+    "<Generators>"
+    '<Generator Type="Tree"><Name>Tree</Name><GUID>gt</GUID><Properties/></Generator>'
+    '<Generator Type="Branch"><Name>Trunk</Name><GUID>gt0</GUID><Properties>'
+    '<SplineProperty><Name>Spine:Length:Absolute</Name><Value>20</Value><Variance>0</Variance></SplineProperty>'
+    '<Property><Name>Skin:Radius:Absolute</Name><Value>1</Value></Property>'
+    '<Property><Name>Materials:Branch:0:Material</Name><Value>1</Value></Property>'
+    "</Properties></Generator>"
+    "</Generators>"
+    "<Nodes>"
+    '<Node Type="Tree"><GeneratorGUID>gt</GeneratorGUID><ParentGUID>root</ParentGUID><GUID>n0</GUID></Node>'
+    '<Node Type="Branch"><GeneratorGUID>gt0</GeneratorGUID><ParentGUID>n0</ParentGUID><GUID>n1</GUID></Node>'
+    "</Nodes>"
+    "</SpeedTree>"
+)
+
+
+def test_import_speedtree_with_out_copies_its_textures(env):
+    c, work, lib, extra, outside = env
+    (work / "Bark").mkdir(exist_ok=True)
+    (work / "Bark" / "bark.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    (work / "textured_import.spm").write_bytes(gzip.compress(SPEEDTREE_TEXTURED_SPM.encode("utf-8")))
+    saved = c.ok("import_speedtree", path="textured_import.spm", out="assets_import/oak.treegen.json", name="Tex Oak")
+    project_file = work / "assets_import" / "oak.treegen.json"
+    assert saved["saved"] == "assets_import/oak.treegen.json" and project_file.is_file()
+    copied = list((work / "assets_import" / "Tex Oak_textures").rglob("*.png"))
+    assert copied and copied[0].name == "bark.png"
+    mat = next(n for n in saved["doc"]["graph"]["nodes"] if n["type"] == "pbr_material")
+    rel = mat["params"]["base_color"]["path"]
+    assert not os.path.isabs(rel) and (project_file.parent / rel).is_file()
+    assert c.ok("validate_project", path="assets_import/oak.treegen.json")["ok"] is True
+
+
+def test_export_project_spm_on_preset_and_imported_project(env, tools):
+    c, work, lib, extra, outside = env
+    c.ok("new_project", path="spm_preset.treegen.json", preset="broadleaf")
+    r = c.ok("export_project", path="spm_preset.treegen.json", formats=["spm"], out_dir="out/spm_only")
+    assert schema_errors(r, tools["export_project"]["outputSchema"]) == []
+    assert r["formats"] == ["spm"] and r["lod0_triangles"] == 0 and r["stats"] == {}
+    assert r["spm"]["mode"] == "new" and any("experimental" in w["message"] for w in r["warnings"])
+    assert [f["path"] for f in r["files"]] == ["out/spm_only/broadleaf.spm"]
+    spm_out = work / "out" / "spm_only" / "broadleaf.spm"
+    assert spm_out.is_file() and spm_out.stat().st_size == r["files"][0]["bytes"] and spm_out.read_bytes()[:2] == b"\x1f\x8b"
+
+    # imported project: exporting spm patches a copy of the original; the original stays untouched
+    src = work / "import_for_spm.spm"
+    src.write_bytes(gzip.compress(SPEEDTREE_SPM.encode("utf-8")))
+    before = src.read_bytes()
+    c.ok("import_speedtree", path="import_for_spm.spm", out="spm_import/project.treegen.json", name="Imported Spm")
+    r2 = c.ok("export_project", path="spm_import/project.treegen.json", formats=["spm"], out_dir="out/spm_patch")
+    assert schema_errors(r2, tools["export_project"]["outputSchema"]) == []
+    assert r2["spm"]["mode"] == "patch" and r2["files"][0]["path"] == "out/spm_patch/imported_spm.spm"
+    assert os.path.normcase(os.path.abspath(r2["spm"]["out"])) == os.path.normcase(
+        str((work / "out" / "spm_patch" / "imported_spm.spm").resolve()))
+    assert src.read_bytes() == before
+
+    # spm_write_back needs a source original and the original must be inside the workspace roots
+    r3 = c.ok("export_project", path="spm_import/project.treegen.json", formats=["spm"], spm_write_back=True)
+    assert schema_errors(r3, tools["export_project"]["outputSchema"]) == []
+    assert r3["spm"]["mode"] == "patch"
+    assert os.path.normcase(os.path.abspath(r3["spm"]["out"])) == os.path.normcase(str(src.resolve()))
+    assert "source.spm.original" in c.fail("export_project", path="spm_preset.treegen.json", formats=["spm"],
+                                           spm_write_back=True)
+    doc = c.ok("read_project", path="spm_import/project.treegen.json", view="full")["document"]
+    doc["source"]["spm"]["original"] = str(outside / "outside_original.spm")
+    (outside / "outside_original.spm").write_bytes(gzip.compress(SPEEDTREE_SPM.encode("utf-8")))
+    c.ok("save_project", path="spm_import/outside.treegen.json", doc=doc, overwrite=True)
+    assert "outside the allowed folders" in c.fail("export_project", path="spm_import/outside.treegen.json",
+                                                    formats=["spm"], spm_write_back=True)
+    assert "spm_write_back needs format" in c.fail("export_project", path="spm_import/project.treegen.json",
+                                                   formats=["glb"], spm_write_back=True)

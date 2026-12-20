@@ -5,7 +5,7 @@ Node: rode o instalador (Windows, macOS) ou descompacte a pasta onde quiser.
 
 ## Baixar {#download}
 
-Abra a [página de releases](https://github.com/SimStm/TreeGenerator/releases) e escolha o arquivo do seu sistema:
+Abra a [página de releases](https://github.com/SimStm/AskrGarden/releases) e escolha o arquivo do seu sistema:
 
 | Arquivo | Sistema |
 | --- | --- |

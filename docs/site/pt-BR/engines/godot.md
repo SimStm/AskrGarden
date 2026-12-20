@@ -1,5 +1,9 @@
 # Godot
 
+[Instalação pelo GitHub e atualização por versão](https://github.com/SimStm/AskrGarden/blob/main/engine/INSTALL.md)
+
+Nas versões com pacotes separados, baixe `AskrGarden-Godot-X.Y.Z.zip` da mesma versão do exportador. A integração usa a licença MIT.
+
 ::: warning Não validado
 O add-on da Godot em `engine/godot/` foi escrito a partir da documentação da Godot 4. **Nenhum dos arquivos dele foi
 compilado ou rodou na Godot ainda** (roteiro `godot-shaders`, em validação). A lista do que olhar primeiro é a seção

@@ -20,6 +20,10 @@ class GraphError(Exception):
         self.issues = issues
 
 
+class BuildCancelled(Exception):
+    """Raised when a caller (an editor preview build) abandons a build in progress."""
+
+
 @dataclass(frozen=True)
 class Edge:
     src: str
@@ -213,10 +217,11 @@ def _hash(obj: Any) -> str:
 
 
 def evaluate(doc: dict, target: str | None = None, base_dir: str = ".", cache: Cache | None = None,
-             options: dict | None = None) -> tuple[dict[str, dict], list[dict]]:
+             options: dict | None = None, cancel=None) -> tuple[dict[str, dict], list[dict]]:
     """Evaluate the nodes upstream of ``target`` (default: the ``tree_output`` node).
 
     Returns ``(outputs by node id, warnings)``. Raises ``GraphError`` when the graph does not check.
+    ``cancel``: callable returning True to abandon the build (raises ``BuildCancelled`` between nodes).
     """
     blocking, detached = split_issues(doc, check(doc))
     if blocking:
@@ -236,6 +241,8 @@ def evaluate(doc: dict, target: str | None = None, base_dir: str = ".", cache: C
     warnings: list[dict] = list(detached)
     options = options or {}
     for nid in order:
+        if cancel is not None and cancel():
+            raise BuildCancelled()
         node = nodes[nid]
         spec: NodeSpec = REGISTRY[node["type"]]
         params = spec.full_params(node.get("params"))

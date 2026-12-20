@@ -7,6 +7,7 @@ and file exports. Rules: knowledge/product/textures-and-materials.md ("How each 
 from __future__ import annotations
 
 import os
+from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +16,23 @@ from . import imageio
 from .material import Material, TextureRef
 
 _DECODED: dict[tuple, np.ndarray] = {}
+_ENCODED: OrderedDict[tuple, bytes] = OrderedDict()  # encoded PNG bytes, shared across exports (editor previews)
+_ENCODED_MAX = 12
+
+
+def _encode_cached(img: np.ndarray, bits: int = 8) -> bytes:
+    """``imageio.encode_png`` with a small LRU of the last encoded images (same pixels -> same bytes)."""
+    a = np.ascontiguousarray(img)
+    key = (a.shape, str(a.dtype), bits, hash(a.tobytes()))
+    data = _ENCODED.get(key)
+    if data is not None:
+        _ENCODED.move_to_end(key)
+        return data
+    data = imageio.encode_png(img, bits)
+    _ENCODED[key] = data
+    while len(_ENCODED) > _ENCODED_MAX:
+        _ENCODED.popitem(last=False)
+    return data
 
 
 def _decode(path: str) -> np.ndarray | None:
@@ -113,7 +131,7 @@ class TextureExporter:
         if ref.invert:
             g = 1.0 - g
         name = f"{self.prefix}_{_safe(mat.name)}_{ref.slot}.png"
-        self._memo[key] = self._add(name, imageio.encode_png(g, 16 if ref.slot == "height" else 8), mat.name,
+        self._memo[key] = self._add(name, _encode_cached(g, 16 if ref.slot == "height" else 8), mat.name,
                                     ref.slot, "linear")
         return self._memo[key]
 
@@ -133,7 +151,7 @@ class TextureExporter:
         out = img[..., :3].copy()
         out[..., 1] = 1.0 - out[..., 1]
         name = f"{self.prefix}_{_safe(mat.name)}_normal.png"
-        self._memo[key] = self._add(name, imageio.encode_png(out), mat.name, "normal", "linear",
+        self._memo[key] = self._add(name, _encode_cached(out), mat.name, "normal", "linear",
                                     {"normal_convention": want, "converted_from": ref.normal_convention})
         return self._memo[key]
 
@@ -165,7 +183,7 @@ class TextureExporter:
             return self.copy(mat, base) if base else None
         rgba = np.concatenate([rgb, alpha[..., None]], axis=2)
         name = f"{self.prefix}_{_safe(mat.name)}_base_color.png"
-        self._memo[key] = self._add(name, imageio.encode_png(rgba), mat.name, "base_color", "srgb",
+        self._memo[key] = self._add(name, _encode_cached(rgba), mat.name, "base_color", "srgb",
                                     {"alpha": "opacity"})
         return self._memo[key]
 
@@ -196,7 +214,7 @@ class TextureExporter:
                 metal = np.zeros(shape, np.float32)
         packed = np.stack([np.ones(shape, np.float32), rough, metal], axis=2)
         name = f"{self.prefix}_{_safe(mat.name)}_metallic_roughness.png"
-        self._memo[key] = self._add(name, imageio.encode_png(packed), mat.name, "metallic_roughness", "linear",
+        self._memo[key] = self._add(name, _encode_cached(packed), mat.name, "metallic_roughness", "linear",
                                     {"channels": {"G": "roughness", "B": "metallic"}})
         return self._memo[key]
 

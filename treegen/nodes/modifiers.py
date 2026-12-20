@@ -13,9 +13,9 @@ import numpy as np
 
 from .. import params as P
 from .. import rng as R
-from ..skeleton import UP, Skeleton, normalize, rotate, smooth_noise, transport_frames
+from ..skeleton import UP, Skeleton, Stem, any_perpendicular, cross3, normalize, rotate, smooth_noise, transport_frames
 from .base import H, NodeSpec, Param, Port, register
-from .generators import SELECT_OPTIONS
+from .generators import SELECT_OPTIONS, _grow_line, _skel, _taper
 
 DIRECTIONS = ("gravity", "up", "sun", "custom")
 
@@ -220,4 +220,154 @@ register(NodeSpec(
               help=H("Which stems wobble.", "Quais caules ondulam.")),
     ],
     evaluate=eval_wobble,
+))
+
+
+# ---- stem fork (decurrent / co-dominant leader split) ------------------------------------------------------------
+
+
+def _cut_stem(stem: Stem, at: float) -> tuple[Stem, float]:
+    """Truncate ``stem`` at fractional arc length ``at``; returns the cut stem and the removed length."""
+    arc = stem.arc()
+    total = float(arc[-1])
+    if total <= 0 or len(stem.points) < 2:
+        return stem, 0.0
+    cut_len = min(max(float(at) * total, 0.0), total)
+    j = int(np.searchsorted(arc, cut_len, side="right") - 1)
+    j = max(0, min(j, len(arc) - 2))
+    span = float(arc[j + 1] - arc[j])
+    f = 0.0 if span <= 0 else min(max((cut_len - float(arc[j])) / span, 0.0), 1.0)
+    p_cut = stem.points[j] * (1 - f) + stem.points[j + 1] * f
+    r_cut = float(stem.radii[j] * (1 - f) + stem.radii[j + 1] * f)
+    pts = [stem.points[k] for k in range(j + 1)]
+    rad = [float(stem.radii[k]) for k in range(j + 1)]
+    if f > 1e-12 or len(pts) < 2:
+        pts.append(p_cut)
+        rad.append(r_cut)
+    return replace(stem, points=np.array(pts), radii=np.array(rad)), total - cut_len
+
+
+def eval_stem_fork(ctx, inputs, p):
+    skel = _skel(inputs.get("skeleton"))
+    if not skel.stems:
+        ctx.warn("no stems to fork: connect a skeleton")
+        return {"skeleton": skel}
+    sel = skel.select(p["select"])
+    if not sel:
+        ctx.warn("no stems match the selection")
+        return {"skeleton": skel}
+    at = float(p["at"])
+    truncated = list(skel.stems)
+    removed: dict[int, float] = {}
+    for si in sel:
+        cut, rest = _cut_stem(skel.stems[si], at)
+        truncated[si] = cut
+        removed[si] = rest
+    base = Skeleton(tuple(truncated)).reattach(skel)
+    stems = list(base.stems)
+
+    count = int(p["count"])
+    exponent = float(p["radius_exponent"])
+    pipe_factor = count ** (-1.0 / exponent)
+    angle = np.radians(float(p["angle"]))
+    twist = np.radians(float(p["twist"]))
+    decay = float(p["decay"])
+    segments = int(p["segments"])
+    length_ratio = float(p["length_ratio"])
+    tip_ratio = float(p["tip_radius_ratio"])
+    wobble = float(p["wobble"])
+    wobble_freq = float(p["wobble_frequency"])
+    up_bend = float(p["up_bend"])
+    gravity = float(p["gravity"])
+
+    def spawn(parent_index: int, parent_stem: Stem, length: float, depth: int, stem_key: int,
+              ordinal: int) -> list[tuple[int, float]]:
+        pos, tan, _ = parent_stem.sample(1.0)
+        base_r = float(parent_stem.radii[-1]) * pipe_factor
+        nvec = any_perpendicular(tan)
+        bvec = normalize(cross3(tan, nvec))
+        out_children: list[tuple[int, float]] = []
+        for k in range(count):
+            keys = (stem_key, depth, ordinal, k)
+            srng = R.stream(ctx.seed, *keys)
+            roll = 2 * np.pi * k / count + depth * twist + float(srng.uniform(-1.0, 1.0)) * 0.06
+            out = np.cos(roll) * nvec + np.sin(roll) * bvec
+            direction = normalize(np.cos(angle) * tan + np.sin(angle) * out)
+            pts = _grow_line(pos, direction, length, segments, srng, wobble, wobble_freq, up_bend, gravity)
+            radii = _taper(len(pts), base_r, tip_ratio)
+            stems.append(Stem(pts, radii, parent_index, parent_stem.level + 1, 1.0, R.sub_seed(ctx.seed, *keys),
+                              ctx.node_id))
+            out_children.append((len(stems) - 1, length))
+        return out_children
+
+    repeat = int(p["repeat"])
+    for si in sel:
+        trunc = stems[si]
+        limb_len = max(0.05, removed[si] * length_ratio)
+        level_parents = spawn(si, trunc, limb_len, 0, si, 0)
+        for depth in range(1, repeat + 1):
+            next_parents: list[tuple[int, float]] = []
+            for ordinal, (pidx, plen) in enumerate(level_parents):
+                cut_limb, _ = _cut_stem(stems[pidx], at)
+                stems[pidx] = cut_limb
+                child_len = max(0.05, plen * decay)
+                next_parents.extend(spawn(pidx, cut_limb, child_len, depth, si, ordinal))
+            level_parents = next_parents
+    return {"skeleton": Skeleton(tuple(stems))}
+
+
+register(NodeSpec(
+    type="stem_fork", category="modifiers",
+    label=H("Stem fork", "Bifurcação do caule"),
+    help=H("Cuts the selected stems and splits each into several co-dominant limbs that start with continuous "
+           "thickness (oaks, figs, acacias, mango).",
+           "Corta os caules escolhidos e divide cada um em vários ramos principais de mesma força, que começam com "
+           "grossura contínua (carvalhos, figueiras, acácias, mangueira)."),
+    inputs=[Port("skeleton", "skeleton", help=H("Stems to fork.", "Caules a bifurcar."))],
+    outputs=[Port("skeleton", "skeleton",
+                  help=H("Truncated stems plus the new limbs.", "Caules cortados mais os ramos novos."))],
+    params=[
+        Param("select", "enum", "newest_level", options=SELECT_OPTIONS, label=H("Fork", "Bifurcar"),
+              help=H("Which stems are cut and split.", "Quais caules são cortados e divididos.")),
+        Param("at", "float", 0.65, min=0.05, max=0.99, label=H("Fork height", "Altura da bifurcação"),
+              help=H("Where along each selected stem it forks (0 base, 1 tip).",
+                     "Onde cada caule escolhido bifurca (0 base, 1 ponta).")),
+        Param("count", "int", 3, min=2, max=8, label=H("Limbs", "Ramos"),
+              help=H("Co-dominant limbs per fork.", "Ramos principais por bifurcação.")),
+        Param("angle", "float", 32.0, min=0, max=85, label=H("Spread angle", "Ângulo de abertura"),
+              help=H("Degrees each limb spreads from the parent direction.",
+                     "Graus que cada ramo se abre a partir da direção do pai.")),
+        Param("length_ratio", "float", 0.9, min=0.1, max=1.5, label=H("Length ratio", "Proporção do comprimento"),
+              help=H("Limb length as a fraction of the removed upper part.",
+                     "Comprimento do ramo como fração da parte de cima removida.")),
+        Param("decay", "float", 0.75, min=0.2, max=1.0, label=H("Repeat decay", "Decaimento da repetição"),
+              help=H("Length multiplier for each repeated fork level.",
+                     "Multiplicador de comprimento para cada nível de bifurcação repetida.")),
+        Param("repeat", "int", 0, min=0, max=3, label=H("Repeat forks", "Repetir bifurcações"),
+              help=H("Extra fork levels on the new limbs.", "Níveis extras de bifurcação nos ramos novos.")),
+        Param("radius_exponent", "float", 2.3, min=1.5, max=3.5, label=H("Pipe exponent", "Expoente do tubo"),
+              help=H("Pipe-model exponent: each limb starts with radius = parent radius at the cut times "
+                     "count^(-1/exponent), so parent^e = sum of limb^e.",
+                     "Expoente do modelo de tubos: cada ramo começa com raio = raio do pai no corte vezes "
+                     "count^(-1/expoente), então pai^e = soma dos ramos^e.")),
+        Param("tip_radius_ratio", "float", 0.15, min=0, max=1, label=H("Tip radius", "Raio da ponta"),
+              help=H("Limb tip radius as a fraction of its base radius.",
+                     "Raio da ponta do ramo como fração do raio da base.")),
+        Param("up_bend", "float", 12.0, min=-90, max=90, label=H("Bend up", "Curvar para cima"),
+              help=H("Total bend toward the sky along each limb, degrees.",
+                     "Curvatura total em direção ao céu ao longo de cada ramo, em graus.")),
+        Param("gravity", "float", 8.0, min=0, max=180, label=H("Gravity", "Gravidade"),
+              help=H("Total bend toward the ground along each limb, degrees.",
+                     "Curvatura total em direção ao chão ao longo de cada ramo, em graus.")),
+        Param("twist", "float", 30.0, min=0, max=360, label=H("Twist", "Torção"),
+              help=H("Degrees the ring of limbs is rotated at each repeated fork.",
+                     "Graus de rotação do anel de ramos em cada bifurcação repetida.")),
+        Param("wobble", "float", 0.08, min=0, max=1, label=H("Wobble", "Ondulação"),
+              help=H("How much the limbs wander sideways.", "Quanto os ramos ondulam para os lados.")),
+        Param("wobble_frequency", "float", 0.8, min=0, max=10, label=H("Wobble frequency", "Frequência da ondulação"),
+              help=H("Wobble waves per meter.", "Ondas de ondulação por metro.")),
+        Param("segments", "int", 6, min=1, max=60, label=H("Segments", "Segmentos"),
+              help=H("Points along each limb.", "Pontos ao longo de cada ramo.")),
+    ],
+    evaluate=eval_stem_fork,
 ))

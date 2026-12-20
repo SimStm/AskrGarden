@@ -165,7 +165,85 @@ def bush(name: str = "Bush") -> dict:
     return new_document(name, 99, nodes, edges, editor, layout="preset:bush")
 
 
-BASE_PRESETS = {"broadleaf": broadleaf, "conifer": conifer, "colonized": colonized, "birch": birch, "bush": bush}
+def fern(name: str = "Fern") -> dict:
+    """A low fern: an L-system of arching rachises carrying paired leaflet cards (fronds) along every stem."""
+    nodes = [
+        _node("lsys", "lsystem", grammar="fern", iterations=4, angle=25, length=0.03, length_decay=0.92,
+              base_radius=0.012, radius_scale=0.7, up_bend=10),
+        _node("radius", "radius_rule", exponent=2.0, min_tip_radius=0.001, flare=0.0),
+        _node("fronds", "fronds", select="all", pairs=2, range_start=0.3, range_end=1.0,
+              size={"value": 0.05, "variance": 0.012}, angle=58, angle_jitter=8, droop=0.22, tip_leaf=True),
+        _node("bark_mat", "pbr_material", name="bark", base_color_factor=[0.17, 0.11, 0.07, 1.0],
+              roughness_factor=0.9, tile_size_m=0.2),
+        _node("leaf_mat", "pbr_material", name="leaves", base_color_factor=[0.16, 0.42, 0.1, 1.0],
+              roughness_factor=0.6, alpha_mode="mask", double_sided=True, translucency_factor=0.45),
+        _node("bark", "bark_mesher", radial_segments_min=3, radial_segments_max=6),
+        _node("foliage", "leaf_mesher", crown_amount=0.7),
+        _node("out", "tree_output", name=name.lower().replace(" ", "_"), species="fern"),
+    ]
+    edges = _edges(("lsys.skeleton", "radius.skeleton"), *_meshing_edges("radius", "fronds"))
+    editor = _layout(["lsys", "radius", "fronds"], MESHING_ROW)
+    return new_document(name, 31, nodes, edges, editor, layout="preset:fern")
+
+
+def grass_tuft(name: str = "Grass tuft") -> dict:
+    """A clump of grass blades with paired leaflet cards (fronds) on each blade."""
+    nodes = [
+        _node("stems", "trunk", count=6, length={"value": 0.45, "variance": 0.22}, base_radius=0.006,
+              tip_radius_ratio=0.4, flare=0.1, spread=0.08, spread_angle=12,
+              lean_angle={"value": 8.0, "variance": 4.0}, lean_direction=0.0, wobble=0.12, wobble_frequency=1.2,
+              segments=10),
+        _node("radius", "radius_rule", min_tip_radius=0.002, flare=0.0),
+        _node("fronds", "fronds", select="newest_level", pairs=7, range_start=0.1, range_end=1.0,
+              size={"curve": [[0, 0.10], [0.55, 0.26], [1, 0.05]], "domain": "along_stem", "variance": 0.03},
+              angle=62, angle_jitter=10, droop=0.35, tip_leaf=True, atlas_variants=[1.0]),
+        _node("bark_mat", "pbr_material", name="bark", base_color_factor=[0.22, 0.3, 0.1, 1.0],
+              roughness_factor=0.85, tile_size_m=0.15),
+        _node("leaf_mat", "pbr_material", name="leaves", base_color_factor=[0.2, 0.45, 0.12, 1.0],
+              roughness_factor=0.6, alpha_mode="mask", double_sided=True, translucency_factor=0.5),
+        _node("bark", "bark_mesher", radial_segments_min=3, radial_segments_max=6),
+        _node("foliage", "leaf_mesher", crown_amount=0.7),
+        _node("out", "tree_output", name=name.lower().replace(" ", "_"), species="grass"),
+    ]
+    edges = _edges(("stems.skeleton", "radius.skeleton"), *_meshing_edges("radius", "fronds"))
+    editor = _layout(["stems", "radius", "fronds"], MESHING_ROW)
+    return new_document(name, 52, nodes, edges, editor, layout="preset:grass_tuft")
+
+
+def forked_oak(name: str = "Forked oak") -> dict:
+    """An oak-like broadleaf tree whose trunk splits into co-dominant limbs (stem_fork) before boughs and twigs."""
+    nodes = [
+        _node("trunk", "trunk", length={"value": 5.0, "variance": 0.4}, base_radius=0.3, wobble=0.05, segments=16,
+              tip_radius_ratio=0.3, flare=0.5),
+        _node("fork", "stem_fork", select="level_0", at=0.6, count=3, angle=30, length_ratio=0.95, repeat=1,
+              decay=0.75, twist=40, segments=9, wobble=0.1),
+        _node("boughs", "branches", select="newest_level", count={"value": 8, "variance": 2}, range_start=0.2,
+              range_end=0.95, angle={"curve": [[0, 65], [1, 35]], "domain": "along_parent"},
+              length_of_parent={"curve": [[0, 0.55], [0.5, 0.5], [1, 0.25]], "domain": "along_parent"},
+              radius_ratio=0.5, up_bend=22, gravity=10, segments=8),
+        _node("twigs", "branches", select="newest_level", count={"value": 7, "variance": 2}, range_start=0.25,
+              range_end=0.98, angle=45, length_of_parent={"curve": [[0, 0.45], [1, 0.2]], "domain": "along_parent"},
+              radius_ratio=0.5, up_bend=10, gravity=15, segments=5, placement="alternate"),
+        _node("radius", "radius_rule", exponent=2.3, min_tip_radius=0.006, flare=0.3),
+        _node("leaves", "leaves", select="newest_level", count={"value": 11, "variance": 3}, range_start=0.25,
+              size={"value": 0.34, "variance": 0.07}, tip_cluster=2),
+        _node("bark_mat", "pbr_material", name="bark", base_color_factor=[0.36, 0.27, 0.2, 1.0],
+              roughness_factor=0.92, tile_size_m=0.9),
+        _node("leaf_mat", "pbr_material", name="leaves", base_color_factor=[0.25, 0.45, 0.14, 1.0],
+              roughness_factor=0.6, alpha_mode="mask", double_sided=True, translucency_factor=0.4),
+        _node("bark", "bark_mesher"),
+        _node("foliage", "leaf_mesher"),
+        _node("out", "tree_output", name=name.lower().replace(" ", "_"), species="broadleaf"),
+    ]
+    edges = _edges(("trunk.skeleton", "fork.skeleton"), ("fork.skeleton", "boughs.parent"),
+                   ("boughs.skeleton", "twigs.parent"), ("twigs.skeleton", "radius.skeleton"),
+                   *_meshing_edges("radius", "leaves"))
+    editor = _layout(["trunk", "fork", "boughs", "twigs", "radius", "leaves"], MESHING_ROW)
+    return new_document(name, 77, nodes, edges, editor, layout="preset:forked_oak")
+
+
+BASE_PRESETS = {"broadleaf": broadleaf, "conifer": conifer, "colonized": colonized, "birch": birch, "bush": bush,
+                "fern": fern, "grass_tuft": grass_tuft, "forked_oak": forked_oak}
 
 # The species library (treegen/species.py) registers one preset per species, colours only. species.py imports the
 # helpers above inside its functions, so importing either module first works.
@@ -177,4 +255,5 @@ from .species import species_document as _species_document  # noqa: E402
 PRESETS = {**BASE_PRESETS, **{sid: partial(_species_document, sid) for sid in SPECIES}}
 
 PRESET_CATEGORIES: dict[str, str] = {"broadleaf": "broadleaf", "conifer": "conifer", "colonized": "broadleaf",
-                                     "birch": "broadleaf", "bush": "shrub", **SPECIES_CATEGORIES}
+                                     "birch": "broadleaf", "bush": "shrub", "fern": "fern", "grass_tuft": "grass",
+                                     "forked_oak": "broadleaf", **SPECIES_CATEGORIES}

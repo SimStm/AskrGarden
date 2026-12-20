@@ -21,6 +21,8 @@ CATEGORY_LABELS = {
     "swamp": {"en": "Swamp and dead", "pt": "Pântano e secas"},
     "shrub": {"en": "Shrubs and topiary", "pt": "Arbustos e topiaria"},
     "exotic": {"en": "Exotic shapes", "pt": "Formas exóticas"},
+    "fern": {"en": "Ferns", "pt": "Samambaias"},
+    "grass": {"en": "Grasses", "pt": "Grama"},
 }
 
 INPUT_PORT = {"branches": "parent", "space_colonization": "skeleton", "prune": "skeleton", "bend": "skeleton",

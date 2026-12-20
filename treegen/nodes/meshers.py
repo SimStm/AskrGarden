@@ -8,15 +8,32 @@ import numpy as np
 
 from .. import rng as R
 from ..material import DEFAULT_BARK, DEFAULT_LEAF
-from ..mesh import cards, empty
-from ..mesh.tube import tube_mesh
-from ..skeleton import Skeleton
+from ..mesh import Mesh, cards, empty
+from ..mesh.tube import stem_wind, tube_mesh
+from ..skeleton import Skeleton, any_perpendicular, transport_frames
 from .base import H, NodeSpec, Param, Port, register
+from .generators import SELECT_OPTIONS
 
 
 def _trunk_radius(skel: Skeleton) -> float:
     lv0 = [float(s.radii[0]) for s in skel.stems if s.level == 0]
     return max(lv0) if lv0 else max((float(s.radii[0]) for s in skel.stems), default=0.1)
+
+
+def _parse_levels(ctx, text: str) -> set[int]:
+    wanted: set[int] = set()
+    bad: list[str] = []
+    for token in text.split(","):
+        token = token.strip()
+        if not token:
+            continue
+        try:
+            wanted.add(int(token))
+        except ValueError:
+            bad.append(token)
+    if bad:
+        ctx.warn("levels: ignoring invalid values " + ", ".join(repr(b) for b in bad))
+    return wanted
 
 
 def eval_bark_mesher(ctx, inputs, p):
@@ -28,18 +45,26 @@ def eval_bark_mesher(ctx, inputs, p):
         return {"mesh": empty(name, mat, "bark")}
     detail = float(ctx.options.get("detail", 1.0))
     keep = None
+    levels_text = str(p.get("levels", "") or "").strip()
+    if levels_text:
+        wanted = _parse_levels(ctx, levels_text)
+        keep = np.array([s.level in wanted for s in skel.stems], bool)
+        if not keep.any():
+            ctx.warn("levels filter matches no stems")
+            return {"mesh": empty(name, mat, "bark")}
     if detail < 1.0:
         # drop the thinnest stems first (by base radius rank); trunks always stay
         r = np.array([s.radii[0] for s in skel.stems])
         order = np.argsort(-r, kind="stable")
         n_keep = max(1, int(np.ceil(len(r) * detail ** p["lod_stem_power"])))
-        keep = np.zeros(len(r), bool)
-        keep[order[:n_keep]] = True
-        keep |= np.array([s.level == 0 for s in skel.stems])
+        lod_keep = np.zeros(len(r), bool)
+        lod_keep[order[:n_keep]] = True
+        lod_keep |= np.array([s.level == 0 for s in skel.stems])
         # a kept stem needs its parent
         for i, s in enumerate(skel.stems):
-            if keep[i] and s.parent >= 0 and not keep[s.parent]:
-                keep[i] = False
+            if lod_keep[i] and s.parent >= 0 and not lod_keep[s.parent]:
+                lod_keep[i] = False
+        keep = lod_keep if keep is None else (keep & lod_keep)
     m = tube_mesh(skel, mat, name, p["radial_segments_min"], p["radial_segments_max"], p["length_resolution"],
                   int(p["uv_tiles_around"]), p["uv_offset_jitter"], p["caps"], R.sub_seed(ctx.seed, 1), detail, keep)
     return {"mesh": m}
@@ -70,6 +95,9 @@ register(NodeSpec(
               help=H("Random UV offset per stem to hide repeats.", "Deslocamento aleatório de UV por caule para esconder repetições.")),
         Param("caps", "bool", True, label=H("Close tips", "Fechar pontas"),
               help=H("Close the tip of each tube.", "Fecha a ponta de cada tubo.")),
+        Param("levels", "string", "", label=H("Levels", "Níveis"),
+              help=H("Skeleton levels to mesh, comma separated (0,1,2); empty = all.",
+                     "Níveis do esqueleto para gerar malha, separados por vírgula (0,1,2); vazio = todos.")),
         Param("lod_stem_power", "float", 1.0, min=0.2, max=4, group="lod", label=H("LOD stem drop", "Corte de caules no LOD"),
               help=H("Lower LODs keep detail^power of the stems, thickest first.",
                      "LODs menores mantêm detalhe^potência dos caules, os mais grossos primeiro.")),
@@ -135,7 +163,7 @@ def eval_leaf_mesher(ctx, inputs, p):
         rand = R.stream(ctx.seed, 71).random((f.count, 4)) * 2.0 - 1.0  # per-leaf fold, curl, cup, twist
     m = cards.card_mesh(f, mat, name, card, p["pivot"], p["normals"], p["crown_amount"],
                         _trunk_radius(foliage.skeleton), inputs.get("custom_card"), shape, rand, detail,
-                        detail < p["cluster_below"])
+                        detail < p["cluster_below"], bend_along_stem=bool(p.get("bend_along_stem", False)))
     return {"mesh": m}
 
 
@@ -200,8 +228,292 @@ register(NodeSpec(
         Param("cluster_below", "float", 0.15, min=0, max=1, group="lod", label=H("Clusters below", "Agrupar abaixo de"),
               help=H("LODs with detail below this merge leaves into few large cards.",
                      "LODs com detalhe abaixo disso juntam as folhas em poucos cartões grandes.")),
+        Param("bend_along_stem", "bool", False, label=H("Bend along stem", "Curvar ao longo do caule"),
+              help=H("Bend custom cards along the stem each grows on, from base to tip (like a palm frond).",
+                     "Curva cartões personalizados ao longo do caule em que crescem, da base à ponta "
+                     "(como uma fronde de palmeira).")),
     ],
     evaluate=eval_leaf_mesher,
+))
+
+
+# ---- cap / knots (dome geometry on stems) ------------------------------------------------------------------------
+
+
+def _dome_local(radius: float, height: float, segments: int, slope: float, lip_height: float, lip_thickness: float,
+                tiles: int, tile_h: float):
+    """A dome in local coords (x, y radial; z along the axis): rim at z = 0, apex at +height.
+
+    Returns ``(positions, normals, tangents, uv, triangles)`` with outward winding. ``slope`` (0-1) flattens the
+    profile toward a cone; a collar of ``lip_height * radius`` extends below the rim, widened by
+    ``lip_thickness * radius``. A flat disk closes the bottom.
+    """
+    r = max(float(radius), 1e-5)
+    seg = max(3, int(segments))
+    nr = seg + 1
+    theta = np.linspace(0.0, 2.0 * np.pi, nr)
+    ct, st = np.cos(theta), np.sin(theta)
+    slope = float(np.clip(slope, 0.0, 1.0))
+    rows: list[tuple[float, float]] = []
+    if lip_height > 0:
+        rows.append((r * (1.0 + max(float(lip_thickness), 0.0)), -float(lip_height) * r))
+    rows.append((r, 0.0))
+    n_rings = 4
+    h_eff = max(float(height), 0.0) * (1.0 - 0.5 * slope)
+    for i in range(1, n_rings):
+        v = i / n_rings
+        phi = v * np.pi / 2.0
+        rho = np.cos(phi) * (1.0 - slope) + (1.0 - v) * slope
+        rows.append((r * max(rho, 0.0), h_eff * np.sin(phi)))
+    nrow = len(rows)
+    rads = np.array([rad for rad, _ in rows], float)
+    zs = np.array([z for _, z in rows], float)
+    # axisymmetric normals from the meridional profile tangent (dr, dz): outward normal = (dz, -dr)
+    dra = np.gradient(rads)
+    dza = np.gradient(zs)
+    ln = np.sqrt(dra * dra + dza * dza)
+    nr_ = np.where(ln > 1e-12, dza / np.maximum(ln, 1e-12), 1.0)
+    nz_ = np.where(ln > 1e-12, -dra / np.maximum(ln, 1e-12), 0.0)
+    P, N, TG, UV = [], [], [], []
+    for k, (rad, z) in enumerate(rows):
+        P.append(np.stack([rad * ct, rad * st, np.full(nr, z)], axis=1))
+        N.append(np.stack([ct * nr_[k], st * nr_[k], np.full(nr, nz_[k])], axis=1))
+        TG.append(np.stack([-st, ct, np.zeros(nr)], axis=1))
+        UV.append(np.stack([(theta / (2.0 * np.pi)) * tiles, np.full(nr, -(z / tile_h))], axis=1))
+    apex = nrow * nr
+    P.append(np.array([[0.0, 0.0, h_eff]]))
+    N.append(np.array([[0.0, 0.0, 1.0]]))
+    TG.append(np.array([[1.0, 0.0, 0.0]]))
+    UV.append(np.array([[0.5 * tiles, -(h_eff / tile_h)]]))
+    z_bottom = float(zs[0])
+    bottom = apex + 1
+    P.append(np.array([[0.0, 0.0, z_bottom]]))
+    N.append(np.array([[0.0, 0.0, -1.0]]))
+    TG.append(np.array([[1.0, 0.0, 0.0]]))
+    UV.append(np.array([[0.5 * tiles, -(z_bottom / tile_h)]]))
+    P = np.concatenate(P, axis=0)
+    N = np.concatenate(N, axis=0)
+    TG = np.concatenate(TG, axis=0)
+    UV = np.concatenate(UV, axis=0)
+    i = np.arange(nrow - 1)[:, None] * nr
+    j = np.arange(seg)[None, :]
+    a = (i + j).ravel()
+    b = a + 1
+    c = a + nr
+    d = c + 1
+    quads = np.concatenate([np.stack([a, b, c], 1), np.stack([b, d, c], 1)])
+    top = (nrow - 1) * nr + np.arange(seg)
+    apex_tris = np.stack([top, top + 1, np.full(seg, apex)], axis=1)
+    ring0 = np.arange(seg)
+    bottom_tris = np.stack([np.full(seg, bottom), ring0 + 1, ring0], axis=1)
+    tris = np.concatenate([quads, apex_tris, bottom_tris]).astype(np.int64)
+    return P, N, TG, UV, tris
+
+
+def _wind_attrs(s, t: float, trunk_r: float, max_level: int):
+    flutter, phase, bend, pivot, level_n = stem_wind(s, np.array([t]), trunk_r, max_level)
+    return float(flutter[0]), float(phase), float(bend[0]), pivot, float(level_n)
+
+
+def _bake_dome(dome, origin: np.ndarray, ua: np.ndarray, va: np.ndarray, ax: np.ndarray, wind) -> tuple:
+    """Place a local dome in a world frame (ua, va, ax = right-handed) and add wind vertex data."""
+    pos_l, nrm_l, tan_l, uv, tris = dome
+    pos = origin + pos_l[:, 0:1] * ua + pos_l[:, 1:2] * va + pos_l[:, 2:3] * ax
+    nrm = nrm_l[:, 0:1] * ua + nrm_l[:, 1:2] * va + nrm_l[:, 2:3] * ax
+    tan = tan_l[:, 0:1] * ua + tan_l[:, 1:2] * va + tan_l[:, 2:3] * ax
+    nrm = nrm / np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
+    tan = tan - nrm * np.einsum("ij,ij->i", tan, nrm)[:, None]
+    lt = np.linalg.norm(tan, axis=1, keepdims=True)
+    tan = np.where(lt > 1e-8, tan / np.maximum(lt, 1e-12), np.broadcast_to(ua, tan.shape))
+    flutter, phase, bend, pivot, level_n = wind
+    n = len(pos)
+    col = np.tile(np.array([flutter, phase, bend, 1.0]), (n, 1))
+    u1 = np.tile(pivot[:2], (n, 1))
+    u2 = np.tile(np.array([pivot[2], level_n]), (n, 1))
+    return pos, nrm, tan, uv, col, u1, u2, tris
+
+
+def _pack_mesh(name: str, mat, pieces: list) -> Mesh:
+    if not pieces:
+        return empty(name, mat, "bark")
+    base = 0
+    P, N, TG, UV, C, U1, U2, I = [], [], [], [], [], [], [], []
+    for pos, nrm, tan, uv, col, u1, u2, tris in pieces:
+        n = len(pos)
+        P.append(pos)
+        N.append(nrm)
+        TG.append(np.concatenate([tan, np.ones((n, 1))], axis=1))
+        UV.append(uv)
+        C.append(col)
+        U1.append(u1)
+        U2.append(u2)
+        I.append(tris + base)
+        base += n
+    f32 = lambda a: np.concatenate(a).astype(np.float32)  # noqa: E731
+    return Mesh(name, mat, f32(P), f32(N), f32(TG), f32(UV), f32(C), f32(U1), f32(U2),
+                np.concatenate(I).astype(np.uint32), "bark")
+
+
+def eval_cap(ctx, inputs, p):
+    skel: Skeleton = inputs.get("skeleton") or Skeleton()
+    mat = inputs.get("material") or DEFAULT_BARK
+    if not skel.stems:
+        ctx.warn("no stems to cap")
+        return {"mesh": empty("cap", mat, "bark")}
+    sel = skel.select(p["select"])
+    if not sel:
+        ctx.warn("no stems selected for the cap")
+        return {"mesh": empty("cap", mat, "bark")}
+    segments = max(3, int(p["segments"]))
+    slope = float(p["slope"])
+    lip_height = float(p["lip_height"])
+    lip_thickness = float(p["lip_thickness"])
+    tile_h = max(float(mat.tile_size_m), 1e-3)
+    trunk_r = _trunk_radius(skel)
+    max_level = skel.max_level
+    pieces = []
+    for si in sel:
+        s = skel.stems[si]
+        if len(s.points) < 2 or len(s.radii) == 0:
+            continue
+        r_tip = float(s.radii[-1])
+        if r_tip <= 1e-6:
+            r_tip = float(s.radii[0])
+        radius = max(r_tip * float(p["size"]), 1e-4)
+        height = radius * float(p["height"])
+        tiles = max(1, int(round(2.0 * np.pi * radius / tile_h)))
+        T, N, B = transport_frames(s.points)
+        srng = R.stream(ctx.seed, si)
+        roll = float(srng.random()) * 2.0 * np.pi
+        cr, sr = float(np.cos(roll)), float(np.sin(roll))
+        ua = cr * N[-1] + sr * B[-1]
+        va = -sr * N[-1] + cr * B[-1]
+        pos_l, nrm_l, tan_l, uv, tris = _dome_local(radius, height, segments, slope, lip_height, lip_thickness, tiles,
+                                                    tile_h)
+        dome = (pos_l, nrm_l, tan_l, uv + srng.random(2), tris)
+        wind = _wind_attrs(s, 1.0, trunk_r, max_level)
+        pieces.append(_bake_dome(dome, s.points[-1], ua, va, T[-1], wind))
+    if not pieces:
+        ctx.warn("no stems to cap")
+        return {"mesh": empty("cap", mat, "bark")}
+    return {"mesh": _pack_mesh("cap", mat, pieces)}
+
+
+register(NodeSpec(
+    type="cap", category="meshers",
+    label=H("Cap", "Topo"),
+    help=H("Closes and flares the tips of the selected stems with a small dome (optional collar below the rim).",
+           "Fecha e alarga as pontas dos caules escolhidos com uma pequena cúpula (colar opcional abaixo da borda)."),
+    inputs=[Port("skeleton", "skeleton", help=H("Stems whose tips get a cap.", "Caules cujas pontas recebem um topo.")),
+            Port("material", "material", optional=True, help=H("Bark material.", "Material da casca."))],
+    outputs=[Port("mesh", "mesh", help=H("Cap mesh.", "Malha dos topos."))],
+    params=[
+        Param("select", "enum", "level_0", options=SELECT_OPTIONS, label=H("Stems", "Caules"),
+              help=H("Which stems get a cap.", "Quais caules recebem um topo.")),
+        Param("size", "float", 1.0, min=0.05, max=5, label=H("Size", "Tamanho"),
+              help=H("Cap radius as a multiplier of the stem tip radius (base radius if the tip is a point).",
+                     "Raio do topo como múltiplo do raio da ponta do caule (raio da base se a ponta for um ponto).")),
+        Param("height", "float", 0.8, min=0.0, max=4, label=H("Height", "Altura"),
+              help=H("Dome height as a multiplier of the cap radius.",
+                     "Altura da cúpula como múltiplo do raio do topo.")),
+        Param("lip_height", "float", 0.0, min=0, max=2, label=H("Lip height", "Altura do lábio"),
+              help=H("Collar height below the rim, as a multiplier of the cap radius (0 = none).",
+                     "Altura do colar abaixo da borda, como múltiplo do raio do topo (0 = nenhum).")),
+        Param("lip_thickness", "float", 0.0, min=0, max=2, label=H("Lip thickness", "Espessura do lábio"),
+              help=H("Collar widening as a fraction of the cap radius.",
+                     "Alargamento do colar como fração do raio do topo.")),
+        Param("slope", "float", 0.0, min=0, max=1, label=H("Slope", "Achatamento"),
+              help=H("Flattens the dome: 0 = hemisphere-like, 1 = flatter cone-like.",
+                     "Achata a cúpula: 0 = como uma semiesfera, 1 = mais chata, como um cone.")),
+        Param("segments", "int", 8, min=3, max=24, label=H("Sides", "Lados"),
+              help=H("Sides around each cap.", "Lados em volta de cada topo.")),
+    ],
+    evaluate=eval_cap,
+))
+
+
+def eval_knots(ctx, inputs, p):
+    skel: Skeleton = inputs.get("skeleton") or Skeleton()
+    mat = inputs.get("material") or DEFAULT_BARK
+    name = "knots"
+    if not skel.stems:
+        ctx.warn("no stems to bulge with knots")
+        return {"mesh": empty(name, mat, "bark")}
+    sel = skel.select(p["select"])
+    count = int(p["count"])
+    if not sel or count <= 0:
+        ctx.warn("no knots were placed (check select and count)")
+        return {"mesh": empty(name, mat, "bark")}
+    start = float(p["range_start"])
+    end = float(p["range_end"])
+    if end < start:
+        start, end = end, start
+    size = float(p["size"])
+    height = float(p["height"])
+    segments = max(3, int(p["segments"]))
+    tile_h = max(float(mat.tile_size_m), 1e-3)
+    trunk_r = _trunk_radius(skel)
+    max_level = skel.max_level
+    pieces = []
+    for si in sel:
+        s = skel.stems[si]
+        if len(s.points) < 2 or len(s.radii) == 0:
+            continue
+        T, N, B = transport_frames(s.points)
+        pt_t = s.t_of_points()
+        srng = R.stream(ctx.seed, si)
+        ts = start + (end - start) * srng.random(count)
+        thetas = srng.random(count) * 2.0 * np.pi
+        for k in range(count):
+            t = float(np.clip(ts[k], 0.0, 1.0))
+            pos, tan, r_local = s.sample(t, pt_t)
+            idx = min(max(int(np.searchsorted(pt_t, t, side="right")) - 1, 0), len(pt_t) - 1)
+            n0 = N[idx] - tan * float(np.dot(N[idx], tan))
+            ln = float(np.linalg.norm(n0))
+            n0 = n0 / ln if ln > 1e-9 else any_perpendicular(tan)
+            b0 = np.cross(tan, n0)
+            out = np.cos(float(thetas[k])) * n0 + np.sin(float(thetas[k])) * b0
+            bump_r = max(float(r_local) * size, 1e-4)
+            bump_h = bump_r * height
+            tiles = max(1, int(round(2.0 * np.pi * bump_r / tile_h)))
+            dome = _dome_local(bump_r, bump_h, segments, 0.0, 0.0, 0.0, tiles, tile_h)
+            origin = pos + out * float(r_local)
+            wind = _wind_attrs(s, t, trunk_r, max_level)
+            pieces.append(_bake_dome(dome, origin, tan, np.cross(out, tan), out, wind))
+    if not pieces:
+        ctx.warn("no knots were placed (check select and count)")
+        return {"mesh": empty(name, mat, "bark")}
+    return {"mesh": _pack_mesh(name, mat, pieces)}
+
+
+register(NodeSpec(
+    type="knots", category="meshers",
+    label=H("Knots", "Nós"),
+    help=H("Adds burls and knot bumps to the selected stems.",
+           "Adiciona protuberâncias e nós aos caules escolhidos."),
+    inputs=[Port("skeleton", "skeleton", help=H("Stems that carry the knots.", "Caules que levam os nós.")),
+            Port("material", "material", optional=True, help=H("Bark material.", "Material da casca."))],
+    outputs=[Port("mesh", "mesh", help=H("Knots mesh.", "Malha dos nós."))],
+    params=[
+        Param("select", "enum", "level_0", options=SELECT_OPTIONS, label=H("Stems", "Caules"),
+              help=H("Which stems carry knots.", "Quais caules levam nós.")),
+        Param("count", "int", 4, min=0, max=64, label=H("Count", "Quantidade"),
+              help=H("Knot bumps per selected stem.", "Protuberâncias por caule escolhido.")),
+        Param("range_start", "float", 0.15, min=0, max=1, label=H("Start", "Início"),
+              help=H("Where the knots start on the stem (0 base, 1 tip).",
+                     "Onde os nós começam no caule (0 base, 1 ponta).")),
+        Param("range_end", "float", 0.85, min=0, max=1, label=H("End", "Fim"),
+              help=H("Where the knots end on the stem.", "Onde os nós terminam no caule.")),
+        Param("size", "float", 1.0, min=0.1, max=3, label=H("Size", "Tamanho"),
+              help=H("Bump radius as a multiplier of the local stem radius.",
+                     "Raio da protuberância como múltiplo do raio local do caule.")),
+        Param("height", "float", 0.7, min=0.1, max=3, label=H("Height", "Altura"),
+              help=H("How far each bump protrudes, as a multiplier of its radius.",
+                     "Quanto cada protuberância sai para fora, como múltiplo do seu raio.")),
+        Param("segments", "int", 8, min=3, max=24, label=H("Sides", "Lados"),
+              help=H("Sides around each bump.", "Lados em volta de cada protuberância.")),
+    ],
+    evaluate=eval_knots,
 ))
 
 

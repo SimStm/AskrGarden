@@ -1,5 +1,9 @@
 # Godot
 
+[Install from GitHub and update by version](https://github.com/SimStm/AskrGarden/blob/main/engine/INSTALL.md)
+
+For releases with separate packages, get `AskrGarden-Godot-X.Y.Z.zip` matching the exporter version. The integration uses the MIT license.
+
 ::: warning Not validated
 The Godot add-on under `engine/godot/` was written from the Godot 4 documentation. **It has never been run in
 Godot: none of its files has been compiled or opened there yet** (roadmap `godot-shaders`, in validation). The checklist of what to look at first is

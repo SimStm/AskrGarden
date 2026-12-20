@@ -24,7 +24,7 @@ on:
         default: patch
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
@@ -243,6 +243,8 @@ jobs:
           retention-days: 7
 
   release:
+    permissions:
+      contents: write
     name: Tag and publish
     needs: [version, build]
     runs-on: ubuntu-latest
@@ -270,6 +272,11 @@ jobs:
           path: release
           pattern: askrgarden-*
           merge-multiple: true
+      - name: Package engine integrations from the release tag
+        run: |
+          git archive --format=zip --prefix=addons/askrgarden/ -o "release/AskrGarden-Godot-${VERSION}.zip" "v${VERSION}:engine/godot/addons/askrgarden"
+          git archive --format=zip --prefix=Plugins/AskrGarden/ -o "release/AskrGarden-Unreal-${VERSION}.zip" "v${VERSION}:engine/unreal"
+          git archive --format=zip --prefix=com.askrgarden.unity/ -o "release/AskrGarden-Unity-${VERSION}.zip" "v${VERSION}:engine/unity"
       - name: Publish the release
         run: |
           cd release

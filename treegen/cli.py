@@ -1,4 +1,4 @@
-"""Command line: ``askrgarden-cli new | validate | nodes | build | export | import | pack-textures | pack | unpack | serve | mcp``."""
+"""Command line: ``askrgarden-cli new | validate | nodes | build | export | import | spm-patch | pack-textures | pack | unpack | serve | mcp``."""
 
 from __future__ import annotations
 
@@ -15,6 +15,29 @@ def _load(path: str) -> dict:
         return project.load(path)
     except (OSError, project.ProjectError) as e:
         raise SystemExit(f"error: {path}: {e}")
+
+
+def _project_stem(path: str) -> str:
+    """File name without ``.treegen.json`` (or without its extension), for default names."""
+    base = os.path.basename(path.replace("\\", "/").rstrip("/"))
+    if base.lower().endswith(".treegen.json"):
+        base = base[: -len(".treegen.json")]
+    else:
+        base = os.path.splitext(base)[0]
+    return base or "tree"
+
+
+def _slug(text: str, fallback: str = "tree") -> str:
+    """Same safe file-name style as the editor's export folder: ``[a-z0-9_-]`` only."""
+    name = "".join(c if c.isalnum() or c in "-_" else "_" for c in (text or "")).lower()
+    return name or fallback
+
+
+def _spm_name(doc: dict, project_path: str) -> str:
+    raw = doc.get("name")
+    if isinstance(raw, str) and raw.strip():
+        return _slug(raw)
+    return _slug(_project_stem(project_path))
 
 
 def cmd_new(a) -> int:
@@ -77,6 +100,25 @@ def cmd_build(a) -> int:
     return 0
 
 
+def _export_spm_copy(doc: dict, out_file: str, base_dir: str) -> tuple[dict, list[dict]]:
+    """Patch a copy of the recorded original ``.spm`` when it exists on disk, else synthesize a new project.
+
+    A patch that cannot be applied (for example an unreadable original) falls back to synthesis with a warning.
+    """
+    from .spm_write import SpmWriteError
+
+    warnings: list[dict] = []
+    original = api.speedtree_original(doc)
+    if original and os.path.isfile(original):
+        try:
+            return api.export_speedtree(doc, out_file, base_dir=base_dir, write_back=True, original=original,
+                                        allow_overwrite=False), warnings
+        except SpmWriteError as e:
+            warnings.append({"node": None,
+                             "message": f"patch failed ({e}); wrote a new SpeedTree project instead"})
+    return api.export_speedtree(doc, out_file, base_dir=base_dir, write_back=False), warnings
+
+
 def cmd_export(a) -> int:
     doc = _load(a.path)
     res = api.validate(doc)
@@ -87,7 +129,18 @@ def cmd_export(a) -> int:
     fmts = [f.strip() for f in a.format.split(",")] if a.format else [doc.get("export", {}).get("default_format", "glb")]
     if a.all_formats:
         fmts = list(api.EXPORT_FORMATS)
-    out_dir = a.out or os.path.join("out", "exports", os.path.splitext(os.path.basename(a.path))[0].replace(".treegen", ""))
+    fmts = [f for f in fmts if f]
+    unknown = [f for f in fmts if f not in api.EXPORT_FORMATS and f != "spm"]
+    if unknown:
+        print(f"error: unknown format {unknown[0]!r}; choose from {list(api.EXPORT_FORMATS) + ['spm']}",
+              file=sys.stderr)
+        return 1
+    spm_fmt = "spm" in fmts
+    mesh_fmts = [f for f in fmts if f != "spm"]
+    if a.spm_write_back and not spm_fmt:
+        print("error: --spm-write-back needs -f spm", file=sys.stderr)
+        return 1
+    out_dir = a.out or os.path.join("out", "exports", _project_stem(a.path))
     base_dir = os.path.dirname(os.path.abspath(a.path))
     textures = not a.no_textures
     cards = None
@@ -97,20 +150,92 @@ def cmd_export(a) -> int:
         print("error: --cards-only needs --cards N", file=sys.stderr)
         return 1
     only_cards = bool(cards and cards["only"])
-    result = api.build(doc, base_dir=base_dir, lods=[0] if only_cards else None,
-                       impostor=False if only_cards else (True if a.impostor else (None if textures else False)))
+    result = None
+    files: list[str] = []
+    warnings: list[dict] = []
+    if mesh_fmts:
+        result = api.build(doc, base_dir=base_dir, lods=[0] if only_cards else None,
+                           impostor=False if only_cards else (True if a.impostor else (None if textures else False)))
+        try:
+            info = api.export(doc, mesh_fmts, out_dir, base_dir=base_dir, result=result, fbx_via=a.fbx_via,
+                              textures=textures, atlas=a.atlas, cards=cards)
+        except ValueError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        files += list(info["files"])
+        warnings += list(info["warnings"])
+    if spm_fmt:
+        original = api.speedtree_original(doc)
+        if a.spm_write_back:
+            if not original or not os.path.isfile(original):
+                detail = f": {original}" if original else " (source.spm.original is not set on this project)"
+                print(f"error: cannot write back: the original SpeedTree file is missing{detail}", file=sys.stderr)
+                return 1
+            try:
+                spm_report = api.export_speedtree(doc, original, base_dir=base_dir, write_back=True,
+                                                  allow_overwrite=True)
+            except (ValueError, OSError) as e:
+                print(f"error: {e}", file=sys.stderr)
+                return 1
+            spm_file = original
+        else:
+            stem = result.name if result is not None else _spm_name(doc, a.path)
+            spm_file = os.path.join(out_dir, f"{stem}.spm")
+            if original and os.path.normcase(os.path.abspath(spm_file)) == \
+                    os.path.normcase(os.path.abspath(original)):
+                print(f"error: refusing to overwrite the original SpeedTree file {original}; use --spm-write-back "
+                      "to update it, or choose another output folder", file=sys.stderr)
+                return 1
+            try:
+                spm_report, spm_warnings = _export_spm_copy(doc, spm_file, base_dir)
+            except (ValueError, OSError) as e:
+                print(f"error: {e}", file=sys.stderr)
+                return 1
+            warnings += spm_warnings
+        files.append(spm_file)
+        warnings += [{"node": None, "message": str(w)} for w in spm_report.get("warnings", [])]
+    for f in files:
+        print(f)
+    for w in warnings:
+        print(f"warning: {('[' + w['node'] + '] ') if w.get('node') else ''}{w['message']}", file=sys.stderr)
+    if mesh_fmts and result is not None:
+        print(f"{len(files)} files, LOD0 {result.stats['lods'][0]['triangles']} triangles, "
+              f"built in {result.stats['build_ms']} ms")
+    else:
+        print(f"{len(files)} files")
+    return 0
+
+
+def cmd_spm_patch(a) -> int:
+    """Write the edits of a converted project back into its SpeedTree ``.spm`` file."""
     try:
-        info = api.export(doc, fmts, out_dir, base_dir=base_dir, result=result, fbx_via=a.fbx_via,
-                          textures=textures, atlas=a.atlas, cards=cards)
-    except ValueError as e:
+        doc = project.load(a.project)
+    except (OSError, project.ProjectError) as e:
+        print(f"error: {a.project}: {e}", file=sys.stderr)
+        return 1
+    res = api.validate(doc)
+    if not res["ok"]:
+        for e in res["errors"]:
+            print(f"error: {e['path']}: {e['message']}", file=sys.stderr)
+        return 1
+    original = os.path.abspath(a.original)
+    if not os.path.isfile(original):
+        print(f"error: SpeedTree file not found: {a.original}", file=sys.stderr)
+        return 1
+    project_dir = os.path.dirname(os.path.abspath(a.project))
+    if a.in_place:
+        out = original
+    elif a.out:
+        out = os.path.abspath(a.out)
+    else:
+        out = os.path.join(project_dir, f"{_project_stem(a.project)}_speedtree.spm")
+    try:
+        report = api.export_speedtree(doc, out, base_dir=project_dir, write_back=True, original=original,
+                                      allow_overwrite=True)
+    except (ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    for f in info["files"]:
-        print(f)
-    for w in info["warnings"]:
-        print(f"warning: {('[' + w['node'] + '] ') if w.get('node') else ''}{w['message']}", file=sys.stderr)
-    print(f"{len(info['files'])} files, LOD0 {result.stats['lods'][0]['triangles']} triangles, "
-          f"built in {result.stats['build_ms']} ms")
+    print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -137,6 +262,25 @@ def cmd_engine_package(a) -> int:
 
 def cmd_import(a) -> int:
     base = os.path.dirname(os.path.abspath(a.project)) if a.project else os.getcwd()
+    if a.path.lower().endswith((".spm", ".stt")):
+        from . import spm
+
+        try:
+            if a.out:
+                out_dir = os.path.dirname(os.path.abspath(a.out))
+                res = api.import_speedtree(a.path, name=_project_stem(a.out), scale=a.scale, out_dir=out_dir)
+                project.save(res["doc"], a.out)
+                print(json.dumps({"path": a.out, "report": res["report"]}, indent=2, ensure_ascii=False))
+            else:
+                info = spm.describe(a.path)
+                doc, report = spm.convert(a.path, scale=0.3048 if a.scale is None else float(a.scale))
+                info["converted"] = {"generators": report["generators"], "skipped": report["skipped"],
+                                     "warnings": report["warnings"]}
+                print(json.dumps(info, indent=2, ensure_ascii=False))
+        except (spm.SpmError, OSError, project.ProjectError, ValueError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        return 0
     if a.path.lower().endswith(texpack.EXTENSIONS):
         try:
             if a.extract:
@@ -264,9 +408,11 @@ def main(argv: list[str] | None = None, prog: str = "askrgarden-cli") -> int:
 
     s = sub.add_parser("export", help="build and write files")
     s.add_argument("path")
-    s.add_argument("-f", "--format", help="glb, gltf, fbx, obj, usda (comma separated)")
+    s.add_argument("-f", "--format", help="glb, gltf, fbx, obj, usda, spm (comma separated)")
     s.add_argument("--all-formats", action="store_true")
     s.add_argument("-o", "--out", help="output folder (default out/exports/<name>)")
+    s.add_argument("--spm-write-back", action="store_true",
+                   help="with -f spm: write the changes back into the original SpeedTree .spm file")
     s.add_argument("--impostor", action="store_true", help="bake the impostor even if tree_output has it off")
     s.add_argument("--fbx-via", default="native", choices=("native", "blender"))
     s.add_argument("--no-textures", action="store_true",
@@ -292,12 +438,23 @@ def main(argv: list[str] | None = None, prog: str = "askrgarden-cli") -> int:
     s.add_argument("--list", action="store_true", help="list the engines and whether each is present in this build")
     s.set_defaults(func=cmd_engine_package)
 
-    s = sub.add_parser("import", help="inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip)")
+    s = sub.add_parser("import", help="inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip), "
+                       "or convert a SpeedTree file (.spm, .stt)")
     s.add_argument("path")
     s.add_argument("--project", help="project file the manifest paths are relative to")
     s.add_argument("--extract", metavar="DIR", help="texture pack: unpack into DIR/<pack name> and print the "
                    "pbr_material params, instead of only describing it")
+    s.add_argument("-o", "--out", help="SpeedTree .spm/.stt: write the converted .treegen.json project to this path "
+                   "(referenced textures and meshes are copied into <name>_textures/ and <name>_meshes/ beside it)")
+    s.add_argument("--scale", type=float, help="SpeedTree only: unit scale to meters (default 0.3048)")
     s.set_defaults(func=cmd_import)
+
+    s = sub.add_parser("spm-patch", help="write an imported project's edits back into its SpeedTree .spm file")
+    s.add_argument("original", help="SpeedTree .spm file the project was converted from")
+    s.add_argument("project", help="AskrGarden project (.treegen.json) converted from that file")
+    s.add_argument("-o", "--out", help="output .spm (default <project folder>/<project name>_speedtree.spm)")
+    s.add_argument("--in-place", action="store_true", help="overwrite ORIGINAL.spm instead of writing a copy")
+    s.set_defaults(func=cmd_spm_patch)
 
     s = sub.add_parser("pack-textures", help="write a .pbrpack from a PBRGenerator manifest and the maps it lists")
     s.add_argument("manifest", help="<prefix>_manifest.json (the maps sit beside it)")

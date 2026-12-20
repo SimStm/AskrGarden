@@ -22,6 +22,7 @@ import {
   Boxes,
   Dices,
   Download,
+  FileInput,
   FolderOpen,
   Languages,
   LayoutGrid,
@@ -37,10 +38,11 @@ import {
   MessageSquareHeart,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, type ImportedInfo } from "./api";
 import { AboutDialog, ExportDialog, PrefsDialog, ShortcutsDialog } from "./components/Dialogs";
 import EngineDialog from "./components/EngineDialog";
 import FeedbackDialog from "./components/FeedbackDialog";
+import ImportDialog from "./components/ImportDialog";
 import Dock, { layoutAfterDrop } from "./components/Dock";
 import { invalidateFiles } from "./components/Fields";
 import { dirName, isAbsPath, joinDir, pickPath } from "./components/FileDialog";
@@ -77,7 +79,7 @@ import { isImage, uploadTexture } from "./upload";
 import { setValidationLang } from "./validation";
 
 type Status = "idle" | "building" | "ready" | "error";
-type DialogName = "export" | "engines" | "feedback" | "prefs" | "shortcuts" | "about" | "palette" | "gallery-projects" | "gallery-templates";
+type DialogName = "export" | "import" | "engines" | "feedback" | "prefs" | "shortcuts" | "about" | "palette" | "gallery-projects" | "gallery-templates";
 
 const MAX_VIEWPORTS = 6;
 const NO_ISSUES: Issue[] = [];
@@ -159,6 +161,17 @@ export default function App() {
   useEffect(() => setValidationLang(lang), [lang]);
 
   // ---- load ----------------------------------------------------------------------------------------------------------
+  const importedNotice = (imp: ImportedInfo) => {
+    const r = imp.report;
+    const g = r.generators?.length ?? 0;
+    const s = r.skipped?.length ?? 0;
+    const w = r.warnings?.length ?? 0;
+    return `${T("speedtreeOpened")}: ${g} ${T("speedtreeMapped")}, ${s} ${T("speedtreeSkipped")}${w ? `, ${w} ${T("speedtreeWarnings")}` : ""}`;
+  };
+  const toastImported = (imp?: ImportedInfo) => {
+    if (imp?.kind === "speedtree") toast(importedNotice(imp), "info");
+  };
+
   const load = (d: TreeDoc, p: string | null, isExample = false) => {
     setExample(isExample);
     past.current = [];
@@ -204,7 +217,9 @@ export default function App() {
         if (want) {
           try {
             const r = await api.open(want);
-            return load(r.doc, r.path, !!r.example);
+            load(r.doc, r.path, !!r.example);
+            toastImported(r.imported);
+            return;
           } catch (e) {
             toast(String((e as Error).message), "error");
           }
@@ -228,6 +243,7 @@ export default function App() {
     try {
       const r = await api.open(p);
       load(r.doc, r.path, !!r.example);
+      toastImported(r.imported);
       setDialog(null);
     } catch (e) {
       toast(String((e as Error).message), "error");
@@ -303,47 +319,86 @@ export default function App() {
   const wantsImpostor = viewports.some((v) => (prefs.viewports[v] ?? defaultViewport()).lod === -1);
 
   // ---- build (debounced; only when the tree-relevant part changes), one build per LOD a preview shows -------------
+  // Two phases: while editing an already-built tree a fast low-detail draft appears first, then the full build
+  // replaces it once the user pauses. Superseded requests are aborted; the server cancels its previous build too.
   const key = useMemo(() => (doc ? ops.buildKey(doc) : ""), [doc]);
-  const abort = useRef<AbortController | null>(null);
-  const built = useRef<{ key: string; lods: Record<number, BuildInfo> }>({ key: "", lods: {} });
+  const draftAbort = useRef<AbortController | null>(null);
+  const fullAbort = useRef<AbortController | null>(null);
+  const built = useRef<{ key: string; path: string; lods: Record<number, BuildInfo> }>({ key: "", path: "", lods: {} });
+  const lastFullMs = useRef(0);
   const lodsKey = lods.join(",");
   useEffect(() => {
     if (!doc) return;
     const id = `${key}|${path ?? ""}`;
     const have = built.current.key === id ? built.current.lods : {};
     const missing = lods.filter((l) => !have[l]);
-    if (!missing.length) return;
-    const timer = window.setTimeout(
-      async () => {
-        abort.current?.abort();
-        const ac = new AbortController();
-        abort.current = ac;
-        setStatus("building");
-        const out: Record<number, BuildInfo> = { ...have };
-        try {
-          for (const l of missing) {
-            const r = await api.build(doc, path, l, ac.signal);
-            if (ac.signal.aborted) return;
-            if (!r.ok) {
-              setErrors(r.errors ?? []);
-              setStatus("error");
-              return;
-            }
-            out[l] = r;
-            built.current = { key: id, lods: { ...out } };
-            setBuilds({ ...out });
-          }
-          setErrors([]);
-          setStatus("ready");
-        } catch (e) {
-          if ((e as Error).name === "AbortError") return;
-          setErrors(e instanceof ApiError && e.errors.length ? e.errors : [{ node: null, message: String((e as Error).message) }]);
-          setStatus("error");
+    if (!missing.length) {
+      // an undone/reverted edit (or a new preview LOD already built): nothing to wait for, drop any draft view
+      if (built.current.key === id) {
+        setBuilds({ ...built.current.lods });
+        setErrors([]);
+        setStatus("ready");
+      }
+      return;
+    }
+    setStatus("building");
+    const prev = built.current;
+    // draft only on an edit to an already-built tree of this project, and only when the full build is not instant
+    const useDraft = prefs.livePreview && !!prev.key && prev.key !== id && prev.path === (path ?? "") && lastFullMs.current >= 60;
+    let draftTimer = 0;
+    const runDraft = async () => {
+      const ac = new AbortController();
+      draftAbort.current = ac;
+      try {
+        for (const l of missing) {
+          const r = await api.build(doc, path, l, ac.signal, { draft: true });
+          if (ac.signal.aborted || docRef.current !== doc) return;
+          if (!r.ok || r.cancelled) return;
+          // never replace a full build of the current key, and never write to `built`
+          if (built.current.key === id && built.current.lods[l]) continue;
+          setBuilds((p) => ({ ...p, [l]: { ...r, draft: true } }));
         }
-      },
-      built.current.key === id ? 0 : prefs.rebuildDelay,
-    );
-    return () => window.clearTimeout(timer);
+      } catch {
+        /* the draft is best-effort: the full build reports errors */
+      }
+    };
+    const runFull = async () => {
+      draftAbort.current?.abort();
+      const ac = new AbortController();
+      fullAbort.current = ac;
+      const out: Record<number, BuildInfo> = { ...have };
+      let lastMs = 0;
+      try {
+        for (const l of missing) {
+          const r = await api.build(doc, path, l, ac.signal);
+          if (ac.signal.aborted || r.cancelled) return;
+          if (!r.ok) {
+            setErrors(r.errors ?? []);
+            setStatus("error");
+            return;
+          }
+          out[l] = r;
+          lastMs = r.server_ms ?? r.stats?.build_ms ?? 0;
+          built.current = { key: id, path: path ?? "", lods: { ...out } };
+          setBuilds({ ...out });
+        }
+        lastFullMs.current = lastMs;
+        setErrors([]);
+        setStatus("ready");
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return;
+        setErrors(e instanceof ApiError && e.errors.length ? e.errors : [{ node: null, message: String((e as Error).message) }]);
+        setStatus("error");
+      }
+    };
+    if (useDraft) draftTimer = window.setTimeout(() => void runDraft(), Math.min(40, prefs.rebuildDelay));
+    const fullTimer = window.setTimeout(() => void runFull(), built.current.key === id ? 0 : prefs.rebuildDelay);
+    return () => {
+      window.clearTimeout(draftTimer);
+      window.clearTimeout(fullTimer);
+      draftAbort.current?.abort();
+      fullAbort.current?.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, lodsKey, path]);
 
@@ -739,9 +794,16 @@ export default function App() {
       label: T("openFromComputer") + "…",
       shortcut: "Ctrl+Shift+O",
       run: async () => {
-        const p = await pickPath({ mode: "open", title: T("openFromComputer"), ext: ".treegen.json" });
+        const p = await pickPath({ mode: "open", native: true, title: T("openFromComputer"), ext: ".treegen.json" });
         if (p) void openProject(p);
       },
+    },
+    importFile: {
+      id: "importFile",
+      group: G.file,
+      label: T("importFile") + "…",
+      icon: <FileInput size={14} />,
+      run: () => setDialog("import"),
     },
     save: { id: "save", group: G.file, label: T("save"), shortcut: "Ctrl+S", icon: <Save size={14} />, run: () => save(false) },
     saveAs: { id: "saveAs", group: G.file, label: T("saveAs") + "…", shortcut: "Ctrl+Shift+S", run: () => save(true) },
@@ -817,7 +879,23 @@ export default function App() {
     {
       id: "file",
       label: G.file,
-      items: [c.new, c.open, c.openFile, { label: T("openRecent"), items: recentCmds as MenuEntry[] }, "sep", c.save, c.saveAs, "sep", c.export, c.copyCli, "sep", c.engines, c.prefs],
+      items: [
+        c.new,
+        c.open,
+        c.openFile,
+        { label: T("openRecent"), items: recentCmds as MenuEntry[] },
+        "sep",
+        c.importFile,
+        "sep",
+        c.save,
+        c.saveAs,
+        "sep",
+        c.export,
+        c.copyCli,
+        "sep",
+        c.engines,
+        c.prefs,
+      ],
     },
     { id: "edit", label: G.edit, items: [c.undo, c.redo, "sep", c.copy, c.paste, c.duplicate, c.delete, c.selectAll, "sep", c.rerollSeed] },
     {
@@ -1171,6 +1249,7 @@ export default function App() {
         onNew={newProject}
         onBrowse={() => void c.openFile.run()}
       />
+      <ImportDialog open={dialog === "import"} lang={lang} onClose={() => setDialog(null)} onOpen={(p) => void openProject(p)} />
       <ExportDialog open={dialog === "export"} doc={doc} path={path} library={server.library} lang={lang} onClose={() => setDialog(null)} onBusy={setBusyText} />
       <EngineDialog open={dialog === "engines"} library={server.library} lang={lang} onClose={() => setDialog(null)} />
       <PrefsDialog

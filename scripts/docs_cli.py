@@ -86,6 +86,28 @@ PT = {
     "texture pack: unpack into DIR/<pack name> and print the pbr_material params, instead of only describing it":
         "pacote de texturas: descompacta em DIR/<nome do pacote> e mostra os parâmetros do pbr_material, em vez de só "
         "descrevê-lo",
+    "inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip), or convert a SpeedTree file "
+    "(.spm, .stt)":
+        "inspeciona uma malha, um manifesto do PBRGenerator ou um pacote de texturas (.pbrpack, .zip), ou converte "
+        "um arquivo do SpeedTree (.spm, .stt)",
+    "SpeedTree .spm/.stt: write the converted .treegen.json project to this path (referenced textures and meshes "
+    "are copied into <name>_textures/ and <name>_meshes/ beside it)":
+        "SpeedTree .spm/.stt: grava o projeto .treegen.json convertido neste caminho (as texturas e malhas "
+        "referenciadas são copiadas para <nome>_textures/ e <nome>_meshes/ ao lado)",
+    "SpeedTree only: unit scale to meters (default 0.3048)":
+        "só para SpeedTree: fator de unidade para metros (padrão 0.3048)",
+    "glb, gltf, fbx, obj, usda, spm (comma separated)": "glb, gltf, fbx, obj, usda, spm (separados por vírgula)",
+    "with -f spm: write the changes back into the original SpeedTree .spm file":
+        "com -f spm: grava as mudanças de volta no arquivo .spm original do SpeedTree",
+    "write an imported project's edits back into its SpeedTree .spm file":
+        "grava as edições de um projeto importado de volta no arquivo .spm do SpeedTree",
+    "SpeedTree .spm file the project was converted from":
+        "arquivo .spm do SpeedTree de onde o projeto foi convertido",
+    "AskrGarden project (.treegen.json) converted from that file":
+        "projeto do AskrGarden (.treegen.json) convertido a partir desse arquivo",
+    "output .spm (default <project folder>/<project name>_speedtree.spm)":
+        "arquivo .spm de saída (padrão <pasta do projeto>/<nome do projeto>_speedtree.spm)",
+    "overwrite ORIGINAL.spm instead of writing a copy": "sobrescreve ORIGINAL.spm em vez de gravar uma cópia",
     "<prefix>_manifest.json (the maps sit beside it)": "<prefixo>_manifest.json (os mapas ficam ao lado)",
     "output file (default: <prefix>.pbrpack beside the manifest)": "arquivo de saída (padrão: <prefixo>.pbrpack ao lado do manifesto)",
     "pack and material name (default: the manifest's output prefix)": "nome do pacote e do material (padrão: o prefixo do manifesto)",
@@ -136,9 +158,14 @@ EXAMPLES = {
     "export": ["askrgarden-cli export out/oak.treegen.json -f glb,fbx -o out/oak",
                "askrgarden-cli export out/oak.treegen.json --all-formats --impostor",
                "askrgarden-cli export out/oak.treegen.json --atlas",
-               "askrgarden-cli export out/grass.treegen.json -f glb --cards 2 --card-px 512 --cards-only"],
+               "askrgarden-cli export out/grass.treegen.json -f glb --cards 2 --card-px 512 --cards-only",
+               "askrgarden-cli export out/tree.treegen.json -f spm -o out/tree",
+               "askrgarden-cli export out/tree.treegen.json -f spm --spm-write-back"],
+    "spm-patch": ["askrgarden-cli spm-patch tree.spm out/tree.treegen.json -o out/tree_edited.spm",
+                  "askrgarden-cli spm-patch tree.spm out/tree.treegen.json --in-place"],
     "import": ["askrgarden-cli import some_mesh.fbx", "askrgarden-cli import bark_manifest.json",
-               "askrgarden-cli import bark.pbrpack --extract textures"],
+               "askrgarden-cli import bark.pbrpack --extract textures",
+               "askrgarden-cli import tree.spm -o out/tree.treegen.json"],
     "pack-textures": ["askrgarden-cli pack-textures bark_manifest.json --kind bark --tile-size 0.8"],
     "pbrgen": ["askrgarden-cli pbrgen", "askrgarden-cli pbrgen --pbrgen D:/tools/PBRGenerator"],
     "make-textures": ["askrgarden-cli make-textures photos/oak_bark.jpg --kind bark --project out/oak.treegen.json"],
@@ -156,8 +183,10 @@ POSITIONAL = {
     "validate": ("project file to check", "arquivo de projeto a conferir"),
     "build": ("project file to build", "arquivo de projeto a gerar"),
     "export": ("project file to export", "arquivo de projeto a exportar"),
-    "import": ("a mesh (GLB, glTF, OBJ, FBX), a `<prefix>_manifest.json` or a texture pack",
-               "uma malha (GLB, glTF, OBJ, FBX), um `<prefixo>_manifest.json` ou um pacote de texturas"),
+    "import": ("a mesh (GLB, glTF, OBJ, FBX), a `<prefix>_manifest.json`, a texture pack or a SpeedTree "
+               "`.spm`/`.stt` file",
+               "uma malha (GLB, glTF, OBJ, FBX), um `<prefixo>_manifest.json`, um pacote de texturas ou um arquivo "
+               "do SpeedTree `.spm`/`.stt`"),
     "pack": ("project file to bundle", "arquivo de projeto a empacotar"),
     "unpack": ("the `.treegenz` bundle", "o pacote `.treegenz`"),
     "engine-package": ("which engine", "qual engine"),

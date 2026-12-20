@@ -1,9 +1,11 @@
-# Install and run
+# Run from source
 
-The easiest way is the ready-made program: download the zip for your system from the
-[releases page](https://github.com/SimStm/TreeGenerator/releases), unzip it and open `askrgarden`. No Python or Node
-needed; see [Desktop programs](../desktop). The rest of this page runs AskrGarden from its source folder, where
-everything is installed **inside the repository folder**: nothing goes into your system's Python or Node.
+For prebuilt downloads, see [Desktop programs](../desktop). To change the project, clone the repository and enter its directory.
+
+~~~sh
+git clone https://github.com/SimStm/AskrGarden.git
+cd AskrGarden
+~~~
 
 ## What you need {#requirements}
 

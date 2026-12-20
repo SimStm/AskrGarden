@@ -61,7 +61,8 @@ message that says how to fix the call. Protocol errors (unknown tool or method, 
 
 ## Tools
 
-All tools take `path` = a `.treegen.json` file (relative to the root, or absolute inside an allowed folder).
+All tools take `path` = a `.treegen.json` file (relative to the root, or absolute inside an allowed folder), except
+`import_speedtree`, which takes a SpeedTree `.spm` / `.stt` file (`knowledge/product/spm-import.md`).
 Editing tools save the file and return the validation of the result (`ok`, `errors`, `warnings`).
 
 | Tool | Purpose | Main arguments | Result |
@@ -83,8 +84,9 @@ Editing tools save the file and return the validation of the result (`ok`, `erro
 | `apply_patch` | RFC 6902 JSON Patch on the document, all or nothing | `path`, `operations`, `dry_run` | `saved`, validation |
 | `build_project` | Evaluate all LODs; height, crown, bounds, triangles per LOD, warnings (`askrgarden-cli build`) | `path`, `impostor` | stats, `lods[]`, `materials`, `warnings` |
 | `render_preview` | PNG picture (orthographic three-quarter view, transparent background) | `path`, `size`, `save_to` | image content + metadata |
-| `export_project` | Write GLB / glTF / FBX / OBJ / USDA with textures, atlas, cards, impostor (`askrgarden-cli export`) | `path`, `formats`, `all_formats`, `out_dir`, `textures`, `atlas`, `cards`, `impostor`, `fbx_via` | `files[]`, `warnings`, stats |
+| `export_project` | Write GLB / glTF / FBX / OBJ / USDA with textures, atlas, cards, impostor, or a SpeedTree `.spm` (`"spm"` in `formats`: patched copy of the original, or new synthesized project; `spm_write_back: true` overwrites the original; `knowledge/product/spm-export.md`) | `path`, `formats`, `all_formats`, `out_dir`, `textures`, `atlas`, `cards`, `impostor`, `fbx_via`, `spm_write_back` | `files[]`, `warnings`, stats, `spm` report |
 | `import_info` | Inspect a mesh, a PBRGenerator manifest or a `.pbrpack` / `.zip` pack; optionally extract it (`askrgarden-cli import`) | `path`, `project`, `extract` | `kind`, `info` |
+| `import_speedtree` | Convert a SpeedTree `.spm` / `.stt` file into an editable graph; optionally save it as `.treegen.json` (`knowledge/product/spm-import.md`) | `path`, `out`, `name`, `scale` | `doc`, `report`, `saved` |
 | `pack_textures` | Write a `.pbrpack` from a PBRGenerator manifest (`askrgarden-cli pack-textures`) | `manifest`, `out`, `kind`, `name`, `tile_size_m`, `alpha_mode`, `alpha_cutoff`, `double_sided` | `path`, `bytes` |
 | `pack_project` | Zip a project and its files into `.treegenz` (`askrgarden-cli pack`) | `path`, `out` | `path`, `bytes` |
 | `unpack_project` | Unzip a `.treegenz` (`askrgarden-cli unpack`) | `path`, `out` | `project`, `folder` |

@@ -12,7 +12,14 @@ vertex data, two-sided leaves, and the octahedral impostor as the last LOD.
 
 ## Install
 
-Pick one:
+For Git installation and updates see [versioned packages](../INSTALL.md).
+In Package Manager choose **Install package from git URL** and paste:
+
+```text
+https://github.com/SimStm/AskrGarden.git?path=/engine/unity
+```
+
+For a local installation pick one:
 
 1. **From AskrGarden**: in the editor, `File > Install engine support…`, choose Unity and your project folder. From
    the command line: `askrgarden-cli engine-package unity D:\MyGame`. The package lands in `Packages/com.askrgarden.unity`.

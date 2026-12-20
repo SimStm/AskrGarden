@@ -29,15 +29,19 @@ def leaf_wind(foliage, trunk_r: float) -> tuple:
     bend = np.zeros(foliage.count)
     pivot = np.zeros((foliage.count, 3))
     level = np.zeros(foliage.count)
-    for k, si in enumerate(foliage.stems):
-        s = skel.stems[si]
+    stems_idx = np.asarray(foliage.stems)
+    # one vectorised nearest-point pass per stem (same result as one pass per leaf, much faster)
+    for si in np.unique(stems_idx):
+        sel = np.nonzero(stems_idx == si)[0]
+        s = skel.stems[int(si)]
         thin = float(np.clip(1.0 - s.radii[0] / max(trunk_r, 1e-6), 0, 1))
-        # where the leaf sits on its stem (nearest point)
-        d = np.linalg.norm(s.points - foliage.positions[k], axis=1)
-        t = float(s.t_of_points()[int(d.argmin())])
-        bend[k] = 0.0 if s.level == 0 else t * t * thin
-        pivot[k] = s.points[0]
-        level[k] = s.level / max_level
+        pts = s.points
+        d = np.linalg.norm(pts[None, :, :] - foliage.positions[sel][:, None, :], axis=2)
+        t = s.t_of_points()[d.argmin(axis=1)]
+        if s.level != 0:
+            bend[sel] = (t * t) * thin
+        pivot[sel] = pts[0]
+        level[sel] = s.level / max_level
     return bend, pivot, level
 
 
@@ -127,9 +131,79 @@ def _shaped_quad(w, h, y0, reg, sx, sy, shape: LeafShape, rand):
     return pos, nrm, tan, np.stack([uvu, uvv], 2), flut, tri
 
 
+def _bent_custom(foliage, cp, y_min: float, span: float, y0, ln, lt, trunk_r: float, X, Y, Z):
+    """World vertices of custom cards bent along the stem each grows on, from base (y = 0) to tip (y = 1).
+
+    Returns ``(pos, nrm, tan, flut, bend_v)`` with per-vertex shapes ``(n, nv, 3)`` / ``(n, nv)``. A card vertex at
+    local ``(lx, ly, lz)`` (``ly`` normalized along the card height) is placed at the stem spine point at ``ly`` plus
+    ``lx * h * B(ly) + lz * h * N(ly)``; normals are the stem normal and tangents the stem binormal.
+    """
+    from ..skeleton import transport_frames
+
+    skel = foliage.skeleton
+    n = foliage.count
+    nv = len(cp)
+    h = foliage.sizes
+    lx = cp[:, 0] / span
+    lz = cp[:, 2] / span
+    local_y = cp[:, 1] / span
+    ly = np.clip((cp[:, 1] - y_min) / span, 0.0, 1.0)
+    local_flut = np.clip(local_y - local_y.min(), 0.0, 1.0)
+    pos = np.zeros((n, nv, 3))
+    nrm = np.zeros((n, nv, 3))
+    tan = np.zeros((n, nv, 3))
+    flut = np.zeros((n, nv))
+    bend_v = np.zeros((n, nv))
+    stems_idx = np.asarray(foliage.stems)
+
+    def rigid(sel):
+        hs = h[sel]
+        pos[sel] = (foliage.positions[sel][:, None, :]
+                    + lx[None, :, None] * (hs[:, None, None] * X[sel][:, None, :])
+                    + (local_y[None, :, None] + (y0[sel] / np.maximum(hs, 1e-9))[:, None, None])
+                    * (hs[:, None, None] * Y[sel][:, None, :])
+                    + lz[None, :, None] * (hs[:, None, None] * Z[sel][:, None, :]))
+        nrm[sel] = (ln[None, :, 0:1] * X[sel][:, None, :] + ln[None, :, 1:2] * Y[sel][:, None, :]
+                    + ln[None, :, 2:3] * Z[sel][:, None, :])
+        tan[sel] = (lt[None, :, 0:1] * X[sel][:, None, :] + lt[None, :, 1:2] * Y[sel][:, None, :]
+                    + lt[None, :, 2:3] * Z[sel][:, None, :])
+        flut[sel] = local_flut[None, :]
+
+    for si in np.unique(stems_idx):
+        sel = np.nonzero(stems_idx == si)[0]
+        if int(si) < 0 or int(si) >= len(skel.stems):
+            rigid(sel)
+            continue
+        s = skel.stems[int(si)]
+        pts = s.points
+        if len(pts) < 2:
+            rigid(sel)
+            continue
+        ts = s.t_of_points()
+        T, N, B = transport_frames(pts)
+        idx = np.clip(np.searchsorted(ts, ly, side="right") - 1, 0, len(ts) - 2)
+        span_t = ts[idx + 1] - ts[idx]
+        f = np.where(span_t > 0, (ly - ts[idx]) / np.where(span_t > 0, span_t, 1.0), 0.0)
+        sp = pts[idx] * (1.0 - f)[:, None] + pts[idx + 1] * f[:, None]
+        sn = N[idx] * (1.0 - f)[:, None] + N[idx + 1] * f[:, None]
+        sn /= np.maximum(np.linalg.norm(sn, axis=1, keepdims=True), 1e-12)
+        sb = B[idx] * (1.0 - f)[:, None] + B[idx + 1] * f[:, None]
+        sb /= np.maximum(np.linalg.norm(sb, axis=1, keepdims=True), 1e-12)
+        hs = h[sel]
+        pos[sel] = (sp[None, :, :]
+                    + (lx[None, :, None] * hs[:, None, None]) * sb[None, :, :]
+                    + (lz[None, :, None] * hs[:, None, None]) * sn[None, :, :])
+        nrm[sel] = sn[None, :, :]
+        tan[sel] = sb[None, :, :]
+        flut[sel] = ly[None, :]
+        thin = float(np.clip(1.0 - float(s.radii[0]) / max(trunk_r, 1e-6), 0.0, 1.0))
+        bend_v[sel] = (ly[None, :] ** 2) * thin
+    return pos, nrm, tan, flut, bend_v
+
+
 def card_mesh(foliage, material, name: str, card: str, pivot_mode: str, normals: str, crown_amount: float,
               trunk_r: float, custom=None, shape: LeafShape | None = None, shape_rand=None,
-              detail: float = 1.0, clustered: bool = False) -> Mesh:
+              detail: float = 1.0, clustered: bool = False, bend_along_stem: bool = False) -> Mesh:
     n = foliage.count
     if n == 0:
         return empty(name, material, "leaves")
@@ -141,23 +215,36 @@ def card_mesh(foliage, material, name: str, card: str, pivot_mode: str, normals:
     X, Y, Z = foliage.xaxis, foliage.yaxis, foliage.zaxis
     y0 = np.zeros(n) if pivot_mode == "base" else -h / 2
     bend, pivot, level = leaf_wind(foliage, trunk_r)
+    bend_vertex = None
 
     if card == "custom" and custom is not None and custom.vertex_count:
         cp = custom.positions.astype(float)
-        span = max(float(cp[:, 1].max() - cp[:, 1].min()), 1e-6)
+        y_min = float(cp[:, 1].min())
+        span = max(float(cp[:, 1].max() - y_min), 1e-6)
         local = cp / span  # unit height
         nv = len(local)
-        pos = (foliage.positions[:, None, :]
-               + local[None, :, 0:1] * (h[:, None, None] * X[:, None, :])
-               + (local[None, :, 1:2] + (y0 / np.maximum(h, 1e-9))[:, None, None]) * (h[:, None, None] * Y[:, None, :])
-               + local[None, :, 2:3] * (h[:, None, None] * Z[:, None, :]))
-        ln = custom.normals.astype(float)
-        nrm = ln[None, :, 0:1] * X[:, None, :] + ln[None, :, 1:2] * Y[:, None, :] + ln[None, :, 2:3] * Z[:, None, :]
         uv = np.broadcast_to(custom.uv0[None], (n, nv, 2)).copy()
+        ln = custom.normals.astype(float)
         lt = custom.tangents[:, :3].astype(float)
-        tan = lt[None, :, 0:1] * X[:, None, :] + lt[None, :, 1:2] * Y[:, None, :] + lt[None, :, 2:3] * Z[:, None, :]
-        flut = np.broadcast_to(np.clip((local[:, 1] - local[:, 1].min()), 0, 1)[None], (n, nv))
         tris = custom.indices[None, :, :] + (np.arange(n) * nv)[:, None, None]
+        skel = foliage.skeleton
+        bend_ok = bool(bend_along_stem and skel is not None and len(skel.stems) > 0
+                       and len(foliage.stems) == n
+                       and int(np.min(foliage.stems)) >= 0 and int(np.max(foliage.stems)) < len(skel.stems))
+        if bend_ok:
+            pos, nrm, tan, flut, bend_vertex = _bent_custom(foliage, cp, y_min, span, y0, ln, lt, trunk_r,
+                                                            X, Y, Z)
+        else:
+            pos = (foliage.positions[:, None, :]
+                   + local[None, :, 0:1] * (h[:, None, None] * X[:, None, :])
+                   + (local[None, :, 1:2] + (y0 / np.maximum(h, 1e-9))[:, None, None])
+                   * (h[:, None, None] * Y[:, None, :])
+                   + local[None, :, 2:3] * (h[:, None, None] * Z[:, None, :]))
+            nrm = (ln[None, :, 0:1] * X[:, None, :] + ln[None, :, 1:2] * Y[:, None, :]
+                   + ln[None, :, 2:3] * Z[:, None, :])
+            tan = (lt[None, :, 0:1] * X[:, None, :] + lt[None, :, 1:2] * Y[:, None, :]
+                   + lt[None, :, 2:3] * Z[:, None, :])
+            flut = np.broadcast_to(np.clip((local[:, 1] - local[:, 1].min()), 0, 1)[None], (n, nv))
     elif shape is not None and shape.grid(detail, clustered) != (1, 1):
         sx, sy = shape.grid(detail, clustered)
         pos_l, nrm_l, tan_l, uv_l, fl_l = [], [], [], [], []
@@ -217,7 +304,7 @@ def card_mesh(foliage, material, name: str, card: str, pivot_mode: str, normals:
     col = np.zeros((n, nv, 4))
     col[..., 0] = flut
     col[..., 1] = foliage.phases[:, None]
-    col[..., 2] = bend[:, None]
+    col[..., 2] = bend[:, None] if bend_vertex is None else bend_vertex
     col[..., 3] = 1.0
     u1 = np.broadcast_to(pivot[:, None, :2], (n, nv, 2))
     u2 = np.stack(np.broadcast_arrays(pivot[:, None, 2], level[:, None]), axis=2)

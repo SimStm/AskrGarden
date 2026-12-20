@@ -292,6 +292,7 @@ VALIDATION = _obj({
 }, ("ok", "errors", "warnings"), "Validation of the document as saved.", strict=False)
 LANG = _s("Language of labels and help: en, pt (Portuguese) or both.", enum=["en", "pt", "both"], default="en")
 FORMATS = ["glb", "gltf", "fbx", "obj", "usda"]
+EXPORT_FORMAT_OPTIONS = [*FORMATS, "spm"]  # export_project formats (all_formats stays mesh formats only)
 
 # ---- document helpers ----------------------------------------------------------------------------------------------
 
@@ -922,6 +923,40 @@ def _out_dir(ws: Workspace, a: dict, p: Path) -> Path:
     return ws.resolve(str(ws.root / "out" / "exports" / name), write=True, what="out_dir")
 
 
+def _slug(text: str, fallback: str = "tree") -> str:
+    name = "".join(c if c.isalnum() or c in "-_" else "_" for c in (text or "")).lower()
+    return name or fallback
+
+
+def _spm_export_name(doc: dict, p: Path) -> str:
+    raw = doc.get("name")
+    if isinstance(raw, str) and raw.strip():
+        return _slug(raw)
+    stem = p.name[: -len(PROJECT_SUFFIX)] if p.name.endswith(PROJECT_SUFFIX) else p.stem
+    return _slug(stem)
+
+
+def _same_file(a: Path | str, b: Path | str) -> bool:
+    return os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(os.path.abspath(str(b)))
+
+
+def _write_spm_copy(doc: dict, target: Path, base: str, original: Path | None) -> tuple[dict, list[dict]]:
+    """Patch a copy of the recorded original ``.spm`` when it exists (falling back to synthesis), else synthesize."""
+    from .spm_write import SpmWriteError
+
+    extra: list[dict] = []
+    if original is not None:
+        if _same_file(target, original):
+            raise ToolError(f"refusing to overwrite the original SpeedTree file {original}; use spm_write_back to "
+                            "update it, or choose another out_dir")
+        try:
+            return api.export_speedtree(doc, str(target), base_dir=base, write_back=True, original=str(original),
+                                        allow_overwrite=False), extra
+        except SpmWriteError as e:
+            extra.append({"node": None, "message": f"patch failed ({e}); wrote a new SpeedTree project instead"})
+    return api.export_speedtree(doc, str(target), base_dir=base, write_back=False), extra
+
+
 def t_export_project(ws: Workspace, a: dict) -> Out:
     doc, p, base = _ready(ws, a["path"])
     if a.get("all_formats"):
@@ -930,6 +965,8 @@ def t_export_project(ws: Workspace, a: dict) -> Out:
         fmts = list(dict.fromkeys(a["formats"]))
     else:
         fmts = [doc.get("export", {}).get("default_format", "glb")]
+    want_spm = "spm" in fmts
+    mesh_fmts = [f for f in fmts if f != "spm"]
     out_dir = _out_dir(ws, a, p)
     textures = a.get("textures", True)
     cards = a.get("cards") or None
@@ -937,22 +974,73 @@ def t_export_project(ws: Workspace, a: dict) -> Out:
         raise ToolError("cards.planes is required (1 = billboard, 2-4 = crossed planes)")
     only_cards = bool(cards and cards.get("only"))
     impostor = a.get("impostor")
+    spm_write_back = bool(a.get("spm_write_back", False))
+    if spm_write_back and not want_spm:
+        raise ToolError("spm_write_back needs format \"spm\" in formats")
+    original_ref = api.speedtree_original(doc) if want_spm else None
+    original_path: Path | None = None
+    if want_spm and original_ref:
+        try:
+            cand = ws.resolve(original_ref, what="source.spm.original")
+        except ToolError:
+            cand = None
+        if cand is not None and cand.is_file():
+            original_path = cand
+    write_back_target: Path | None = None
+    if spm_write_back:
+        if not original_ref:
+            raise ToolError("spm_write_back: this project has no source.spm.original; export a new .spm instead")
+        write_back_target = ws.resolve(original_ref, write=True, what="source.spm.original")
+        if not write_back_target.is_file():
+            raise ToolError(f"spm_write_back: the original SpeedTree file is missing: {original_ref}")
+    result = None
+    files: list[str] = []
+    warnings_out: list[dict] = []
+    spm_report = None
     try:
-        if cards:
-            from .vegcards import normalize_options
+        if mesh_fmts:
+            if cards:
+                from .vegcards import normalize_options
 
-            cards = normalize_options(cards)
-        result = api.build(doc, base_dir=base, lods=[0] if only_cards else None,
-                           impostor=False if only_cards else (impostor if impostor is not None
-                                                              else (None if textures else False)))
-        info = api.export(doc, fmts, str(out_dir), base_dir=base, result=result, fbx_via=a.get("fbx_via", "native"),
-                          textures=textures, atlas=bool(a.get("atlas", False)), cards=cards, impostor=impostor)
+                cards = normalize_options(cards)
+            result = api.build(doc, base_dir=base, lods=[0] if only_cards else None,
+                               impostor=False if only_cards else (impostor if impostor is not None
+                                                                  else (None if textures else False)))
+            info = api.export(doc, mesh_fmts, str(out_dir), base_dir=base, result=result,
+                              fbx_via=a.get("fbx_via", "native"), textures=textures,
+                              atlas=bool(a.get("atlas", False)), cards=cards, impostor=impostor)
+            files += list(info["files"])
+            warnings_out += list(info["warnings"])
+        if want_spm:
+            if spm_write_back and write_back_target is not None:
+                out_spm = write_back_target
+                try:
+                    spm_report = api.export_speedtree(doc, str(out_spm), base_dir=base, write_back=True,
+                                                      original=str(out_spm), allow_overwrite=True)
+                except (ValueError, OSError) as e:
+                    raise ToolError(f"export failed: {e}")
+            else:
+                spm_stem = result.name if result is not None else _spm_export_name(doc, p)
+                out_spm = out_dir / f"{spm_stem}.spm"
+                try:
+                    spm_report, extra = _write_spm_copy(doc, out_spm, base, original_path)
+                except ToolError:
+                    raise
+                except (ValueError, OSError) as e:
+                    raise ToolError(f"export failed: {e}")
+                warnings_out += extra
+            files.append(str(out_spm))
+            warnings_out += [{"node": None, "message": str(w)} for w in spm_report.get("warnings", [])]
+    except ToolError:
+        raise
     except (ValueError, OSError, RuntimeError) as e:
         raise ToolError(f"export failed: {e}")
-    files = [{"path": ws.rel(f), "bytes": os.path.getsize(f)} for f in info["files"]]
-    data = {"path": ws.rel(p), "out_dir": ws.rel(out_dir), "formats": fmts, "files": files,
-            "warnings": info["warnings"], "lod0_triangles": result.stats["lods"][0]["triangles"] if
-            result.stats["lods"] else 0, "stats": result.stats}
+    file_rows = [{"path": ws.rel(f), "bytes": os.path.getsize(f)} for f in files]
+    data = {"path": ws.rel(p), "out_dir": ws.rel(out_dir), "formats": fmts, "files": file_rows,
+            "warnings": warnings_out,
+            "lod0_triangles": result.stats["lods"][0]["triangles"] if (result is not None and result.stats["lods"])
+            else 0,
+            "stats": result.stats if result is not None else {}, "spm": spm_report}
     return Out(data)
 
 
@@ -979,6 +1067,24 @@ def t_import_info(ws: Workspace, a: dict) -> Out:
     except (texpack.PackError, ValueError, OSError, KeyError) as e:
         raise ToolError(f"cannot read {a['path']!r}: {e}")
     return Out({"kind": kind, "info": json.loads(json.dumps(info, default=str))})
+
+
+def t_import_speedtree(ws: Workspace, a: dict) -> Out:
+    p = ws.resolve(a["path"], what="path")
+    if not p.is_file():
+        raise ToolError(f"file not found: {a['path']!r}")
+    out = ws.project_path(a["out"], write=True, must_exist=False) if a.get("out") else None
+    try:
+        res = api.import_speedtree(str(p), name=a.get("name"), scale=a.get("scale"),
+                                   out_dir=str(out.parent) if out is not None else None)
+    except (ValueError, OSError, project.ProjectError) as e:
+        raise ToolError(f"import failed: {e}")
+    saved = None
+    if out is not None:
+        ws.check_refs(res["doc"], out.parent)
+        save_doc(ws, res["doc"], out)
+        saved = ws.rel(out)
+    return Out({"doc": res["doc"], "report": res["report"], "saved": saved})
 
 
 def t_pack_textures(ws: Workspace, a: dict) -> Out:
@@ -1401,16 +1507,19 @@ TOOLS: list[Tool] = [
     Tool("export_project", "Export model files",
          "Builds the tree and writes engine-ready files, like `askrgarden-cli export`: GLB/glTF, FBX (binary 7.4), OBJ+MTL "
          "and USDA, every LOD, with wind vertex data, PBR textures bound to bark and leaves, and a "
-         "<name>_export.json manifest. Options: atlas merges all materials into one material and texture set (one "
-         "mesh per LOD); cards adds crossed textured vegetation planes (planes 1 = billboard; cards.only writes just "
-         "those); impostor bakes the billboard atlas as the last LOD (default: as the tree_output node says; "
-         "baking takes seconds); textures=false writes no texture files (factors only, no impostor). Units are "
-         "meters, +Y up (writers convert per format). Overwrites files of the same name in out_dir. Default "
-         "out_dir: <root>/out/exports/<project name>.",
+         "<name>_export.json manifest. Format spm writes a SpeedTree Modeler .spm instead of or besides the mesh "
+         "formats: a patched copy of the original when the project was imported from a .spm, else a newly synthesized "
+         "project (marked experimental); with only spm requested no geometry is built. spm_write_back=true overwrites "
+         "the source .spm named in doc.source.spm.original (it must be inside an allowed folder). Options: atlas "
+         "merges all materials into one material and texture set (one mesh per LOD); cards adds crossed textured "
+         "vegetation planes (planes 1 = billboard; cards.only writes just those); impostor bakes the billboard atlas "
+         "as the last LOD (default: as the tree_output node says; baking takes seconds); textures=false writes no "
+         "texture files (factors only, no impostor). Units are meters, +Y up (writers convert per format). Overwrites "
+         "files of the same name in out_dir. Default out_dir: <root>/out/exports/<project name>.",
          _obj({"path": PATH,
-               "formats": _arr(_s("Format.", enum=FORMATS), "Formats to write; default: the project's "
+               "formats": _arr(_s("Format.", enum=EXPORT_FORMAT_OPTIONS), "Formats to write; default: the project's "
                                "export.default_format, else glb.", minItems=1),
-               "all_formats": _b("Write every format (overrides formats).", False),
+               "all_formats": _b("Write every mesh format (overrides formats).", False),
                "out_dir": _s("Output folder, inside an allowed folder."),
                "textures": _b("Write texture files and bind them.", True),
                "atlas": _b("Merge all materials into one atlas material.", False),
@@ -1424,12 +1533,19 @@ TOOLS: list[Tool] = [
                "impostor": _b("true: bake and export the impostor even if the node has it off; false: leave it out; "
                               "omit: follow the tree_output node."),
                "fbx_via": _s("FBX writer: built-in native, or blender (needs Blender installed).",
-                             enum=["native", "blender"], default="native")}, ("path",)),
+                             enum=["native", "blender"], default="native"),
+               "spm_write_back": _b("With format spm: overwrite the original SpeedTree .spm the project was imported "
+                                    "from (doc.source.spm.original) instead of writing a new .spm in out_dir.", False)},
+              ("path",)),
          _out({"path": _s("Project file."), "out_dir": _s("Folder written."), "formats": _arr(_s("Format."),
                                                                                               "Formats."),
                "files": _arr(_FILE_ROW, "Files written."), "warnings": _arr(_out({
                    "node": {"type": ["string", "null"]}, "message": _s("Warning.")}, ("message",)), "Warnings."),
-               "lod0_triangles": _i("Triangles of LOD 0."), "stats": {"type": "object"}},
+               "lod0_triangles": _i("Triangles of LOD 0 (0 when only format spm was requested)."),
+               "stats": {"type": "object"},
+               "spm": {"type": ["object", "null"],
+                       "description": "SpeedTree report when format spm was written (mode patch or new, out, changed, "
+                                      "unchanged, skipped, warnings, or generators), else null."}},
               ("path", "out_dir", "files", "warnings")), t_export_project, destructive=True),
 
     Tool("import_info", "Inspect a mesh, manifest or texture pack",
@@ -1445,6 +1561,26 @@ TOOLS: list[Tool] = [
                                                                            "texture_pack"]),
                "info": {"type": "object", "description": "What was found; shape depends on kind."}},
               ("kind", "info")), t_import_info, destructive=True),
+
+    Tool("import_speedtree", "Import a SpeedTree file (.spm / .stt)",
+         "Converts a SpeedTree Modeler project (.spm) or template (.stt) into an editable AskrGarden graph, faithfully "
+         "carrying its generators, materials, textures and embedded card meshes. Returns the converted project "
+         "document and a report: mapped generators, skipped generators, warnings and approximations. The source file "
+         "is not modified. With out, saves the converted .treegen.json (must be inside an allowed folder; an existing "
+         "file is overwritten) and copies its referenced textures into <out folder>/<name>_textures/ and embedded "
+         "card meshes into <out folder>/<name>_meshes/, so the saved project builds with its assets.",
+         _obj({"path": _s("SpeedTree file (.spm or .stt) to import, inside an allowed folder."),
+               "out": _s("Optional .treegen.json file to write the converted project to (must be writable)."),
+               "name": _s("Project display name (default: from the file)."),
+               "scale": _n("Unit scale to meters (default 0.3048 for SpeedTree feet).", minimum=0.000001)},
+              ("path",)),
+         _out({"doc": _obj({}, strict=False, desc="The converted AskrGarden project document."),
+               "report": _obj({}, strict=False, desc="Conversion report: format, file, version, generators, "
+                                                     "skipped, warnings and approximations."),
+               "saved": {"type": ["string", "null"],
+                         "description": "The project file written, or null when out was not given."}},
+              ("doc", "report", "saved")),
+         t_import_speedtree, idempotent=True),
 
     Tool("pack_textures", "Write a .pbrpack texture pack",
          "Bundles a PBRGenerator <prefix>_manifest.json and the maps it lists (they sit beside it) into one "

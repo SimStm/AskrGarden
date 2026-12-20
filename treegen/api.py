@@ -196,11 +196,13 @@ def _capsules(skel: Skeleton) -> list[dict]:
 
 
 def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: graph.Cache | None = _CACHE,
-          impostor: bool | None = None) -> TreeResult:
+          impostor: bool | None = None, detail_scale: float = 1.0, cancel=None) -> TreeResult:
     """Evaluate the graph once per LOD and return meshes, materials, metadata and stats.
 
     ``lods``: only these LOD indices (the editor previews one LOD); None = all. ``impostor``: bake the impostor
-    (None = when enabled in tree_output and every LOD is built).
+    (None = when enabled in tree_output and every LOD is built). ``detail_scale``: preview draft quality
+    multiplier on every LOD's detail fraction (1.0 = the document as is). ``cancel``: callable returning True to
+    abandon the build (raises ``graph.BuildCancelled``).
     """
     t0 = time.perf_counter()
     doc = project.migrate(doc)
@@ -220,8 +222,11 @@ def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: 
     materials: dict = {}
     crown = None
     for i in want:
-        detail = fractions[i]
-        results, warns = graph.evaluate(doc, base_dir=base_dir, cache=cache, options={"detail": detail})
+        detail = min(1.0, max(0.02, fractions[i] * float(detail_scale)))
+        if cancel is not None and cancel():
+            raise graph.BuildCancelled()
+        results, warns = graph.evaluate(doc, base_dir=base_dir, cache=cache, options={"detail": detail},
+                                        cancel=cancel)
         if i == want[0]:
             warnings += warns
         res = results[out_node["id"]]["result"]
@@ -251,8 +256,10 @@ def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: 
                                                           "some engines need 32-bit indices)"})
         lod = Lod(i, detail, named, float(screen[i]) if i < len(screen) else 0.01)
         if params["shadow_proxy"]:
+            if cancel is not None and cancel():
+                raise graph.BuildCancelled()
             sres, _ = graph.evaluate(doc, base_dir=base_dir, cache=cache,
-                                     options={"detail": min(detail * 0.3, 0.12)})
+                                     options={"detail": min(detail * 0.3, 0.12)}, cancel=cancel)
             sh = [m for m in sres[out_node["id"]]["result"]["meshes"] if m.vertex_count]
             sh = merge_by_material(sh)
             lod.shadow = []
@@ -260,6 +267,8 @@ def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: 
                 mm = Mesh(**{**m.__dict__})
                 mm.name = f"{name}_LOD{i}_Shadow_{m.material.name}"
                 lod.shadow.append(mm)
+        if cancel is not None and cancel():
+            raise graph.BuildCancelled()
         built.append(lod)
 
     all_meshes = [m for lod in built for m in lod.meshes]
@@ -369,16 +378,24 @@ def export(doc: dict, fmt: str | list[str], out_dir: str, base_dir: str = ".", r
     return info
 
 
-def build_preview_glb(doc: dict, base_dir: str = ".", lod: int = 0, cache: graph.Cache | None = _CACHE) -> tuple[bytes, dict]:
-    """One LOD as GLB bytes for the editor viewport, plus stats and warnings."""
+def build_preview_glb(doc: dict, base_dir: str = ".", lod: int = 0, cache: graph.Cache | None = _CACHE,
+                      detail_scale: float = 1.0, cancel=None) -> tuple[bytes, dict]:
+    """One LOD as GLB bytes for the editor viewport, plus stats and warnings.
+
+    ``detail_scale`` < 1 renders a draft (preview quality multiplier); ``info["draft"]`` says so. ``cancel``:
+    callable returning True to abandon the build (raises ``graph.BuildCancelled``).
+    """
     from .io.gltf import glb_bytes
     from .textures import TextureExporter
 
-    result = build(doc, base_dir=base_dir, lods=[lod], cache=cache, impostor=False)
+    result = build(doc, base_dir=base_dir, lods=[lod], cache=cache, impostor=False, detail_scale=detail_scale,
+                   cancel=cancel)
+    if cancel is not None and cancel():
+        raise graph.BuildCancelled()
     tex = TextureExporter(prefix=result.name, target="gltf")
     data = glb_bytes(result, tex)
     info = {"stats": result.stats, "warnings": result.warnings + tex.warnings, "metadata": result.metadata,
-            "skeleton": skeleton_lines(result.skeleton)}
+            "skeleton": skeleton_lines(result.skeleton), "draft": bool(detail_scale < 0.999)}
     return data, info
 
 
@@ -482,6 +499,51 @@ def import_manifest_info(path: str, base_dir: str) -> dict:
     slots, extras, notes = read_manifest(path, base_dir)
     return {"pbrgen_manifest": os.path.relpath(path, base_dir).replace("\\", "/"), "slots": slots, "extras": extras,
             "notes": notes}
+
+
+def import_speedtree(path: str, name: str | None = None, scale: float | None = None,
+                     out_dir: str | None = None) -> dict:
+    """Read a SpeedTree .spm / .stt file and return {"doc": treegen document, "report": {...}}.
+
+    When ``out_dir`` is given, referenced textures and embedded card meshes are written beside the project under
+    ``<out_dir>/<name>_textures/`` and ``<out_dir>/<name>_meshes/`` and the document refers to them with relative
+    paths. Without it, materials keep factors/settings but no texture file params.
+    """
+    from . import spm
+
+    doc, report = spm.convert(path, name=name, scale=0.3048 if scale is None else float(scale), out_dir=out_dir)
+    return {"doc": doc, "report": report}
+
+
+def speedtree_original(doc: Any) -> str | None:
+    """The original SpeedTree ``.spm`` / ``.stt`` path recorded when ``doc`` was imported, or None."""
+    if not isinstance(doc, dict):
+        return None
+    source = doc.get("source")
+    if not isinstance(source, dict):
+        return None
+    spm_meta = source.get("spm")
+    if not isinstance(spm_meta, dict):
+        return None
+    original = spm_meta.get("original")
+    if isinstance(original, str) and original.strip():
+        return original
+    return None
+
+
+def export_speedtree(doc: dict, out_path: str, base_dir: str = ".", write_back: bool = False,
+                     original: str | None = None, allow_overwrite: bool | None = None) -> dict:
+    """Write a SpeedTree ``.spm`` from ``doc`` and return the report of ``treegen.spm_write.write``.
+
+    ``write_back=True`` (or an explicit ``original``) patches the original SpeedTree file recorded on the document
+    (``doc.source.spm.original``) keeping everything else as it was; otherwise a new project is synthesized.
+    ``allow_overwrite``: True allows replacing the original file, False refuses it, None allows it only when
+    ``write_back`` asked for the original as the output path.
+    """
+    from .spm_write import write
+
+    return write(doc, out_path, base_dir=base_dir, write_back=write_back, original=original,
+                 allow_overwrite=allow_overwrite)
 
 
 def list_engines() -> list[dict]:

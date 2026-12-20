@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SKIP = new Set(['node_modules', '.vitepress', 'public', 'scripts', 'pt-BR']);
+const SKIP = new Set(['src', '.astro', 'dist', 'node_modules', '.vitepress', 'public', 'scripts', 'pt-BR']);
 
 function pages(dir, rel = '') {
     const out = [];

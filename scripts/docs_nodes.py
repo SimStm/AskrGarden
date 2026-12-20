@@ -19,8 +19,9 @@ sys.path.insert(0, str(ROOT))
 
 from treegen import api  # noqa: E402
 
-NODE_ORDER = ["trunk", "branches", "space_colonization", "volume_shape", "bend", "prune", "radius_rule", "wobble",
-              "leaves", "bark_mesher", "leaf_mesher", "mesh_input", "pbr_material", "tree_output"]
+NODE_ORDER = ["trunk", "branches", "space_colonization", "lsystem", "volume_shape", "bend", "prune", "radius_rule",
+              "wobble", "stem_fork", "leaves", "fronds", "bark_mesher", "leaf_mesher", "mesh_input", "pbr_material",
+              "tree_output"]
 CATEGORY_ORDER = ["generators", "modifiers", "foliage", "meshers", "materials", "output"]
 
 CHROME = {

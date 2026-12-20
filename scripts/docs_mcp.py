@@ -24,7 +24,7 @@ GROUPS = [
     ("projects", ["new_project", "read_project", "validate_project", "save_project", "set_project_settings"]),
     ("graph", ["set_params", "add_node", "connect", "disconnect", "remove_node", "apply_patch"]),
     ("build", ["build_project", "render_preview", "export_project"]),
-    ("files", ["import_info", "pack_textures", "pack_project", "unpack_project"]),
+    ("files", ["import_info", "import_speedtree", "pack_textures", "pack_project", "unpack_project"]),
     ("textures", ["pbrgen_status", "make_textures"]),
     ("engines", ["install_engine_package"]),
 ]

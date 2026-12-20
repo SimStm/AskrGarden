@@ -73,6 +73,10 @@ A linha de sombreamento do preview mostra um canal em cinza: `R` vibração, `G`
 
 ![O preview mostrando o canal R da cor de vértice](/images/editor/wind-channel.png)
 
+Clique em **R** para ver onde as folhas vibram com o vento. Clique de novo para voltar aos materiais.
+
+<video controls muted playsinline preload="metadata" src="/askrgarden/docs/videos/wind.mp4"></video>
+
 ::: warning Visualizadores simples tingem a árvore
 Visualizadores de glTF (e a importação padrão do Blender) multiplicam a cor base por `COLOR_0`, onde ficam os dados de
 vento, então uma árvore com dados de vento aparece escura ou colorida ali. Para um render ou um visualizador simples,

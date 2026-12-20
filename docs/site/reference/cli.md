@@ -20,7 +20,8 @@ The command is `askrgarden-cli` (`askrgarden-cli.exe` on Windows), the command-l
 | [`build`](#build) | build and print stats |
 | [`export`](#export) | build and write files |
 | [`engine-package`](#engine-package) | install the Unity / Godot / Unreal support package into a project or folder, or save it as a zip |
-| [`import`](#import) | inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip) |
+| [`import`](#import) | inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip), or convert a SpeedTree file (.spm, .stt) |
+| [`spm-patch`](#spm-patch) | write an imported project's edits back into its SpeedTree .spm file |
 | [`pack-textures`](#pack-textures) | write a .pbrpack from a PBRGenerator manifest and the maps it lists |
 | [`pbrgen`](#pbrgen) | show where PBRGenerator (PBrokkR) is found and its version (exit 1: not found) |
 | [`make-textures`](#make-textures) | make a PBR texture set from an image with PBRGenerator |
@@ -42,13 +43,13 @@ Write a sample project.
 **Usage**
 
 ```text
-askrgarden-cli new [-h] [--preset {acacia_umbrella,araucaria,bald_cypress,bamboo_clump,banana_plant,baobab,beech,birch,broadleaf,bush,cedar_of_lebanon,cherry_blossom,coconut_palm,colonized,cone_topiary,conifer,date_palm_small,dead_snag,dragon_tree,embauba,english_oak,eucalyptus,giant_sequoia,italian_cypress,italian_stone_pine,jabuticaba,jacaranda,joshua_tree,larch,lombardy_poplar,mango,mangrove,maple_autumn,norway_spruce,olive,round_boxwood_ball,royal_palm,rubber_tree_kapok,scots_pine,silver_birch,spiral_or_cloud_topiary,square_hedge_block,strangler_fig,weeping_willow,wild_bush,yellow_ipe}] [--name NAME] [--seed SEED] [--force] path
+askrgarden-cli new [-h] [--preset {acacia_umbrella,araucaria,bald_cypress,bamboo_clump,banana_plant,baobab,beech,birch,broadleaf,bush,cedar_of_lebanon,cherry_blossom,coconut_palm,colonized,cone_topiary,conifer,date_palm_small,dead_snag,dragon_tree,embauba,english_oak,eucalyptus,fern,forked_oak,giant_sequoia,grass_tuft,italian_cypress,italian_stone_pine,jabuticaba,jacaranda,joshua_tree,larch,lombardy_poplar,mango,mangrove,maple_autumn,norway_spruce,olive,round_boxwood_ball,royal_palm,rubber_tree_kapok,scots_pine,silver_birch,spiral_or_cloud_topiary,square_hedge_block,strangler_fig,weeping_willow,wild_bush,yellow_ipe}] [--name NAME] [--seed SEED] [--force] path
 ```
 
 | Argument | Default | Choices | What it does |
 | --- | --- | --- | --- |
 | `path` (required) | — | — | project file to write (`.treegen.json`) |
-| `--preset` | `broadleaf` | 46 … |  |
+| `--preset` | `broadleaf` | 49 … |  |
 | `--name` | — | — |  |
 | `--seed` | — | — |  |
 | `--force` | — | — |  |
@@ -133,15 +134,16 @@ Build and write files.
 **Usage**
 
 ```text
-askrgarden-cli export [-h] [-f FORMAT] [--all-formats] [-o OUT] [--impostor] [--fbx-via {native,blender}] [--no-textures] [--atlas] [--cards N] [--card-px CARD_PX] [--card-back {mirror,render}] [--cards-only] path
+askrgarden-cli export [-h] [-f FORMAT] [--all-formats] [-o OUT] [--spm-write-back] [--impostor] [--fbx-via {native,blender}] [--no-textures] [--atlas] [--cards N] [--card-px CARD_PX] [--card-back {mirror,render}] [--cards-only] path
 ```
 
 | Argument | Default | Choices | What it does |
 | --- | --- | --- | --- |
 | `path` (required) | — | — | project file to export |
-| `-f`, `--format` | — | — | glb, gltf, fbx, obj, usda (comma separated) |
+| `-f`, `--format` | — | — | glb, gltf, fbx, obj, usda, spm (comma separated) |
 | `--all-formats` | — | — |  |
 | `-o`, `--out` | — | — | output folder (default out/exports/&lt;name&gt;) |
+| `--spm-write-back` | — | — | with -f spm: write the changes back into the original SpeedTree .spm file |
 | `--impostor` | — | — | bake the impostor even if tree_output has it off |
 | `--fbx-via` | `native` | `native`, `blender` |  |
 | `--no-textures` | — | — | write no texture files; materials keep their factors only (the impostor is left out) |
@@ -158,6 +160,8 @@ askrgarden-cli export out/oak.treegen.json -f glb,fbx -o out/oak
 askrgarden-cli export out/oak.treegen.json --all-formats --impostor
 askrgarden-cli export out/oak.treegen.json --atlas
 askrgarden-cli export out/grass.treegen.json -f glb --cards 2 --card-px 512 --cards-only
+askrgarden-cli export out/tree.treegen.json -f spm -o out/tree
+askrgarden-cli export out/tree.treegen.json -f spm --spm-write-back
 ```
 
 ## `engine-package` {#engine-package}
@@ -187,19 +191,21 @@ askrgarden-cli engine-package godot out/packages --zip
 
 ## `import` {#import}
 
-Inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip).
+Inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip), or convert a SpeedTree file (.spm, .stt).
 
 **Usage**
 
 ```text
-askrgarden-cli import [-h] [--project PROJECT] [--extract DIR] path
+askrgarden-cli import [-h] [--project PROJECT] [--extract DIR] [-o OUT] [--scale SCALE] path
 ```
 
 | Argument | Default | Choices | What it does |
 | --- | --- | --- | --- |
-| `path` (required) | — | — | a mesh (GLB, glTF, OBJ, FBX), a `<prefix>_manifest.json` or a texture pack |
+| `path` (required) | — | — | a mesh (GLB, glTF, OBJ, FBX), a `<prefix>_manifest.json`, a texture pack or a SpeedTree `.spm`/`.stt` file |
 | `--project` | — | — | project file the manifest paths are relative to |
 | `--extract` `DIR` | — | — | texture pack: unpack into DIR/&lt;pack name&gt; and print the pbr_material params, instead of only describing it |
+| `-o`, `--out` | — | — | SpeedTree .spm/.stt: write the converted .treegen.json project to this path (referenced textures and meshes are copied into &lt;name&gt;_textures/ and &lt;name&gt;_meshes/ beside it) |
+| `--scale` | — | — | SpeedTree only: unit scale to meters (default 0.3048) |
 
 **Examples**
 
@@ -207,6 +213,31 @@ askrgarden-cli import [-h] [--project PROJECT] [--extract DIR] path
 askrgarden-cli import some_mesh.fbx
 askrgarden-cli import bark_manifest.json
 askrgarden-cli import bark.pbrpack --extract textures
+askrgarden-cli import tree.spm -o out/tree.treegen.json
+```
+
+## `spm-patch` {#spm-patch}
+
+Write an imported project's edits back into its SpeedTree .spm file.
+
+**Usage**
+
+```text
+askrgarden-cli spm-patch [-h] [-o OUT] [--in-place] original project
+```
+
+| Argument | Default | Choices | What it does |
+| --- | --- | --- | --- |
+| `original` (required) | — | — | SpeedTree .spm file the project was converted from |
+| `project` (required) | — | — | AskrGarden project (.treegen.json) converted from that file |
+| `-o`, `--out` | — | — | output .spm (default &lt;project folder&gt;/&lt;project name&gt;_speedtree.spm) |
+| `--in-place` | — | — | overwrite ORIGINAL.spm instead of writing a copy |
+
+**Examples**
+
+```sh
+askrgarden-cli spm-patch tree.spm out/tree.treegen.json -o out/tree_edited.spm
+askrgarden-cli spm-patch tree.spm out/tree.treegen.json --in-place
 ```
 
 ## `pack-textures` {#pack-textures}

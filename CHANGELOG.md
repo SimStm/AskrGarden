@@ -7,14 +7,61 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+- [Prepare public documentation, GPLv3 distribution and contribution checks](knowledge/changes/2026-12-19/open-source-preparation/README.md).
+
+OKF: [`async-live-preview`](knowledge/changes/2026-12-17/async-live-preview/README.md).
+
 ### Changed
+
+- Faster live preview (async pipeline): preview builds run on a server worker with latest-wins
+  cancellation checked between graph nodes (`graph.evaluate(..., cancel=)`, `PreviewBuilds`), while editing an
+  already-built tree the editor first shows a low-detail draft build (`POST /api/build` with `draft: true`,
+  detail scale 0.25) and then replaces it with the full build once editing pauses; obsolete requests are aborted,
+  preview PNG encodings are cached across builds, and the new **Fast preview while editing** preference
+  (`livePreview`) turns drafts off. OKF: [`knowledge/changes/2026-12-17/async-live-preview`](knowledge/changes/2026-12-17/async-live-preview/README.md).
+- SpeedTree import fidelity: branch start angle is mapped as elevation above horizontal, children are no longer
+  clamped to the parent's remaining length, leaf/fin sizes are converted from feet, `Frond` becomes one card along
+  its parent spine (`fronds` `style = spine`, `leaf_mesher.bend_along_stem`), `source_node` targets sibling layers,
+  spine-only branches (`Skin:Type = 3`) get no bark tube and imported bark uses a lean game-mesh budget. The
+  `Palm_Desktop.spm` sample now builds 8,463 triangles / 6,082 vertices with an ~11.8 m tall,
+  7.3 m wide crown (was 30,348 triangles and a narrow crown).
+- Preview defaults to a **Scene** look: sky gradient, matte ground surface, grid, fog, sun with soft
+  shadows, live wind animation from the exported wind data, draggable **rotate light** / **rotate wind** gizmos
+  with a settings panel, and a 1.8 m human figure with a height ruler beside the tree; framing fits the panel aspect
+  and keeps the ruler in view.
 
 - Unity package: `AskrVegetation` and `AskrImpostor` compile with DXC on DirectX 12 and WebGPU
   (`#pragma use_dxc dx12 webgpu`), much faster builds there; Vulkan and Metal stay on FXC because Unity's DXC crashes on
   their DOTS instancing variants. OKF: [`knowledge/changes/2026-12-16/unity-shaders-dxc`](knowledge/changes/2026-12-16/unity-shaders-dxc/README.md).
+- Leaf wind data lookup (`leaf_wind`) vectorised per stem: byte-identical output and a faster broadleaf build; the
+  sample build-budget test keeps its target with headroom for slower machines.
+- Editor File menu standardized: *Abrir projeto…* (gallery), *Abrir do computador…*, *Importar…*, *Salvar*,
+  *Salvar como…*, *Exportar…*; imported SpeedTree files are staged in the library under `Imported/<name>/` with
+  their copied textures and meshes.
 
 ### Added
 
+- SpeedTree `.spm`/`.stt` import: `treegen/spm.py` (`load`, `describe`, `convert`), `api.import_speedtree`,
+  `askrgarden-cli import file.spm [-o out.treegen.json] [--scale]`, editor *File → Importar…* (SpeedTree entry),
+  server route for `.spm`/`.stt` and MCP tool `import_speedtree`; converts the generator hierarchy into an editable
+  graph, copies referenced textures and embedded card meshes, and reports mapped/skipped generators and
+  approximations (`knowledge/product/spm-import.md`).
+- SpeedTree `.spm` export and write-back: `treegen/spm_write.py` (`patch` an imported project's bound properties
+  back into its source file, or `synthesize` a new minimal project from any tree), `api.export_speedtree` /
+  `api.speedtree_original`, `askrgarden-cli export -f spm [--spm-write-back]`, `askrgarden-cli spm-patch`,
+  server `POST /api/export` with `formats: ["spm"]` / `spm_write_back`, editor Export dialog **SpeedTree** format
+  with **Update the original file**, and MCP `export_project` with `spm` / `spm_write_back`
+  (`knowledge/product/spm-export.md`).
+- SpeedTree generator coverage on import: `Cap` → `cap` mesher, `Knot` → `knots` mesher, `Fin` → `fins` layer,
+  `Decal` → `decals` layer, `Mesh detail` → custom card leaves; new nodes `cap`, `knots`, `fins` and `decals`;
+  every leaf layer gets its own material and `leaf_mesher`.
+- Native operating-system file dialogs for the editor server: `treegen/nativepick.py` (Windows ctypes, macOS
+  osascript, Linux zenity/kdialog) and `POST /api/pick`, used by *Abrir do computador…*, *Importar…* and the
+  Export destination picker, with the editor's own dialog as fallback.
+- `stem_fork` modifier: cuts a stem and grows 2–8 co-dominant limbs with continuous pipe-model thickness, repeatable.
+- `fronds` foliage node: paired leaflet cards along stems with size/angle curves, droop, tip leaf and atlas variants.
+- `lsystem` generator: 3D turtle L-system with `binary_tree`, `fern`, `bush` grammars and custom axiom/rules.
+- Presets and samples `fern`, `grass_tuft` and `forked_oak`, with editor layouts and icons for the new nodes.
 - Unity package: `AskrWind` source *External* with the static `AskrWind.Publish(...)`, so a scene wind owned by
   another system drives the vegetation; flutter knee and flutter frequency scale (`_AskrWindFlutter`, off by default)
   that keep leaf cards from tearing in a storm. Compiles with `scripts/unity_shader_check.py`, 0 messages.

@@ -61,6 +61,39 @@
       "foliage": [1360, 110],
       "out": [1640, 290]
     },
+    "preset:fern": {
+      "lsys": [10, 210],
+      "radius": [300, 210],
+      "fronds": [590, 10],
+      "bark_mat": [260, 340],
+      "leaf_mat": [560, 160],
+      "bark": [580, 320],
+      "foliage": [860, 130],
+      "out": [1140, 310]
+    },
+    "preset:forked_oak": {
+      "trunk": [10, 190],
+      "fork": [260, 190],
+      "boughs": [540, 190],
+      "twigs": [790, 190],
+      "radius": [1070, 190],
+      "leaves": [1370, 10],
+      "bark_mat": [1040, 320],
+      "leaf_mat": [1340, 140],
+      "bark": [1360, 300],
+      "foliage": [1640, 110],
+      "out": [1920, 290]
+    },
+    "preset:grass_tuft": {
+      "stems": [10, 210],
+      "radius": [300, 210],
+      "fronds": [590, 10],
+      "bark_mat": [260, 340],
+      "leaf_mat": [560, 160],
+      "bark": [580, 320],
+      "foliage": [860, 130],
+      "out": [1140, 310]
+    },
     "species:acacia_umbrella": {
       "trunk": [10, 160],
       "limbs": [260, 160],

@@ -9,12 +9,13 @@ import type { Lang, TreeDoc } from "../types";
 import { Modal, Segmented, Spinner, Toggle, toast } from "../ui";
 import type { Command } from "./Shell";
 
-const FORMATS: { id: string; label: string; note: "fmtGlb" | "fmtGltf" | "fmtFbx" | "fmtObj" | "fmtUsda" }[] = [
+const FORMATS: { id: string; label: string; note: "fmtGlb" | "fmtGltf" | "fmtFbx" | "fmtObj" | "fmtUsda" | "fmtSpm" }[] = [
   { id: "glb", label: "GLB", note: "fmtGlb" },
   { id: "gltf", label: "glTF", note: "fmtGltf" },
   { id: "fbx", label: "FBX", note: "fmtFbx" },
   { id: "obj", label: "OBJ", note: "fmtObj" },
   { id: "usda", label: "USD", note: "fmtUsda" },
+  { id: "spm", label: "SpeedTree", note: "fmtSpm" },
 ];
 
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -44,9 +45,18 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
   const nodeImpostor = doc.graph.nodes.some((n) => n.type === "tree_output" && !!(n.params.impostor as { enabled?: boolean } | undefined)?.enabled);
   const [impChoice, setImpChoice] = useState<boolean | null>(null);
   const withImpostor = o.textures && !(o.cards && o.cardsOnly) && (impChoice ?? (nodeImpostor || o.impostor));
+  // SpeedTree write-back: only for a tree imported from a .spm, and it overwrites that file, so it always starts off
+  const spmOriginal = typeof doc.source?.spm?.original === "string" ? doc.source.spm.original : "";
+  const canWriteBack = formats.includes("spm") && !!spmOriginal;
+  const [writeBack, setWriteBack] = useState(false);
+  useEffect(() => {
+    if (!open || !canWriteBack) setWriteBack(false);
+  }, [open, canWriteBack]);
+  const spmWriteBack = canWriteBack && writeBack;
   const cli =
     `askrgarden-cli export "${path ?? "<project>.treegen.json"}" -f ${formats.join(",") || "glb"}` +
     (o.delivery === "folder" ? ` -o "${o.outDir || defaultDir}"` : "") +
+    (spmWriteBack ? " --spm-write-back" : "") +
     (o.textures ? "" : " --no-textures") +
     (o.textures && o.atlas ? " --atlas" : "") +
     (withImpostor && !nodeImpostor ? " --impostor" : "") +
@@ -58,7 +68,7 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
     setResult(null);
     onBusy(t(lang, "exporting"));
     try {
-      const r = await api.exportTree(doc, path, { ...o, formats, impostor: withImpostor });
+      const r = await api.exportTree(doc, path, { ...o, formats, impostor: withImpostor, spm_write_back: spmWriteBack });
       setResult(r);
       if (r.delivery === "download" && r.download && r.filename) {
         const a = document.createElement("a");
@@ -107,7 +117,7 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
       }
     >
       <h4 className="form-title">{t(lang, "formats")}</h4>
-      <div className="format-cards">
+      <div className="format-cards cols-3">
         {FORMATS.map((f) => {
           const on = formats.includes(f.id);
           return (
@@ -119,6 +129,18 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
           );
         })}
       </div>
+
+      {canWriteBack && (
+        <div className={`spm-writeback${spmWriteBack ? " on" : ""}`} data-export="spm-box">
+          <Toggle checked={spmWriteBack} onChange={setWriteBack} label={t(lang, "spmWriteBack")} data-export="spm-writeback" />
+          <p className={spmWriteBack ? "warn-line" : "muted"} data-export="spm-writeback-note">
+            {spmWriteBack ? `⚠ ${t(lang, "spmWriteBackWarning")}` : t(lang, "spmWriteBackHelp")}
+          </p>
+          <p className="muted spm-orig">
+            {t(lang, "spmOriginalFile")}: <code>{spmOriginal}</code>
+          </p>
+        </div>
+      )}
 
       <h4 className="form-title">{t(lang, "destination")}</h4>
       <Segmented
@@ -139,7 +161,7 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
               type="button"
               data-export="browse"
               onClick={async () => {
-                const p = await pickPath({ mode: "folder", title: t(lang, "destination"), dir: o.outDir || `${library}/exports` });
+                const p = await pickPath({ mode: "folder", native: true, title: t(lang, "destination"), dir: o.outDir || `${library}/exports` });
                 if (p) set({ outDir: p });
               }}
             >
@@ -230,7 +252,11 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
         <div className="export-result" data-export-result={result.delivery}>
           <h4>
             <PackageCheck size={15} />{" "}
-            {result.delivery === "download" ? `${result.filename} · ${kb(result.bytes ?? 0)}` : `${t(lang, "exportedTo")} ${result.out_dir}`}
+            {result.delivery === "download"
+              ? `${result.filename} · ${kb(result.bytes ?? 0)}`
+              : result.out_dir
+                ? `${t(lang, "exportedTo")} ${result.out_dir}`
+                : t(lang, "exported")}
           </h4>
           {result.delivery === "folder" && result.out_dir && (
             <button type="button" className="ghost" data-export="reveal" onClick={() => api.reveal(result.out_dir!).catch((e) => toast((e as Error).message, "error"))}>
@@ -420,6 +446,7 @@ export function PrefsDialog({ open, lang, onClose, onResetLayout, onLibrary }: {
             <input type="range" min={0} max={1000} step={50} value={p.rebuildDelay} onChange={(e) => setPrefs({ rebuildDelay: +e.target.value })} />
             <code>{p.rebuildDelay} ms</code>
           </label>
+          <Toggle checked={p.livePreview} onChange={(v) => setPrefs({ livePreview: v })} label={t(lang, "livePreview")} data-pref="livePreview" />
         </section>
         <section>
           <h4 className="form-title">{t(lang, "prefsGraph")}</h4>

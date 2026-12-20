@@ -1,7 +1,7 @@
 {
   "format": "treegen",
   "schema_version": 1,
-  "generator": "treegen 1.0.0",
+  "generator": "treegen 1.1.1",
   "name": "European larch",
   "units": "meters",
   "up_axis": "+Y",
@@ -159,6 +159,7 @@
         "params": {
           "caps": true,
           "length_resolution": 1.5,
+          "levels": "",
           "lod_stem_power": 1.0,
           "mesh_name": "bark",
           "radial_segments_max": 12,
@@ -188,6 +189,7 @@
             "value": 1.0,
             "variance": 0.15
           },
+          "source_node": "",
           "tilt": 25.0,
           "tip_cluster": 1
         }
@@ -248,6 +250,7 @@
         "id": "foliage",
         "type": "leaf_mesher",
         "params": {
+          "bend_along_stem": false,
           "card": "cross",
           "cluster_below": 0.15,
           "crown_amount": 0.6,
