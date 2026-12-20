@@ -78,6 +78,11 @@ export interface TreeDoc {
   graph: { nodes: DocNode[]; edges: DocEdge[] };
   export?: Record<string, unknown>;
   editor?: { positions: Record<string, [number, number]>; viewport?: { x: number; y: number; zoom: number } };
+  /** where an imported tree came from; `spm.original` is the SpeedTree file it was converted from */
+  source?: {
+    spm?: { original?: string; [k: string]: unknown };
+    [k: string]: unknown;
+  };
 }
 
 export interface Issue {
@@ -102,6 +107,10 @@ export interface BuildInfo {
   stats?: { stems?: number; leaves?: number; build_ms?: number; lods?: LodStats[]; [k: string]: unknown };
   warnings?: Issue[];
   skeleton?: { level: number; points: [number, number, number][] }[];
+  /** true: fast low-detail draft build shown while the full build runs */
+  draft?: boolean;
+  /** true: a newer build replaced this one before it finished */
+  cancelled?: boolean;
 }
 
 /** A varying numeric param: a constant, a constant with variance, or a curve. */

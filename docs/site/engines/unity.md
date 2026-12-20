@@ -1,5 +1,9 @@
 # Unity
 
+[Install from GitHub and update by version](https://github.com/SimStm/AskrGarden/blob/main/engine/INSTALL.md)
+
+For releases with separate packages, get `AskrGarden-Unity-X.Y.Z.zip` matching the exporter version. The integration uses the MIT license.
+
 The easy way is the **AskrGarden Unity package**: copy an export folder into `Assets/` and you get materials, the
 LOD Group with the impostor as its last level, and a prefab, with wind. See [Unity package](./unity-package).
 

@@ -127,6 +127,38 @@ Faz galhos crescerem em direção a pontos espalhados num volume, disputando esp
 | **Raio da ponta** `tip_radius` | `float` | `0.008` | `0.0005 … 0.2` | Principal | Raio dos galhos mais finos, em metros. |
 | **Sortear de novo** `seed_offset` | `int` | `0` | `0 … 1000000` | Avançado | Muda só o sorteio deste node; os outros nodes mantêm o resultado. |
 
+### Sistema-L {#lsystem}
+
+`lsystem` · Categoria: Geradores
+
+Cresce uma planta ramificada a partir de um sistema de Lindenmayer (L-system) com tartaruga: samambaias, arbustos e árvores ramificadas. Símbolos: F/G desenham um passo, f anda sem desenhar, + - giram, & ^ inclinam, / \ rolam, | vira 180°, [ ] iniciam e terminam um ramo; outras letras são ignoradas. Baseado em Prusinkiewicz & Lindenmayer, The Algorithmic Beauty of Plants (1990).
+
+**Portas**
+
+| Porta | Sentido | Tipo | O que faz |
+| --- | --- | --- | --- |
+| `skeleton` | saída | `skeleton` | Os caules desenhados pela tartaruga. |
+
+**Parâmetros**
+
+| Parâmetro | Tipo | Padrão | Faixa / opções | Grupo | O que faz |
+| --- | --- | --- | --- | --- | --- |
+| **Gramática** `grammar` | `enum` | `"binary_tree"` | `binary_tree`, `fern`, `bush`, `custom` | Principal | Gramática pronta (binary_tree, fern, bush) ou custom (usa axioma e regras). |
+| **Axioma** `axiom` | `string` | `"F"` | — | Principal | Texto inicial, usado quando a gramática é custom. |
+| **Regras** `rules` | `string` | `"F=FF+[+F-F-F]-[-F+F+F]"` | — | Principal | Usado quando a gramática é custom: regras SÍMBOLO=SUBSTITUIÇÃO separadas por quebras de linha ou ponto e vírgula; uma regra posterior para o mesmo símbolo vence. |
+| **Iterações** `iterations` | `int` | `3` | `1 … 7` | Principal | Passos de reescrita (vale para gramáticas prontas e custom). |
+| **Ângulo** `angle` | `float` | `25` | `5 … 90` | Principal | Ângulo de giro em graus para + - & ^ / \(vale para gramáticas prontas e custom). |
+| **Comprimento do passo** `length` | `float` | `0.5` | `0.01 … 5` | Principal | Comprimento de um passo F na profundidade 0, em metros. |
+| **Decaimento do comprimento** `length_decay` | `float` | `0.85` | `0.3 … 1` | Principal | Multiplicador do comprimento por profundidade de colchete: comprimento * decaimento^profundidade. |
+| **Raio da base** `base_radius` | `float` | `0.03` | `0.001 … 1` | Principal | Raio da base dos caules de nível 0, em metros. |
+| **Escala do raio** `radius_scale` | `float` | `0.65` | `0.2 … 1` | Principal | O raio da base de um caule de nível L é base_radius * radius_scale^L (fração do raio da base do nível anterior). |
+| **Raio da ponta** `tip_radius_ratio` | `float` | `0.15` | `0 … 1` | Principal | Raio na ponta como fração da base do caule. |
+| **Variação do ângulo** `angle_jitter` | `float` | `0` | `0 … 45` | Principal | Graus extras aleatórios de giro por + -, com semente; 0 = L-system puro. |
+| **Curvar para cima** `up_bend` | `float` | `0` | `-60 … 60` | Principal | Curvatura total em direção ao céu ao longo de cada caule, em graus; 0 = tartaruga crua. |
+| **Ondulação** `wobble` | `float` | `0` | `0 … 1` | Principal | Quanto os caules ondulam para os lados. |
+| **Frequência da ondulação** `wobble_frequency` | `float` | `0.8` | `0 … 10` | Principal | Ondas de ondulação por metro. |
+| **Sortear de novo** `seed_offset` | `int` | `0` | `0 … 1000000` | Avançado | Muda só o sorteio deste node; os outros nodes mantêm o resultado. |
+
 ### Volume {#volume_shape}
 
 `volume_shape` · Categoria: Geradores
@@ -246,6 +278,40 @@ Adiciona ondas suaves e aleatórias aos caules escolhidos.
 | **Caules** `select` | `enum` | `"all"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Principal | Quais caules ondulam. |
 | **Sortear de novo** `seed_offset` | `int` | `0` | `0 … 1000000` | Avançado | Muda só o sorteio deste node; os outros nodes mantêm o resultado. |
 
+### Bifurcação do caule {#stem_fork}
+
+`stem_fork` · Categoria: Modificadores
+
+Corta os caules escolhidos e divide cada um em vários ramos principais de mesma força, que começam com grossura contínua (carvalhos, figueiras, acácias, mangueira).
+
+**Portas**
+
+| Porta | Sentido | Tipo | O que faz |
+| --- | --- | --- | --- |
+| `skeleton` | entrada | `skeleton` | Caules a bifurcar. |
+| `skeleton` | saída | `skeleton` | Caules cortados mais os ramos novos. |
+
+**Parâmetros**
+
+| Parâmetro | Tipo | Padrão | Faixa / opções | Grupo | O que faz |
+| --- | --- | --- | --- | --- | --- |
+| **Bifurcar** `select` | `enum` | `"newest_level"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Principal | Quais caules são cortados e divididos. |
+| **Altura da bifurcação** `at` | `float` | `0.65` | `0.05 … 0.99` | Principal | Onde cada caule escolhido bifurca (0 base, 1 ponta). |
+| **Ramos** `count` | `int` | `3` | `2 … 8` | Principal | Ramos principais por bifurcação. |
+| **Ângulo de abertura** `angle` | `float` | `32` | `0 … 85` | Principal | Graus que cada ramo se abre a partir da direção do pai. |
+| **Proporção do comprimento** `length_ratio` | `float` | `0.9` | `0.1 … 1.5` | Principal | Comprimento do ramo como fração da parte de cima removida. |
+| **Decaimento da repetição** `decay` | `float` | `0.75` | `0.2 … 1` | Principal | Multiplicador de comprimento para cada nível de bifurcação repetida. |
+| **Repetir bifurcações** `repeat` | `int` | `0` | `0 … 3` | Principal | Níveis extras de bifurcação nos ramos novos. |
+| **Expoente do tubo** `radius_exponent` | `float` | `2.3` | `1.5 … 3.5` | Principal | Expoente do modelo de tubos: cada ramo começa com raio = raio do pai no corte vezes count^(-1/expoente), então pai^e = soma dos ramos^e. |
+| **Raio da ponta** `tip_radius_ratio` | `float` | `0.15` | `0 … 1` | Principal | Raio da ponta do ramo como fração do raio da base. |
+| **Curvar para cima** `up_bend` | `float` | `12` | `-90 … 90` | Principal | Curvatura total em direção ao céu ao longo de cada ramo, em graus. |
+| **Gravidade** `gravity` | `float` | `8` | `0 … 180` | Principal | Curvatura total em direção ao chão ao longo de cada ramo, em graus. |
+| **Torção** `twist` | `float` | `30` | `0 … 360` | Principal | Graus de rotação do anel de ramos em cada bifurcação repetida. |
+| **Ondulação** `wobble` | `float` | `0.08` | `0 … 1` | Principal | Quanto os ramos ondulam para os lados. |
+| **Frequência da ondulação** `wobble_frequency` | `float` | `0.8` | `0 … 10` | Principal | Ondas de ondulação por metro. |
+| **Segmentos** `segments` | `int` | `6` | `1 … 60` | Principal | Pontos ao longo de cada ramo. |
+| **Sortear de novo** `seed_offset` | `int` | `0` | `0 … 1000000` | Avançado | Muda só o sorteio deste node; os outros nodes mantêm o resultado. |
+
 ## Folhagem {#foliage}
 
 ### Folhas {#leaves}
@@ -266,6 +332,7 @@ Coloca cartões de folha nos caules escolhidos.
 | Parâmetro | Tipo | Padrão | Faixa / opções | Grupo | O que faz |
 | --- | --- | --- | --- | --- | --- |
 | **Nascer em** `select` | `enum` | `"newest_level"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Principal | Quais caules levam folhas. |
+| **Nó de origem** `source_node` | `string` | `""` | — | Principal | Usa só caules crescidos por este nó; vazio = qualquer um. |
 | **Disposição** `placement` | `enum` | `"random"` | `spiral`, `alternate`, `opposite`, `whorled`, `random` | Principal | Como as folhas se espalham no caule; random usa uma sequência de baixa discrepância. |
 | **Quantidade** `count` | `float` (aceita ± variação ou curva) | `10` | `0 … 500` | Principal | Folhas por caule (usado quando a densidade é 0). |
 | **Densidade** `density` | `float` | `0` | `0 … 500` | Principal | Folhas por metro de caule; substitui a quantidade quando maior que 0. |
@@ -277,6 +344,92 @@ Coloca cartões de folha nos caules escolhidos.
 | **Variação da inclinação** `tilt` | `float` | `25` | `0 … 90` | Principal | Giro aleatório de cada cartão em torno do próprio eixo, em graus. |
 | **Variantes do atlas** `atlas_variants` | `list` | `[1.0]` | — | Principal | Peso de cada região do atlas (um número por região do material da folha). |
 | **Tufo na ponta** `tip_cluster` | `int` | `2` | `0 … 30` | Principal | Folhas extras na ponta de cada caule. |
+| **Sortear de novo** `seed_offset` | `int` | `0` | `0 … 1000000` | Avançado | Muda só o sorteio deste node; os outros nodes mantêm o resultado. |
+
+### Frondes {#fronds}
+
+`fronds` · Categoria: Folhagem
+
+Coloca cartões de folíolos em pares ao longo dos caules escolhidos (pairs) ou um cartão inteiro por caule esticado e curvado ao longo dele (spine), como uma folha de palmeira, samambaia ou grama.
+
+**Portas**
+
+| Porta | Sentido | Tipo | O que faz |
+| --- | --- | --- | --- |
+| `skeleton` | entrada | `skeleton` | Caules que levam as frondes. |
+| `foliage` | entrada (opcional) | `foliage` | Posições de folhas existentes para manter e combinar. |
+| `foliage` | saída | `foliage` | Posições dos folíolos. |
+
+**Parâmetros**
+
+| Parâmetro | Tipo | Padrão | Faixa / opções | Grupo | O que faz |
+| --- | --- | --- | --- | --- | --- |
+| **Nascer em** `select` | `enum` | `"newest_level"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Principal | Quais caules levam frondes. |
+| **Estilo** `style` | `enum` | `"pairs"` | `pairs`, `spine` | Principal | pairs = cartões de folíolos em pares; spine = um cartão inteiro por caule escolhido, esticado ao longo dele e curvado com ele (uma fronde de palmeira/samambaia ou do SpeedTree). |
+| **Nó de origem** `source_node` | `string` | `""` | — | Principal | Usa só caules crescidos por este nó; vazio = qualquer um. |
+| **Pares** `pairs` | `float` (aceita ± variação ou curva) | `12` | `0 … 200` | Principal | Pares de folíolos por caule escolhido (0 = sem folíolos); só no estilo pairs. |
+| **Início** `range_start` | `float` | `0.08` | `0 … 0.99` | Principal | Onde os folíolos começam no caule (0 base, 1 ponta). |
+| **Fim** `range_end` | `float` | `1` | `0.01 … 1` | Principal | Onde os folíolos terminam no caule (estilo pairs; spine sempre cobre o caule inteiro). |
+| **Tamanho** `size` | `float` (aceita ± variação ou curva) | `{"value": 0.5, "variance": 0.08}` | `0.005 … 10` | Principal | Estilo pairs: comprimento do folíolo (altura do cartão) em metros; estilo spine: múltiplo do comprimento do caule (1 = o cartão cobre o caule inteiro). Uma curva ao longo do caule dá a forma da fronde. |
+| **Ângulo** `angle` | `float` (aceita ± variação ou curva) | `60` | `0 … 120` | Principal | Graus entre cada folíolo e a direção do caule. |
+| **Variação do ângulo** `angle_jitter` | `float` | `8` | `0 … 45` | Principal | Graus extras aleatórios por folíolo. |
+| **Queda** `droop` | `float` | `0.25` | `0 … 1` | Principal | Curva cada folíolo em direção ao chão. |
+| **Folíolo na ponta** `tip_leaf` | `bool` | `false` | — | Principal | Adiciona um folíolo na ponta do caule continuando para frente. |
+| **Variantes do atlas** `atlas_variants` | `list` | `[1.0]` | — | Principal | Peso de cada região do atlas (um número por região do material da folha). |
+| **Sortear de novo** `seed_offset` | `int` | `0` | `0 … 1000000` | Avançado | Muda só o sorteio deste node; os outros nodes mantêm o resultado. |
+
+### Decalques {#decals}
+
+`decals` · Categoria: Folhagem
+
+Coloca cartões de mancha na casca dos caules escolhidos (musgo, líquen, casca quebrada), tangentes à superfície e com a normal apontando para fora.
+
+**Portas**
+
+| Porta | Sentido | Tipo | O que faz |
+| --- | --- | --- | --- |
+| `skeleton` | entrada | `skeleton` | Caules que levam os decalques. |
+| `foliage` | entrada (opcional) | `foliage` | Posições de folhas existentes para manter e combinar. |
+| `foliage` | saída | `foliage` | Posições dos decalques. |
+
+**Parâmetros**
+
+| Parâmetro | Tipo | Padrão | Faixa / opções | Grupo | O que faz |
+| --- | --- | --- | --- | --- | --- |
+| **Nascer em** `select` | `enum` | `"level_0"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Principal | Quais caules levam decalques. |
+| **Quantidade** `count` | `int` | `6` | `0 … 500` | Principal | Cartões de decalque por caule escolhido. |
+| **Início** `range_start` | `float` | `0.05` | `0 … 1` | Principal | Onde os decalques começam no caule (0 base, 1 ponta). |
+| **Fim** `range_end` | `float` | `0.95` | `0 … 1` | Principal | Onde os decalques terminam no caule. |
+| **Tamanho** `size` | `float` (aceita ± variação ou curva) | `0.3` | `0.005 … 10` | Principal | Comprimento do cartão em metros; uma curva ao longo do caule dá a forma. |
+| **Inclinação** `tilt` | `float` | `0` | `-45 … 45` | Principal | Gira cada cartão de decalque no plano tangente ao caule, em graus. |
+| **Variantes do atlas** `atlas_variants` | `list` | `[1.0]` | — | Principal | Peso de cada região do atlas (um número por região do material da folha). |
+| **Sortear de novo** `seed_offset` | `int` | `0` | `0 … 1000000` | Avançado | Muda só o sorteio deste node; os outros nodes mantêm o resultado. |
+
+### Barbatanas {#fins}
+
+`fins` · Categoria: Folhagem
+
+Coloca cartões planos em forma de barbatana ao longo dos caules escolhidos, abraçando e saindo em volta deles (troncos de palmeira, franjas).
+
+**Portas**
+
+| Porta | Sentido | Tipo | O que faz |
+| --- | --- | --- | --- |
+| `skeleton` | entrada | `skeleton` | Caules que levam as barbatanas. |
+| `foliage` | entrada (opcional) | `foliage` | Posições de folhas existentes para manter e combinar. |
+| `foliage` | saída | `foliage` | Posições das barbatanas. |
+
+**Parâmetros**
+
+| Parâmetro | Tipo | Padrão | Faixa / opções | Grupo | O que faz |
+| --- | --- | --- | --- | --- | --- |
+| **Nascer em** `select` | `enum` | `"level_0"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Principal | Quais caules levam barbatanas. |
+| **Quantidade** `count` | `int` | `12` | `1 … 500` | Principal | Cartões de barbatana por caule escolhido. |
+| **Início** `range_start` | `float` | `0.05` | `0 … 1` | Principal | Onde as barbatanas começam no caule (0 base, 1 ponta). |
+| **Fim** `range_end` | `float` | `0.95` | `0 … 1` | Principal | Onde as barbatanas terminam no caule. |
+| **Tamanho** `size` | `float` (aceita ± variação ou curva) | `0.25` | `0.005 … 10` | Principal | Comprimento do cartão (ao longo do caule) em metros; uma curva ao longo do caule dá a forma. |
+| **Ângulo de saída** `angle` | `float` | `45` | `0 … 180` | Principal | Inclinação de cada barbatana para fora da superfície do caule, em graus (0 = rente ao caule, 90 = saindo reto para fora). |
+| **Variantes do atlas** `atlas_variants` | `list` | `[1.0]` | — | Principal | Peso de cada região do atlas (um número por região do material da folha). |
 | **Sortear de novo** `seed_offset` | `int` | `0` | `0 … 1000000` | Avançado | Muda só o sorteio deste node; os outros nodes mantêm o resultado. |
 
 ## Malhas {#meshers}
@@ -306,6 +459,7 @@ Transforma caules em tubos de casca com UV repetida (ladrilhos inteiros em volta
 | **Ladrilhos em volta** `uv_tiles_around` | `int` | `0` | `0 … 32` | Principal | Ladrilhos da textura em volta de cada caule; 0 = automático pelo raio e pelo ladrilho do material. |
 | **Variação de UV** `uv_offset_jitter` | `float` | `1` | `0 … 1` | Principal | Deslocamento aleatório de UV por caule para esconder repetições. |
 | **Fechar pontas** `caps` | `bool` | `true` | — | Principal | Fecha a ponta de cada tubo. |
+| **Níveis** `levels` | `string` | `""` | — | Principal | Níveis do esqueleto para gerar malha, separados por vírgula (0,1,2); vazio = todos. |
 | **Corte de caules no LOD** `lod_stem_power` | `float` | `1` | `0.2 … 4` | LODs | LODs menores mantêm detalhe^potência dos caules, os mais grossos primeiro. |
 | **Sortear de novo** `seed_offset` | `int` | `0` | `0 … 1000000` | Avançado | Muda só o sorteio deste node; os outros nodes mantêm o resultado. |
 
@@ -341,6 +495,7 @@ Transforma as posições de folha em cartões (quads, quads cruzados ou um cart�
 | **Torção** `twist` | `float` | `0` | `-1 … 1` | Principal | Torce o cartão em volta da nervura central da base à ponta (até 90 graus na ponta). As linhas sobem para pelo menos 3. |
 | **Variação de forma** `shape_jitter` | `float` | `0` | `0 … 1` | Principal | Variação aleatória por folha de dobra, curvatura, concavidade e torção (com semente, então a malha é repetível). LODs menores usam menos subdivisões e os agrupamentos ficam planos. |
 | **Agrupar abaixo de** `cluster_below` | `float` | `0.15` | `0 … 1` | LODs | LODs com detalhe abaixo disso juntam as folhas em poucos cartões grandes. |
+| **Curvar ao longo do caule** `bend_along_stem` | `bool` | `false` | — | Principal | Curva cartões personalizados ao longo do caule em que crescem, da base à ponta (como uma fronde do SpeedTree). |
 | **Sortear de novo** `seed_offset` | `int` | `0` | `0 … 1000000` | Avançado | Muda só o sorteio deste node; os outros nodes mantêm o resultado. |
 
 ### Malha importada {#mesh_input}
@@ -363,6 +518,60 @@ Lê uma malha GLB, glTF, OBJ ou FBX: um cartão de folha próprio, um fruto ou u
 | **Arquivo** `path` | `path` | — | — | Principal | Arquivo da malha relativo ao projeto. |
 | **Escala** `scale` | `float` | `1` | `0.0001 … 1000` | Principal | Multiplica as posições. |
 | **Nome da malha** `mesh_name` | `string` | `""` | — | Principal | Nome nos arquivos exportados (vazio = nome do arquivo). |
+| **Sortear de novo** `seed_offset` | `int` | `0` | `0 … 1000000` | Avançado | Muda só o sorteio deste node; os outros nodes mantêm o resultado. |
+
+### Topo {#cap}
+
+`cap` · Categoria: Malhas
+
+Fecha e alarga as pontas dos caules escolhidos com uma pequena cúpula (colar opcional abaixo da borda).
+
+**Portas**
+
+| Porta | Sentido | Tipo | O que faz |
+| --- | --- | --- | --- |
+| `skeleton` | entrada | `skeleton` | Caules cujas pontas recebem um topo. |
+| `material` | entrada (opcional) | `material` | Material da casca. |
+| `mesh` | saída | `mesh` | Malha dos topos. |
+
+**Parâmetros**
+
+| Parâmetro | Tipo | Padrão | Faixa / opções | Grupo | O que faz |
+| --- | --- | --- | --- | --- | --- |
+| **Caules** `select` | `enum` | `"level_0"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Principal | Quais caules recebem um topo. |
+| **Tamanho** `size` | `float` | `1` | `0.05 … 5` | Principal | Raio do topo como múltiplo do raio da ponta do caule (raio da base se a ponta for um ponto). |
+| **Altura** `height` | `float` | `0.8` | `0 … 4` | Principal | Altura da cúpula como múltiplo do raio do topo. |
+| **Altura do lábio** `lip_height` | `float` | `0` | `0 … 2` | Principal | Altura do colar abaixo da borda, como múltiplo do raio do topo (0 = nenhum). |
+| **Espessura do lábio** `lip_thickness` | `float` | `0` | `0 … 2` | Principal | Alargamento do colar como fração do raio do topo. |
+| **Achatamento** `slope` | `float` | `0` | `0 … 1` | Principal | Achata a cúpula: 0 = como uma semiesfera, 1 = mais chata, como um cone. |
+| **Lados** `segments` | `int` | `8` | `3 … 24` | Principal | Lados em volta de cada topo. |
+| **Sortear de novo** `seed_offset` | `int` | `0` | `0 … 1000000` | Avançado | Muda só o sorteio deste node; os outros nodes mantêm o resultado. |
+
+### Nós {#knots}
+
+`knots` · Categoria: Malhas
+
+Adiciona protuberâncias e nós aos caules escolhidos.
+
+**Portas**
+
+| Porta | Sentido | Tipo | O que faz |
+| --- | --- | --- | --- |
+| `skeleton` | entrada | `skeleton` | Caules que levam os nós. |
+| `material` | entrada (opcional) | `material` | Material da casca. |
+| `mesh` | saída | `mesh` | Malha dos nós. |
+
+**Parâmetros**
+
+| Parâmetro | Tipo | Padrão | Faixa / opções | Grupo | O que faz |
+| --- | --- | --- | --- | --- | --- |
+| **Caules** `select` | `enum` | `"level_0"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Principal | Quais caules levam nós. |
+| **Quantidade** `count` | `int` | `4` | `0 … 64` | Principal | Protuberâncias por caule escolhido. |
+| **Início** `range_start` | `float` | `0.15` | `0 … 1` | Principal | Onde os nós começam no caule (0 base, 1 ponta). |
+| **Fim** `range_end` | `float` | `0.85` | `0 … 1` | Principal | Onde os nós terminam no caule. |
+| **Tamanho** `size` | `float` | `1` | `0.1 … 3` | Principal | Raio da protuberância como múltiplo do raio local do caule. |
+| **Altura** `height` | `float` | `0.7` | `0.1 … 3` | Principal | Quanto cada protuberância sai para fora, como múltiplo do seu raio. |
+| **Lados** `segments` | `int` | `8` | `3 … 24` | Principal | Lados em volta de cada protuberância. |
 | **Sortear de novo** `seed_offset` | `int` | `0` | `0 … 1000000` | Avançado | Muda só o sorteio deste node; os outros nodes mantêm o resultado. |
 
 ## Materiais {#materials}

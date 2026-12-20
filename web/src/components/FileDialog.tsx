@@ -42,6 +42,8 @@ export type PickOptions = {
   name?: string;
   /** file extension to list and to enforce on save, for example ".treegen.json" */
   ext?: string;
+  /** try the system's own file dialog first (POST /api/pick); falls back to the editor's dialog when it is not available */
+  native?: boolean;
 };
 type Pick = PickOptions & { id: number; resolve: (v: string | null) => void };
 
@@ -50,8 +52,20 @@ const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 let pickId = 0;
 
-/** Ask for a file or a folder of this computer; resolves with its full path (forward slashes) or null. */
+/** Ask for a file or a folder of this computer; resolves with its full path (forward slashes) or null.
+ * With `native`, the operating system's own picker is tried first; if the server cannot show one (HTTP 501) the
+ * editor's dialog takes over. */
 export function pickPath(o: PickOptions): Promise<string | null> {
+  if (!o.native) return pickPathInApp(o);
+  const { native: _native, ...req } = o;
+  return api
+    .pickNative(req)
+    .then((r) => (r.path ? r.path.replace(/\\/g, "/") : null))
+    .catch(() => pickPathInApp(o));
+}
+
+/** The editor's own file dialog over GET /api/browse (the fallback when the system's picker is not available). */
+export function pickPathInApp(o: PickOptions): Promise<string | null> {
   return new Promise((resolve) => {
     picks = [...picks, { ...o, id: ++pickId, resolve }];
     emit();
@@ -104,7 +118,9 @@ function FileDialog({ pick }: { pick: Pick }) {
       setLoading(true);
       setError(null);
       try {
-        const r = await api.browse(dir, pick.mode === "folder" ? "" : ext);
+        const list = () => api.browse(dir, pick.mode === "folder" ? "" : ext);
+        // one retry: a kept-alive connection can go stale between two requests (for example right after a failed pick)
+        const r = await list().catch(list);
         setData(r);
         setDirText(r.missing ?? r.dir);
         setSelected(null);

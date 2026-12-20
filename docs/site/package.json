@@ -1,17 +1,21 @@
 {
   "name": "askrgarden-docs",
   "private": true,
-  "description": "AskrGarden user documentation site (VitePress, en-US / pt-BR).",
+  "description": "AskrGarden documentation (Astro Starlight)",
   "type": "module",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.23.4"
+  },
   "scripts": {
     "check": "node scripts/check-locales.mjs",
-    "predocs:build": "npm run check",
-    "docs:dev": "vitepress dev",
-    "docs:build": "vitepress build",
-    "docs:preview": "vitepress preview"
+    "docs:dev": "node scripts/prepare.mjs && astro dev",
+    "docs:build": "npm run check && node scripts/prepare.mjs && astro build",
+    "docs:preview": "astro preview",
+    "build:forge": "npm run docs:build"
   },
-  "devDependencies": {
-    "vitepress": "1.6.4"
+  "dependencies": {
+    "@astrojs/starlight": "0.43.3",
+    "astro": "7.5.2",
+    "sharp": "0.35.6"
   }
 }

@@ -1,5 +1,5 @@
 // One 3D preview panel: its own LOD, view angle and display options (kept in the preferences), over a shared build.
-import { Box, Camera, Contrast, Flame, GitBranch, Grid3x3, Images, Layers, RotateCw, Scan, Sun } from "lucide-react";
+import { Box, Camera, Contrast, Flame, GitBranch, Grid3x3, Images, Layers, RotateCw, Ruler, Scan, Sun, SunDim, Wind } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useEffect, useState } from "react";
 import { api } from "../api";
@@ -9,6 +9,7 @@ import type { BuildInfo, Lang } from "../types";
 import { IconBtn, Spinner } from "../ui";
 import AxisGizmo from "./AxisGizmo";
 import ImpostorDebug from "./ImpostorDebug";
+import ScenePanel from "./ScenePanel";
 import Viewport, { frameView, snapshotView, type ImpostorView } from "./Viewport";
 
 // one channel of the wind vertex data per button: letter, colour class and what it holds
@@ -18,7 +19,7 @@ const CHANNELS = [
   { id: "b", what: "bend" },
   { id: "a", what: "AO" },
 ] as const;
-const BACKGROUNDS = ["dark", "light", "sky", "studio"] as const;
+const BACKGROUNDS = ["scene", "dark", "light", "sky", "studio"] as const;
 
 export default function ViewportPanel({
   id,
@@ -69,7 +70,13 @@ export default function ViewportPanel({
   };
 
   return (
-    <div className="viewport" data-status={failed ? "error" : working ? "building" : "ready"} data-viewport={id} data-impostor={isImp || undefined}>
+    <div
+      className="viewport"
+      data-status={failed ? "error" : working ? "building" : "ready"}
+      data-viewport={id}
+      data-impostor={isImp || undefined}
+      data-draft={info?.draft || undefined}
+    >
       <Viewport
         id={id}
         glbUrl={info?.glb ? api.glbUrl(info.glb) : null}
@@ -84,6 +91,16 @@ export default function ViewportPanel({
         shadows={cfg.shadows}
         background={cfg.background}
         turntable={cfg.turntable}
+        gizmo={cfg.gizmo}
+        sunAzimuth={cfg.sunAzimuth}
+        sunElevation={cfg.sunElevation}
+        sunIntensity={cfg.sunIntensity}
+        windDir={cfg.windDir}
+        windStrength={cfg.windStrength}
+        wind={cfg.wind}
+        scaleFigure={cfg.scaleFigure}
+        lang={lang}
+        onCfg={onCfg}
       />
       <div className="vp-top">
       <div className="vp-bar">
@@ -118,6 +135,24 @@ export default function ViewportPanel({
             </IconBtn>
           ))}
         </span>
+        <span className="vp-seg" role="group" aria-label={t(lang, "gizmoSun")} data-vp="gizmo" data-value={cfg.gizmo}>
+          <IconBtn
+            label={t(lang, "gizmoSun")}
+            active={cfg.gizmo === "sun"}
+            data-vp="gizmo-sun"
+            onClick={() => onCfg({ gizmo: cfg.gizmo === "sun" ? "" : "sun" })}
+          >
+            <SunDim size={14} />
+          </IconBtn>
+          <IconBtn
+            label={t(lang, "gizmoWind")}
+            active={cfg.gizmo === "wind"}
+            data-vp="gizmo-wind"
+            onClick={() => onCfg({ gizmo: cfg.gizmo === "wind" ? "" : "wind" })}
+          >
+            <Wind size={14} />
+          </IconBtn>
+        </span>
         <span className="vp-icons">
           <IconBtn label={t(lang, "wireframe")} active={cfg.wireframe} data-vp="wireframe" onClick={() => onCfg({ wireframe: !cfg.wireframe })}>
             <Box size={14} />
@@ -130,6 +165,9 @@ export default function ViewportPanel({
           </IconBtn>
           <IconBtn label={t(lang, "shadows")} active={cfg.shadows} data-vp="shadows" onClick={() => onCfg({ shadows: !cfg.shadows })}>
             <Sun size={14} />
+          </IconBtn>
+          <IconBtn label={t(lang, "scaleFigure")} active={cfg.scaleFigure} data-vp="scale" onClick={() => onCfg({ scaleFigure: !cfg.scaleFigure })}>
+            <Ruler size={14} />
           </IconBtn>
           <IconBtn label={t(lang, "turntable")} active={cfg.turntable} data-vp="turntable" onClick={() => onCfg({ turntable: !cfg.turntable })}>
             <RotateCw size={14} />
@@ -180,6 +218,7 @@ export default function ViewportPanel({
         </div>
       )}
       <AxisGizmo id={id} lang={lang} onView={(view) => onCfg({ view })} />
+      {cfg.gizmo && <ScenePanel cfg={cfg} onCfg={onCfg} lang={lang} />}
       </div>
       {isImp && impostor && cfg.debug && <ImpostorDebug id={id} impostor={impostor} lang={lang} blend={cfg.blend} parallax={cfg.parallax} />}
       {slow && (

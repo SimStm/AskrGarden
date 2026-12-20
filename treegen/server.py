@@ -32,12 +32,12 @@ import traceback
 import webbrowser
 import zipfile
 import zlib
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, api, feedback, pbrgen, project, texpack
+from . import __version__, api, feedback, graph, pbrgen, project, texpack
 
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -155,6 +155,93 @@ class Presence:
         return now - self.last_beat > idle_s
 
 
+class PreviewJob:
+    """One preview build queued on :class:`PreviewBuilds`."""
+
+    def __init__(self, client: str, fn):
+        self.client = client
+        self.fn = fn
+        self.cancel = threading.Event()
+        self.done = threading.Event()
+        self.result = None
+        self.error: BaseException | None = None
+        self.cancelled = False
+
+    def wait(self):
+        """Block until the job is settled and return its result (None when cancelled or failed)."""
+        self.done.wait()
+        return None if (self.cancelled or self.error is not None) else self.result
+
+
+class PreviewBuilds:
+    """Latest-wins preview build worker (standard library only).
+
+    One daemon thread runs one build at a time. A newer request from the same non-empty client cancels the
+    client's pending build and asks its running build to stop at the next checkpoint (``graph.BuildCancelled``),
+    so the viewport only waits for the newest tree. Empty/None clients are plain FIFO and cancel nothing.
+    """
+
+    def __init__(self):
+        self._cond = threading.Condition()
+        self._pending: deque[PreviewJob] = deque()
+        self._running: PreviewJob | None = None
+        self._started = False
+
+    def submit(self, client: str | None, fn) -> PreviewJob:
+        job = PreviewJob(str(client or ""), fn)
+        with self._cond:
+            if job.client:
+                kept: deque[PreviewJob] = deque()
+                for old in self._pending:
+                    if old.client == job.client:
+                        old.cancelled = True
+                        old.cancel.set()
+                        old.done.set()
+                    else:
+                        kept.append(old)
+                self._pending = kept
+                if self._running is not None and self._running.client == job.client:
+                    self._running.cancel.set()
+            self._pending.append(job)
+            if not self._started:
+                self._started = True
+                threading.Thread(target=self._work, name="preview-builds", daemon=True).start()
+            self._cond.notify()
+        return job
+
+    def _work(self) -> None:
+        while True:
+            try:
+                self._loop()
+            except Exception:  # noqa: BLE001 - the worker thread must never die
+                traceback.print_exc()
+
+    def _loop(self) -> None:
+        with self._cond:
+            while not self._pending:
+                self._cond.wait()
+            job = self._pending.popleft()
+            if job.cancel.is_set():
+                job.cancelled = True
+                job.done.set()
+                return
+            self._running = job
+        try:
+            result = job.fn(job.cancel.is_set)
+            if job.cancel.is_set():
+                job.cancelled = True
+            else:
+                job.result = result
+        except graph.BuildCancelled:
+            job.cancelled = True
+        except Exception as e:  # noqa: BLE001 - reported to the waiting request handler
+            job.error = e
+        finally:
+            with self._cond:
+                self._running = None
+                job.done.set()
+
+
 class State:
     def __init__(self, root: str, library: str | None = None, config_dir: str | None = None):
         self.root = Path(root).resolve()
@@ -174,6 +261,8 @@ class State:
         self.pbrgen_lock = threading.Lock()  # one PBRGenerator run at a time
         self.pbrgen_job: dict | None = None  # the run in progress: {name, started, lines}
         self.presence = Presence()  # the page's heartbeats (the desktop program stops when its window is gone)
+        self.preview = PreviewBuilds()  # preview builds: one worker, latest request per client wins
+        self.preview_cache = graph.Cache()  # private to the preview worker: no lock, no race with exports
 
     # ---- paths ---------------------------------------------------------------------------------------------------
 
@@ -351,6 +440,35 @@ def r_browse(st, q, body):
             "missing": want.as_posix() if d != want else None,
             "dirs": sorted(dirs, key=str.lower), "files": sorted(files, key=lambda f: f["name"].lower()),
             "places": _places(st)}
+
+
+def r_pick(st, q, body):
+    """``POST /api/pick``: the operating system's own open / save / choose-folder dialog. Body
+    ``{mode: "open"|"save"|"folder", title, dir?, name?, ext?}``; answers ``{path}`` (null = cancelled) or 501 when
+    this computer has no native dialog (the editor then falls back to its own dialog)."""
+    from . import nativepick
+
+    mode = body.get("mode")
+    if mode not in ("open", "save", "folder"):
+        raise ApiError(400, "mode must be open, save or folder")
+    title = body.get("title")
+    directory = body.get("dir")
+    name = body.get("name")
+    ext = body.get("ext")
+    for key, value in (("title", title), ("dir", directory), ("name", name), ("ext", ext)):
+        if value is not None and not isinstance(value, str):
+            raise ApiError(400, f"{key} must be a string")
+    try:
+        picked = nativepick.pick(mode, title=title or "", dir=directory, name=name, ext=ext or "")
+    except nativepick.NativePickUnavailable as e:
+        raise ApiError(501, str(e)) from None
+    except ValueError as e:
+        raise ApiError(400, str(e)) from None
+    except Exception as e:  # noqa: BLE001 - a failed dialog is an error to show, not a crash
+        raise ApiError(500, f"{type(e).__name__}: {e}") from None
+    if picked is not None and not isinstance(picked, str):
+        raise ApiError(500, "the file dialog returned an unexpected result")
+    return {"path": picked or None}
 
 
 def r_reveal(st, q, body):
@@ -894,8 +1012,39 @@ def r_library(st, q, body):
     return {"root": lib.as_posix(), "exists": lib.is_dir(), "kinds": kinds}
 
 
+def safe_slug(text: str, fallback: str = "tree", limit: int = 80) -> str:
+    """A safe lowercase file / folder name: ``[a-z0-9_-]`` only, no leading or trailing ``_-``, at most ``limit``."""
+    slug = re.sub(r"[^a-z0-9_-]+", "_", str(text or "").lower()).strip("_-")
+    if len(slug) > limit:
+        slug = slug[:limit].rstrip("_-")
+    return slug or fallback
+
+
+def _stage_speedtree(st, path: Path) -> dict:
+    """Convert a SpeedTree file into a staged project ``<library>/Imported/<slug>/`` with its textures and meshes."""
+    slug = safe_slug(path.stem)
+    stage_dir = st.library / "Imported" / slug
+    try:
+        if stage_dir.exists():
+            shutil.rmtree(stage_dir)
+        stage_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise ApiError(400, f"cannot write the imported project into the library folder "
+                            f"{st.library.as_posix()}: {e.strerror or e}") from None
+    try:
+        res = api.import_speedtree(str(path), out_dir=str(stage_dir))
+        stage_file = stage_dir / f"{slug}.treegen.json"
+        project.save(res["doc"], stage_file)
+    except (ValueError, OSError, project.ProjectError) as e:
+        raise ApiError(400, str(e)) from None
+    return {"path": st.rel(stage_file), "doc": res["doc"], "example": False,
+            "imported": {"kind": "speedtree", "source": path.name, "report": res["report"]}}
+
+
 def r_project_get(st, q, body):
     path = st.resolve(q.get("path"))
+    if path.suffix.lower() in (".spm", ".stt"):
+        return _stage_speedtree(st, path)
     try:
         doc = project.load(path)
     except project.ProjectError as e:
@@ -1033,10 +1182,21 @@ def r_build(st, q, body):
     if not check["ok"]:
         return {"ok": False, "errors": check["errors"]}
     t0 = time.perf_counter()
+    lod = int(body.get("lod", 0))
+    draft = bool(body.get("draft"))
+    scale = min(1.0, max(0.02, float(body.get("detail_scale", 0.25 if draft else 1.0))))
+    client = str(body.get("client") or "")
+    job = st.preview.submit(client, lambda cancel: api.build_preview_glb(
+        project.migrate(doc), base_dir=st.base_dir(body.get("path")), lod=lod, cache=st.preview_cache,
+        detail_scale=scale, cancel=cancel))
+    job.wait()
+    if job.cancelled:
+        return {"ok": False, "cancelled": True}
+    if job.error is not None:
+        raise job.error
+    data, info = job.result
     with st.lock:
-        data, info = api.build_preview_glb(project.migrate(doc), base_dir=st.base_dir(body.get("path")),
-                                           lod=int(body.get("lod", 0)))
-    info["glb"] = st.keep(data)
+        info["glb"] = st.keep(data)
     info["bytes"] = len(data)
     info["ok"] = True
     info["server_ms"] = round((time.perf_counter() - t0) * 1000, 1)
@@ -1157,6 +1317,79 @@ def zip_bytes(entries: dict[str, bytes]) -> bytes:
     return buf.getvalue()
 
 
+def _spm_slug_name(doc: dict, project_path: str | None) -> str:
+    raw = doc.get("name")
+    if isinstance(raw, str) and raw.strip():
+        return safe_slug(raw)
+    if project_path:
+        base = os.path.basename(str(project_path).replace("\\", "/").rstrip("/"))
+        stem = base[: -len(PROJECT_EXT)] if base.endswith(PROJECT_EXT) else os.path.splitext(base)[0]
+        return safe_slug(stem)
+    return "tree"
+
+
+def _tree_result_name(doc: dict) -> str:
+    """The name ``api.build`` gives the result (tree_output's name, else 'tree'), for exported file names."""
+    try:
+        from .nodes.base import REGISTRY
+
+        node = next(n for n in doc.get("graph", {}).get("nodes", []) if n.get("type") == "tree_output")
+        params = REGISTRY["tree_output"].full_params(node.get("params"))
+        return str(params.get("name") or "tree")
+    except Exception:  # noqa: BLE001 - the document was validated; fall back to its name
+        return str(doc.get("name") or "tree")
+
+
+def _same_file(a: Path | str, b: Path | str) -> bool:
+    return os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(os.path.abspath(str(b)))
+
+
+def _spm_original(st, doc: dict) -> Path:
+    """The existing original SpeedTree file a document was imported from (write-back), else ApiError 400."""
+    original = api.speedtree_original(doc)
+    if not original:
+        raise ApiError(400, "cannot write back: this project has no source.spm.original; export a new .spm instead")
+    path = st.resolve(original, must_exist=False)
+    if not path.is_file():
+        raise ApiError(400, f"cannot write back: the original SpeedTree file is missing: {original}")
+    return path
+
+
+def _existing_spm_original(st, doc: dict) -> Path | None:
+    original = api.speedtree_original(doc)
+    if not original:
+        return None
+    try:
+        path = st.resolve(original, must_exist=False)
+    except ApiError:
+        return None
+    return path if path.is_file() else None
+
+
+def _write_spm_copy(doc: dict, target: Path, base_dir: str, original: Path | None) -> tuple[dict, list[dict]]:
+    """Patch a copy of the original ``.spm`` when it exists (falling back to synthesis), else synthesize."""
+    from .spm_write import SpmWriteError
+
+    extra: list[dict] = []
+    if original is not None:
+        if _same_file(target, original):
+            raise ApiError(400, f"refusing to overwrite the original SpeedTree file {original}; use spm_write_back "
+                                "to update it, or choose another output folder")
+        try:
+            return api.export_speedtree(doc, str(target), base_dir=base_dir, write_back=True,
+                                        original=str(original), allow_overwrite=False), extra
+        except SpmWriteError as e:
+            extra.append({"node": None, "message": f"patch failed ({e}); wrote a new SpeedTree project instead"})
+    try:
+        return api.export_speedtree(doc, str(target), base_dir=base_dir, write_back=False), extra
+    except (ValueError, OSError) as e:
+        raise ApiError(400, str(e)) from None
+
+
+def _report_warnings(report: dict) -> list[dict]:
+    return [{"node": None, "message": str(w)} for w in report.get("warnings", [])]
+
+
 def r_export(st, q, body):
     doc = body.get("doc")
     check = api.validate(doc)
@@ -1164,6 +1397,15 @@ def r_export(st, q, body):
         raise ApiError(400, "the document has errors", {"errors": check["errors"]})
     doc = project.migrate(doc)
     fmts = body.get("formats") or [doc.get("export", {}).get("default_format", "glb")]
+    if isinstance(fmts, str):
+        fmts = [fmts]
+    if not isinstance(fmts, list) or not all(isinstance(f, str) for f in fmts):
+        raise ApiError(400, "formats must be a list of format names")
+    fmts = list(dict.fromkeys(fmts))
+    allowed = set(api.EXPORT_FORMATS) | {"spm"}
+    unknown = [f for f in fmts if f not in allowed]
+    if unknown:
+        raise ApiError(400, f"unknown format {unknown[0]!r}; choose from {list(api.EXPORT_FORMATS) + ['spm']}")
     name = "".join(c if c.isalnum() or c in "-_" else "_" for c in (doc.get("name") or "tree")).lower()
     textures = body.get("textures", True)
     delivery = body.get("delivery") or "folder"
@@ -1185,27 +1427,83 @@ def r_export(st, q, body):
     impostor = body.get("impostor")  # None: as the output node says; true / false: include it or not
     if impostor is not None and not isinstance(impostor, bool):
         raise ApiError(400, "impostor must be true, false or left out")
+    spm_write_back = body.get("spm_write_back", False)
+    if not isinstance(spm_write_back, bool):
+        raise ApiError(400, "spm_write_back must be true or false")
+    if spm_write_back and "spm" not in fmts:
+        raise ApiError(400, 'spm_write_back needs "spm" in formats')
     more = {"fbx_via": body.get("fbx_via", "native"), "textures": textures, "atlas": atlas, "cards": cards,
             "impostor": impostor}
     try:
-        return _export(st, doc, fmts, name, base_dir, delivery, archive, body.get("out_dir"), more)
+        return _export(st, doc, fmts, name, base_dir, delivery, archive, body.get("out_dir"), more,
+                       spm_write_back=spm_write_back, project_path=body.get("path"))
     except ValueError as e:
         raise ApiError(400, str(e)) from None
 
 
-def _export(st, doc, fmts, name, base_dir, delivery, archive, out_dir, more):
+def _export(st, doc, fmts, name, base_dir, delivery, archive, out_dir, more, spm_write_back=False,
+            project_path=None):
+    mesh_fmts = [f for f in fmts if f != "spm"]
+    want_spm = "spm" in fmts
     if delivery == "folder":
         out = st.resolve(out_dir or (st.library / "exports" / name).as_posix(), must_exist=False)
-        with st.lock:
-            info = api.export(doc, fmts, str(out), base_dir=base_dir, **more)
-        return {"delivery": "folder", "out_dir": st.rel(out), "files": [st.rel(f) for f in info["files"]],
-                "warnings": info.get("warnings", [])}
+        files: list[str] = []
+        warnings: list[dict] = []
+        spm_report = None
+        spm_path: Path | None = None
+        if mesh_fmts:
+            with st.lock:
+                info = api.export(doc, mesh_fmts, str(out), base_dir=base_dir, **more)
+            files += [st.rel(f) for f in info["files"]]
+            warnings += list(info.get("warnings", []))
+        if want_spm:
+            if spm_write_back:
+                orig = _spm_original(st, doc)
+                try:
+                    spm_report = api.export_speedtree(doc, str(orig), base_dir=base_dir, write_back=True,
+                                                      allow_overwrite=True)
+                except (ValueError, OSError) as e:
+                    raise ApiError(400, str(e)) from None
+                spm_path = orig
+            else:
+                stem = _tree_result_name(doc) if mesh_fmts else _spm_slug_name(doc, project_path)
+                target = out / f"{stem}.spm"
+                spm_report, extra = _write_spm_copy(doc, target, base_dir, _existing_spm_original(st, doc))
+                warnings += extra
+                spm_path = target
+            files.append(st.rel(spm_path))
+            warnings += _report_warnings(spm_report)
+        result = {"delivery": "folder", "out_dir": st.rel(out), "files": files, "warnings": warnings}
+        if not mesh_fmts and want_spm and spm_write_back and spm_path is not None:
+            result["out_dir"] = st.rel(spm_path.parent)
+        if want_spm:
+            result["spm"] = spm_report
+        return result
     tmp_root = st.root / ".cache" / "tmp"
     tmp_root.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="export_", dir=tmp_root))
+    warnings = []
+    spm_report = None
     try:
-        with st.lock:
-            info = api.export(doc, fmts, str(tmp), base_dir=base_dir, **more)
+        if mesh_fmts:
+            with st.lock:
+                info = api.export(doc, mesh_fmts, str(tmp), base_dir=base_dir, **more)
+            warnings += list(info.get("warnings", []))
+        if want_spm:
+            stem = _tree_result_name(doc) if mesh_fmts else _spm_slug_name(doc, project_path)
+            if spm_write_back:
+                orig = _spm_original(st, doc)
+                try:
+                    spm_report = api.export_speedtree(doc, str(orig), base_dir=base_dir, write_back=True,
+                                                      allow_overwrite=True)
+                except (ValueError, OSError) as e:
+                    raise ApiError(400, str(e)) from None
+                shutil.copyfile(orig, tmp / f"{stem}.spm")
+            else:
+                spm_report, extra = _write_spm_copy(doc, tmp / f"{stem}.spm", base_dir,
+                                                    _existing_spm_original(st, doc))
+                warnings += extra
+            warnings += _report_warnings(spm_report)
         entries = {}
         for f in sorted(tmp.rglob("*")):
             if f.is_file():
@@ -1224,8 +1522,11 @@ def _export(st, doc, fmts, name, base_dir, delivery, archive, out_dir, more):
         data = zip_bytes(entries)
         files = sorted(k.rsplit("/", 1)[-1] for k in entries)
         ctype = "application/zip"
-    return {"delivery": "download", "download": st.keep(data, ctype), "filename": filename, "bytes": len(data),
-            "files": files, "warnings": info.get("warnings", [])}
+    result = {"delivery": "download", "download": st.keep(data, ctype), "filename": filename, "bytes": len(data),
+              "files": files, "warnings": warnings}
+    if want_spm:
+        result["spm"] = spm_report
+    return result
 
 
 def r_import(st, q, body):
@@ -1343,6 +1644,7 @@ ROUTES = {
     ("GET", "/api/settings"): r_settings_get,
     ("POST", "/api/settings"): r_settings_set,
     ("GET", "/api/browse"): r_browse,
+    ("POST", "/api/pick"): r_pick,
     ("GET", "/api/pbrgen"): r_pbrgen_status,
     ("GET", "/api/pbrgen/options"): r_pbrgen_options,
     ("POST", "/api/pbrgen/run"): r_pbrgen_run,
@@ -1442,9 +1744,14 @@ def make_handler(st: State):
                 self._json(e.status, {"error": str(e), **e.extra})
             except (ValueError, KeyError, project.ProjectError) as e:
                 self._json(400, {"error": f"{type(e).__name__}: {e}"})
+            except ConnectionError:
+                return  # the page aborted the request (a superseded preview build): nobody is listening
             except Exception as e:  # noqa: BLE001 - report, keep serving
                 traceback.print_exc()
-                self._json(500, {"error": f"{type(e).__name__}: {e}"})
+                try:
+                    self._json(500, {"error": f"{type(e).__name__}: {e}"})
+                except ConnectionError:
+                    pass
 
         def _feedback(self):
             try:

@@ -333,3 +333,13 @@ overwrote each other's rows). Rebuilt again after the Firecrawl MCP addenda (sam
 | vegetation-shaders | Unity Graphics, URP Shader Graph MotionVectorPass.hlsl (6000.6/staging) | <https://github.com/Unity-Technologies/Graphics/blob/6000.6/staging/Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/MotionVectorPass.hlsl> | 2026-12-04 |
 | vegetation-shaders | Unity Graphics, URP SpeedTree8.shader (6000.6/staging) | <https://github.com/Unity-Technologies/Graphics/blob/6000.6/staging/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8.shader> | 2026-12-04 |
 | vegetation-shaders | Unity Graphics, core ShaderLibrary/API/D3D11.hlsl (master) | <https://github.com/Unity-Technologies/Graphics/blob/master/Packages/com.unity.render-pipelines.core/ShaderLibrary/API/D3D11.hlsl> | 2026-12-04 |
+| speedtree-modeler-10 | SpeedTree Modeler 10 docs, generator types | <https://docs.unity.com/en-us/speedtree-modeler/10/generator-types> | 2026-12-16 |
+| speedtree-modeler-10 | SpeedTree Modeler 10 docs, generation properties | <https://docs.unity.com/en-us/speedtree-modeler/10/generation-properties> | 2026-12-16 |
+| speedtree-modeler-10 | SpeedTree Modeler 10 docs, frond generator | <https://docs.unity.com/en-us/speedtree-modeler/10/frond-generator> | 2026-12-16 |
+| speedtree-modeler-10 | SpeedTree Modeler 10 docs, seasons | <https://docs.unity.com/en-us/speedtree-modeler/10/seasons> | 2026-12-16 |
+| speedtree-modeler-10 | SpeedTree Modeler 10 docs, wind | <https://docs.unity.com/en-us/speedtree-modeler/10/wind> | 2026-12-16 |
+| speedtree-modeler-10 | SpeedTree Modeler 10 docs, level of detail | <https://docs.unity.com/en-us/speedtree-modeler/10/level-of-detail> | 2026-12-16 |
+| speedtree-modeler-10 | SpeedTree Modeler 10 docs, create/open/save files | <https://docs.unity.com/en-us/speedtree-modeler/10/create-open-or-save-files> | 2026-12-16 |
+| speedtree-modeler-10 | SpeedTree Runtime SDK 10, how to use | <https://docs.unity.com/en-us/speedtree-runtime-sdk/10/how-to-use-this-sdk> | 2026-12-16 |
+| speedtree-modeler-10 | Community .spm parser notes (dcc-mcp-speedtree) | <https://github.com/dcc-mcp/dcc-mcp-speedtree/blob/main/docs/node-authoring.md> | 2026-12-16 |
+| speedtree-modeler-10 | Local SpeedTree Modeler v10.2.1 install templates and presets (examined read-only) | `G:\Tools\SpeedTree\SpeedTree Modeler v10.2.1` | 2026-12-16 |

@@ -49,9 +49,10 @@ The editor shows a small curve widget for curve values. This one mechanism repla
 | `trunk` | — | skeleton | `count` (stems from the ground), `length`, `base_radius`, `tip_radius_ratio`, `segments`, `lean_angle`, `lean_direction`, `wobble`, `wobble_frequency`, `flare` (root flare amount and height), `spread` (multi-stem) |
 | `branches` | skeleton | skeleton | `select` (`newest_level` / level n / all), `placement` (`spiral` golden angle, `alternate`, `opposite`, `whorled` + `per_whorl`, `random`), `count` or `density` (per meter), `range` (start, end on the parent, 0–1), `angle` (from parent), `roll_jitter`, `length` (absolute + `length_of_parent` fraction), `radius_ratio` or pipe rule, `up_bend`, `gravity`, `wobble`, `segments`, `min_radius` (drops thinner stems), `split_tip` (fork at the end) |
 | `space_colonization` | skeleton, volume | skeleton | `attractors`, `step` (segment length D), `influence_radius` and `kill_radius` as multiples of D, `bias` (optional direction), `max_iterations`, `start_from` (tips of a level), `grow_radius_by` (pipe exponent) — Runions et al. 2007 |
+| `lsystem` | — | skeleton | `grammar` (`binary_tree`, `fern`, `bush`, `custom`), `axiom` and `rules` (`SYMBOL=replacement`, newline or `;` separated, for `custom`), `iterations`, `angle`, `length`, `length_decay`, `base_radius`, `radius_scale`, `tip_radius_ratio`, `angle_jitter`, `up_bend`, `wobble`, `wobble_frequency` — 3D turtle (Lindenmayer 1968; Prusinkiewicz & Lindenmayer 1990) |
 | `volume_shape` | — | volume | `shape`, `size`, `center`, `profile` curve (radius by height) |
 
-Later (roadmap): `lsystem` (axiom, rules, turtle angles), `growth_sim` (light competition, shedding; Palubicki 2009).
+Later (roadmap): `growth_sim` (light competition, shedding; Palubicki 2009).
 
 ## Modifiers (skeleton → skeleton)
 
@@ -61,19 +62,25 @@ Later (roadmap): `lsystem` (axiom, rules, turtle angles), `growth_sim` (light co
 | `prune` | `keep_inside` volume (optional input), `min_radius`, `max_level`, `knockout` (random fraction), `select` |
 | `radius_rule` | `exponent` (pipe model, 2–3, default 2.3; tune visually, no measured tree value found), `min_tip_radius`, `taper` curve, `flare` — rebuilds radii from tips to root |
 | `wobble` | `amount`, `frequency`, `select` — seeded noise along stems |
+| `stem_fork` | `select`, `at` (0–1 along the stem), `count` (2–8 limbs), `angle`, `length_ratio` (of the removed top), `decay` and `repeat` (extra fork levels), `radius_exponent` (limb base radius = cut radius × count^(-1/exponent), pipe continuity), `tip_radius_ratio`, `up_bend`, `gravity`, `twist`, `wobble`, `segments` — cuts the stem and grows co-dominant limbs |
 
 ## Foliage
 
 | Node | In | Out | Main params |
 | --- | --- | --- | --- |
-| `leaves` (placement `random` uses a low-discrepancy sequence, so density changes do not reshuffle the leaves) | skeleton | foliage | `select` (levels), `count` per stem or `density`, `range`, `placement` (as `branches`), `size` + variance, `orientation` (`follow_stem`, `face_up`, `face_out`), `tilt`, `atlas_variants` (weights), `tip_cluster` |
+| `leaves` (placement `random` uses a low-discrepancy sequence, so density changes do not reshuffle the leaves) | skeleton | foliage | `select` (levels), `count` per stem or `density`, `range`, `placement` (as `branches`), `size` + variance, `orientation` (`follow_stem`, `face_up`, `face_out`), `tilt`, `atlas_variants` (weights), `tip_cluster`, `source_node` (only stems grown by that node id) |
+| `fronds` | skeleton, foliage (optional) | foliage | `select`, `style` (`pairs` = paired leaflet cards, `spine` = one whole card per stem stretched along it and bent with it, like a SpeedTree frond; then `size` multiplies the stem length), `pairs` per stem, `range`, `size` + variance, `angle`, `angle_jitter`, `droop`, `tip_leaf`, `atlas_variants`, `source_node` (only stems grown by that node id) - combines with an input foliage |
+| `fins` | skeleton, foliage (optional) | foliage | `select`, `count` per stem, `range`, `size` + variance, `angle`, `atlas_variants` - flat fin/frill cards laid along a stem with their length axis along the stem tangent (SpeedTree Fin); combines with an input foliage |
+| `decals` | skeleton, foliage (optional) | foliage | `select`, `count` per stem, `range`, `size` + variance, `tilt`, `atlas_variants` - cards lying tangent to the bark with their normal pointing outward (moss, lichen, broken bark patches; SpeedTree Decal); combines with an input foliage |
 
 ## Meshers
 
 | Node | In | Out | Main params |
 | --- | --- | --- | --- |
-| `bark_mesher` | skeleton, material | mesh | `radial_segments_min/max` (by radius), `length_resolution` (rings per meter), `caps`, `uv_tiles_around` (0 = auto from the radius and the material's `tile_size_m`, or an integer), `uv_offset_jitter`, `lod_stem_power` |
-| `leaf_mesher` | foliage, material, mesh (optional custom card) | mesh | `card` (`quad`, `cross`, `custom`), `pivot` (`base`, `center`), `normals` (`flat`, `crown`) + `crown_amount`, `cluster_below` (LOD detail under which leaves merge into card clusters), leaf shaping (see below). Two-sidedness is a material setting. |
+| `bark_mesher` | skeleton, material | mesh | `radial_segments_min/max` (by radius), `length_resolution` (rings per meter), `caps`, `uv_tiles_around` (0 = auto from the radius and the material's `tile_size_m`, or an integer), `uv_offset_jitter`, `lod_stem_power`, `levels` (comma-separated skeleton levels to mesh, empty = all; lets several bark materials share one skeleton) |
+| `leaf_mesher` | foliage, material, mesh (optional custom card) | mesh | `card` (`quad`, `cross`, `custom`), `pivot` (`base`, `center`), `normals` (`flat`, `crown`) + `crown_amount`, `bend_along_stem` (bend custom cards along the stem they grow on, like a SpeedTree frond), `cluster_below` (LOD detail under which leaves merge into card clusters), leaf shaping (see below). Two-sidedness is a material setting. |
+| `cap` | skeleton, material (optional) | mesh | `select` (stem level), `size` (radius multiplier of the stem tip), `height`, `lip_height`, `lip_thickness`, `slope`, `segments` - dome/collar closing selected stem tips (SpeedTree Cap) |
+| `knots` | skeleton, material (optional) | mesh | `select`, `count` per stem, `range`, `size` (radius multiplier of the local stem), `height`, `segments` - rounded burls/knot bumps along selected stems (SpeedTree Knot) |
 
 Leaf shaping (`quad` and `cross` cards; `custom` meshes are untouched). With every default the flat 4-vertex card is written exactly as before.
 

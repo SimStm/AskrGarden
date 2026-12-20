@@ -20,7 +20,8 @@ O comando é o `askrgarden-cli` (`askrgarden-cli.exe` no Windows), o programa de
 | [`build`](#build) | gera a árvore e mostra os números |
 | [`export`](#export) | gera a árvore e grava os arquivos |
 | [`engine-package`](#engine-package) | instala o pacote de suporte de Unity / Godot / Unreal num projeto ou pasta, ou salva como zip |
-| [`import`](#import) | mostra o que há numa malha, num manifesto do PBRGenerator ou num pacote de texturas (.pbrpack, .zip) |
+| [`import`](#import) | inspeciona uma malha, um manifesto do PBRGenerator ou um pacote de texturas (.pbrpack, .zip), ou converte um arquivo do SpeedTree (.spm, .stt) |
+| [`spm-patch`](#spm-patch) | grava as edições de um projeto importado de volta no arquivo .spm do SpeedTree |
 | [`pack-textures`](#pack-textures) | grava um .pbrpack a partir de um manifesto do PBRGenerator e dos mapas que ele lista |
 | [`pbrgen`](#pbrgen) | mostra onde o PBRGenerator (PBrokkR) foi encontrado e a sua versão (saída 1: não encontrado) |
 | [`make-textures`](#make-textures) | cria um conjunto de texturas PBR a partir de uma imagem com o PBRGenerator |
@@ -42,13 +43,13 @@ Grava um projeto a partir de um preset.
 **Uso**
 
 ```text
-askrgarden-cli new [-h] [--preset {acacia_umbrella,araucaria,bald_cypress,bamboo_clump,banana_plant,baobab,beech,birch,broadleaf,bush,cedar_of_lebanon,cherry_blossom,coconut_palm,colonized,cone_topiary,conifer,date_palm_small,dead_snag,dragon_tree,embauba,english_oak,eucalyptus,giant_sequoia,italian_cypress,italian_stone_pine,jabuticaba,jacaranda,joshua_tree,larch,lombardy_poplar,mango,mangrove,maple_autumn,norway_spruce,olive,round_boxwood_ball,royal_palm,rubber_tree_kapok,scots_pine,silver_birch,spiral_or_cloud_topiary,square_hedge_block,strangler_fig,weeping_willow,wild_bush,yellow_ipe}] [--name NAME] [--seed SEED] [--force] path
+askrgarden-cli new [-h] [--preset {acacia_umbrella,araucaria,bald_cypress,bamboo_clump,banana_plant,baobab,beech,birch,broadleaf,bush,cedar_of_lebanon,cherry_blossom,coconut_palm,colonized,cone_topiary,conifer,date_palm_small,dead_snag,dragon_tree,embauba,english_oak,eucalyptus,fern,forked_oak,giant_sequoia,grass_tuft,italian_cypress,italian_stone_pine,jabuticaba,jacaranda,joshua_tree,larch,lombardy_poplar,mango,mangrove,maple_autumn,norway_spruce,olive,round_boxwood_ball,royal_palm,rubber_tree_kapok,scots_pine,silver_birch,spiral_or_cloud_topiary,square_hedge_block,strangler_fig,weeping_willow,wild_bush,yellow_ipe}] [--name NAME] [--seed SEED] [--force] path
 ```
 
 | Argumento | Padrão | Opções | O que faz |
 | --- | --- | --- | --- |
 | `path` (obrigatório) | — | — | arquivo de projeto a gravar (`.treegen.json`) |
-| `--preset` | `broadleaf` | 46 … |  |
+| `--preset` | `broadleaf` | 49 … |  |
 | `--name` | — | — |  |
 | `--seed` | — | — |  |
 | `--force` | — | — |  |
@@ -133,15 +134,16 @@ Gera a árvore e grava os arquivos.
 **Uso**
 
 ```text
-askrgarden-cli export [-h] [-f FORMAT] [--all-formats] [-o OUT] [--impostor] [--fbx-via {native,blender}] [--no-textures] [--atlas] [--cards N] [--card-px CARD_PX] [--card-back {mirror,render}] [--cards-only] path
+askrgarden-cli export [-h] [-f FORMAT] [--all-formats] [-o OUT] [--spm-write-back] [--impostor] [--fbx-via {native,blender}] [--no-textures] [--atlas] [--cards N] [--card-px CARD_PX] [--card-back {mirror,render}] [--cards-only] path
 ```
 
 | Argumento | Padrão | Opções | O que faz |
 | --- | --- | --- | --- |
 | `path` (obrigatório) | — | — | arquivo de projeto a exportar |
-| `-f`, `--format` | — | — | glb, gltf, fbx, obj, usda (separados por vírgula) |
+| `-f`, `--format` | — | — | glb, gltf, fbx, obj, usda, spm (separados por vírgula) |
 | `--all-formats` | — | — |  |
 | `-o`, `--out` | — | — | pasta de saída (padrão out/exports/&lt;nome&gt;) |
+| `--spm-write-back` | — | — | com -f spm: grava as mudanças de volta no arquivo .spm original do SpeedTree |
 | `--impostor` | — | — | gera o impostor mesmo que o tree_output esteja com ele desligado |
 | `--fbx-via` | `native` | `native`, `blender` |  |
 | `--no-textures` | — | — | não grava texturas; os materiais ficam só com os fatores (o impostor fica de fora) |
@@ -158,6 +160,8 @@ askrgarden-cli export out/oak.treegen.json -f glb,fbx -o out/oak
 askrgarden-cli export out/oak.treegen.json --all-formats --impostor
 askrgarden-cli export out/oak.treegen.json --atlas
 askrgarden-cli export out/grass.treegen.json -f glb --cards 2 --card-px 512 --cards-only
+askrgarden-cli export out/tree.treegen.json -f spm -o out/tree
+askrgarden-cli export out/tree.treegen.json -f spm --spm-write-back
 ```
 
 ## `engine-package` {#engine-package}
@@ -187,19 +191,21 @@ askrgarden-cli engine-package godot out/packages --zip
 
 ## `import` {#import}
 
-Mostra o que há numa malha, num manifesto do PBRGenerator ou num pacote de texturas (.pbrpack, .zip).
+Inspeciona uma malha, um manifesto do PBRGenerator ou um pacote de texturas (.pbrpack, .zip), ou converte um arquivo do SpeedTree (.spm, .stt).
 
 **Uso**
 
 ```text
-askrgarden-cli import [-h] [--project PROJECT] [--extract DIR] path
+askrgarden-cli import [-h] [--project PROJECT] [--extract DIR] [-o OUT] [--scale SCALE] path
 ```
 
 | Argumento | Padrão | Opções | O que faz |
 | --- | --- | --- | --- |
-| `path` (obrigatório) | — | — | uma malha (GLB, glTF, OBJ, FBX), um `<prefixo>_manifest.json` ou um pacote de texturas |
+| `path` (obrigatório) | — | — | uma malha (GLB, glTF, OBJ, FBX), um `<prefixo>_manifest.json`, um pacote de texturas ou um arquivo do SpeedTree `.spm`/`.stt` |
 | `--project` | — | — | arquivo de projeto a que os caminhos do manifesto se referem |
 | `--extract` `DIR` | — | — | pacote de texturas: descompacta em DIR/&lt;nome do pacote&gt; e mostra os parâmetros do pbr_material, em vez de só descrevê-lo |
+| `-o`, `--out` | — | — | SpeedTree .spm/.stt: grava o projeto .treegen.json convertido neste caminho (as texturas e malhas referenciadas são copiadas para &lt;nome&gt;_textures/ e &lt;nome&gt;_meshes/ ao lado) |
+| `--scale` | — | — | só para SpeedTree: fator de unidade para metros (padrão 0.3048) |
 
 **Exemplos**
 
@@ -207,6 +213,31 @@ askrgarden-cli import [-h] [--project PROJECT] [--extract DIR] path
 askrgarden-cli import some_mesh.fbx
 askrgarden-cli import bark_manifest.json
 askrgarden-cli import bark.pbrpack --extract textures
+askrgarden-cli import tree.spm -o out/tree.treegen.json
+```
+
+## `spm-patch` {#spm-patch}
+
+Grava as edições de um projeto importado de volta no arquivo .spm do SpeedTree.
+
+**Uso**
+
+```text
+askrgarden-cli spm-patch [-h] [-o OUT] [--in-place] original project
+```
+
+| Argumento | Padrão | Opções | O que faz |
+| --- | --- | --- | --- |
+| `original` (obrigatório) | — | — | arquivo .spm do SpeedTree de onde o projeto foi convertido |
+| `project` (obrigatório) | — | — | projeto do AskrGarden (.treegen.json) convertido a partir desse arquivo |
+| `-o`, `--out` | — | — | arquivo .spm de saída (padrão &lt;pasta do projeto&gt;/&lt;nome do projeto&gt;_speedtree.spm) |
+| `--in-place` | — | — | sobrescreve ORIGINAL.spm em vez de gravar uma cópia |
+
+**Exemplos**
+
+```sh
+askrgarden-cli spm-patch tree.spm out/tree.treegen.json -o out/tree_edited.spm
+askrgarden-cli spm-patch tree.spm out/tree.treegen.json --in-place
 ```
 
 ## `pack-textures` {#pack-textures}
@@ -345,11 +376,11 @@ askrgarden-cli serve [-h] [--host HOST] [--port PORT] [--root ROOT] [--library L
 | --- | --- | --- | --- |
 | `--host` | `127.0.0.1` | — |  |
 | `--port` | `8770` | — |  |
-| `--root` | — | — | app folder (examples, bundled textures; default: the folder AskrGarden runs from) *(texto em inglês: falta tradução)* |
+| `--root` | — | — | pasta do app (exemplos, texturas que vêm junto; padrão: a pasta de onde o AskrGarden roda) |
 | `--library` | — | — | pasta das árvores salvas e das exportações (padrão: a configuração salva, senão Documentos/AskrGarden) |
 | `--open` | — | — | abre o navegador |
 | `--app` | — | — | abre o editor numa janela de aplicativo (Edge ou Chrome --app); se não houver, usa o navegador |
-| `--exit-when-closed` | — | — | stop the server once the editor page is closed (what the askrgarden program does) *(texto em inglês: falta tradução)* |
+| `--exit-when-closed` | — | — | para o servidor quando a página do editor fecha (o que o programa askrgarden faz) |
 
 **Exemplos**
 

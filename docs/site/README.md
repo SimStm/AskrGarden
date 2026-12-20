@@ -1,24 +1,19 @@
 # AskrGarden documentation site
 
-The user documentation of AskrGarden, built with [VitePress](https://vitepress.dev) 1.6.4. English pages sit at the
-root of this folder; Brazilian Portuguese pages sit in `pt-BR/` with the **same file tree**.
+Use Node.js 22.23.4 or later. Run these commands in this directory.
 
-Nothing is installed globally: `node_modules/` stays in this folder and npm's cache goes to the repository's
-`.cache/npm`.
+~~~sh
+npm ci
+npm run docs:dev
+npm run build:forge
+npm run docs:preview
+~~~
 
-## Run and build
-
-```powershell
-cd docs/site
-npm install --cache ../../.cache/npm
-npm run docs:dev        # local preview with live reload
-npm run docs:build      # checks the two locales, then builds into .vitepress/dist
-npm run docs:preview    # serves the built site
-```
-
-`npm run check` (also run before every build) compares each English page with its `pt-BR/` twin: the page must
-exist in both, with the same number of h2/h3 headings and code blocks and the same images. Keep headings' explicit
-ids (`## Title {#id}`) identical in both languages so links and anchors work in both.
+Open /askrgarden/docs/ or /askrgarden/docs/pt-br/ on the local server. Both build commands
+(`docs:build` and `build:forge`) run locale checks and render Astro Starlight into `dist/`.
+Edit the English Markdown here and the corresponding pages in `pt-BR/`. The preparation
+script adapts reference headings, links and callouts into the ignored `src/content/docs/` tree.
+Run it again after editing Markdown. Keep explicit heading IDs identical across languages.
 
 ## Generated pages and pictures
 
@@ -45,4 +40,4 @@ with `--impostor --cards 3 --card-px 384`.
 - Short sentences, plain words, no marketing. Say when something has not been checked (an engine shader never run).
 - Editor labels must match the editor (`web/src/i18n.ts` and the node registry) in each language.
 - Code, file names and ids stay in English in both languages.
-- Add a page in both languages and add its id to `pages` in both label sets of `.vitepress/config.mts`.
+- Add pages in both languages. The sidebar discovers pages in existing section directories automatically.

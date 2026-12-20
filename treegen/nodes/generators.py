@@ -9,7 +9,7 @@ user exponent.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -541,4 +541,277 @@ register(NodeSpec(
               help=H("Radius of the finest twigs, meters.", "Raio dos galhos mais finos, em metros.")),
     ],
     evaluate=eval_space_colonization,
+))
+
+
+# ---- L-systems (turtle graph grammar) ----------------------------------------------------------------------------
+
+LSYSTEM_GRAMMARS = ("binary_tree", "fern", "bush", "custom")
+LSYSTEM_BUILTINS = {
+    "binary_tree": {"axiom": "F", "rules": "F=FF+[+F-F-F]-[-F+F+F]", "angle": 25.0},
+    "fern": {"axiom": "X", "rules": "F=FF\nX=F+[[X]-X]-F[-FX]+X", "angle": 25.0},
+    "bush": {"axiom": "F", "rules": "F=FF-[-F+F+F]+[+F-F-F]", "angle": 22.5},
+}
+MAX_LSYSTEM_CHARS = 400_000
+
+
+def _parse_lsystem_rules(text: str) -> dict[str, str]:
+    rules: dict[str, str] = {}
+    for line in (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        for piece in line.split(";"):
+            piece = piece.strip()
+            if not piece or "=" not in piece:
+                continue
+            sym, rep = piece.split("=", 1)
+            sym = sym.strip()
+            if sym:
+                rules[sym] = rep.strip()  # later rule for the same symbol wins
+    return rules
+
+
+def _expand_lsystem(axiom: str, rules: dict[str, str], iterations: int) -> tuple[str, bool]:
+    """Parallel rewriting; returns (expanded string, stopped_early)."""
+    cur = axiom
+    stopped = False
+    for _ in range(max(0, int(iterations))):
+        pieces: list[str] = []
+        total = 0
+        for ch in cur:
+            rep = rules.get(ch, ch)
+            total += len(rep)
+            if total > MAX_LSYSTEM_CHARS:
+                stopped = True
+                break
+            pieces.append(rep)
+        if stopped:
+            break
+        cur = "".join(pieces)
+    return cur, stopped
+
+
+def _turtle_yaw(h, u, l, ang):
+    return normalize(rotate(h, u, ang)), u, normalize(rotate(l, u, ang))
+
+
+def _turtle_pitch(h, u, l, ang):
+    return normalize(rotate(h, l, ang)), normalize(rotate(u, l, ang)), l
+
+
+def _turtle_roll(h, u, l, ang):
+    return h, normalize(rotate(u, h, ang)), normalize(rotate(l, h, ang))
+
+
+def _lsystem_bend_wobble(pts: np.ndarray, up_bend: float, wobble: float, wobble_freq: float,
+                         rng: np.random.Generator) -> np.ndarray:
+    """Bend an existing turtle polyline toward +Y and add sideways wobble, keeping segment lengths."""
+    nseg = len(pts) - 1
+    if nseg < 1:
+        return pts
+    seg = np.diff(pts, axis=0)
+    lens = np.linalg.norm(seg, axis=1)
+    d = normalize(seg[0]) if lens[0] > 0 else UP.copy()
+    if float(np.linalg.norm(d)) < 0.5:
+        d = UP.copy()
+    side = normalize(np.cross(d, UP)) if abs(d[1]) < 0.999 else np.array([1.0, 0.0, 0.0])
+    if float(np.linalg.norm(side)) < 0.5:
+        side = np.array([1.0, 0.0, 0.0])
+    side2 = np.cross(d, side)
+    t = np.linspace(0.0, 1.0, nseg + 1)
+    total = float(lens.sum())
+    freq = wobble_freq * max(total, 0.01)
+    if wobble != 0:
+        n1 = smooth_noise(rng, t, freq)
+        n2 = smooth_noise(rng, t, freq)
+    else:
+        n1 = np.zeros(nseg + 1)
+        n2 = np.zeros(nseg + 1)
+    bend_step = np.radians(up_bend) / nseg
+    out = [pts[0]]
+    for k in range(nseg):
+        if bend_step != 0:
+            axis = cross3(d, UP)
+            s = float(np.sqrt(axis @ axis))
+            if s > 1e-6:
+                angle_to_up = np.arccos(np.clip(d[1], -1.0, 1.0))
+                a = min(bend_step, angle_to_up) if bend_step > 0 else max(bend_step, -(np.pi - angle_to_up))
+                d = unit(rotate(d, axis / s, a))
+        wob = d + wobble * (n1[k + 1] * side + n2[k + 1] * side2)
+        dd = unit(wob)
+        if float(np.sqrt(dd @ dd)) < 0.5:
+            dd = d
+        out.append(out[-1] + dd * lens[k])
+    return np.array(out)
+
+
+def eval_lsystem(ctx, inputs, p):
+    grammar = p["grammar"]
+    if grammar == "custom":
+        axiom = p["axiom"] or ""
+        rules_text = p["rules"] or ""
+    else:
+        builtin = LSYSTEM_BUILTINS.get(grammar, LSYSTEM_BUILTINS["binary_tree"])
+        axiom = builtin["axiom"]
+        rules_text = builtin["rules"]
+    rules = _parse_lsystem_rules(rules_text)
+    expanded, stopped = _expand_lsystem(axiom, rules, int(p["iterations"]))
+    if stopped:
+        ctx.warn(f"L-system expansion stopped early: over {MAX_LSYSTEM_CHARS} characters")
+    if "F" not in expanded and "G" not in expanded:
+        ctx.warn("the expanded L-system has no F to draw")
+        return {"skeleton": Skeleton()}
+
+    length = float(p["length"])
+    decay = float(p["length_decay"])
+    angle = np.radians(float(p["angle"]))
+    jitter = float(p["angle_jitter"])
+    jrng = R.stream(ctx.seed, 300_001)
+
+    pos = np.zeros(3)
+    h = np.array([0.0, 1.0, 0.0])
+    u = np.array([0.0, 0.0, 1.0])
+    l = cross3(u, h)
+    records: list[dict] = [{"parent": -1, "attach": 0, "level": 0, "points": [pos.copy()]}]
+    active = 0
+    stack: list[tuple] = []
+    for ch in expanded:
+        if ch in ("F", "G"):
+            rec = records[active]
+            step = length * (decay ** rec["level"])
+            pos = pos + h * step
+            rec["points"].append(pos.copy())
+        elif ch == "f":
+            step = length * (decay ** records[active]["level"])
+            pos = pos + h * step
+        elif ch == "+" or ch == "-":
+            delta = angle + (float(jrng.uniform(-jitter, jitter)) if jitter > 0 else 0.0)
+            h, u, l = _turtle_yaw(h, u, l, delta if ch == "+" else -delta)
+        elif ch == "&":
+            h, u, l = _turtle_pitch(h, u, l, angle)
+        elif ch == "^":
+            h, u, l = _turtle_pitch(h, u, l, -angle)
+        elif ch == "/":
+            h, u, l = _turtle_roll(h, u, l, angle)
+        elif ch == "\\":
+            h, u, l = _turtle_roll(h, u, l, -angle)
+        elif ch == "|":
+            h, u, l = _turtle_yaw(h, u, l, np.pi)
+        elif ch == "[":
+            stack.append((pos.copy(), h.copy(), u.copy(), l.copy(), active))
+            prec = records[active]
+            attach = len(prec["points"]) - 1
+            child = {"parent": active, "attach": attach, "level": prec["level"] + 1,
+                     "points": [prec["points"][attach].copy()]}
+            records.append(child)
+            active = len(records) - 1
+        elif ch == "]":
+            if stack:
+                pos, h, u, l, active = stack.pop()
+        # any other symbol is a non-drawing variable: ignored
+
+    kept = [len(rec["points"]) >= 2 for rec in records]
+    stems: list[Stem] = []
+    remap: dict[int, int] = {}
+    base_r = float(p["base_radius"])
+    radius_scale = float(p["radius_scale"])
+    tip_ratio = float(p["tip_radius_ratio"])
+    for rid, rec in enumerate(records):
+        if not kept[rid]:
+            continue
+        parent = rec["parent"]
+        attach = rec["attach"]
+        while parent >= 0 and not kept[parent]:
+            attach = records[parent]["attach"]
+            parent = records[parent]["parent"]
+        parent_index = remap[parent] if parent >= 0 else -1
+        pts = np.array(rec["points"], float)
+        arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+        total = float(arc[-1])
+        t = arc / total if total > 0 else np.linspace(0.0, 1.0, len(pts))
+        level = int(rec["level"])
+        base = base_r * (radius_scale ** level)
+        radii = _taper(len(pts), base, tip_ratio, t)
+        if parent_index >= 0:
+            parent_pts = stems[parent_index].points
+            parc = stems[parent_index].arc()
+            ptot = float(parc[-1])
+            ai = min(max(int(attach), 0), len(parent_pts) - 1)
+            parent_t = float(parc[ai] / ptot) if ptot > 0 else 0.0
+        else:
+            parent_t = 0.0
+        index = len(stems)
+        stems.append(Stem(pts, radii, parent_index, level, parent_t, R.sub_seed(ctx.seed, index), ctx.node_id))
+        remap[rid] = index
+
+    skel = Skeleton(tuple(stems))
+    up_bend = float(p["up_bend"])
+    wobble = float(p["wobble"])
+    if up_bend != 0 or wobble != 0:
+        modified = []
+        wobble_freq = float(p["wobble_frequency"])
+        for idx, s in enumerate(stems):
+            srng = R.stream(ctx.seed, 700_001, idx)
+            pts = _lsystem_bend_wobble(s.points, up_bend, wobble, wobble_freq, srng)
+            modified.append(replace(s, points=pts))
+        skel = Skeleton(tuple(modified)).reattach(skel)
+    return {"skeleton": skel}
+
+
+register(NodeSpec(
+    type="lsystem", category="generators",
+    label=H("L-system", "Sistema-L"),
+    help=H("Grows a branching plant from a Lindenmayer system (L-system) turtle: ferns, bushes and branching trees. "
+           "Symbols: F/G draw a step, f moves without drawing, + - turn, & ^ pitch, / \\ roll, | turns around, "
+           "[ ] start and end a branch; other letters are ignored. Based on Prusinkiewicz & Lindenmayer, "
+           "The Algorithmic Beauty of Plants (1990).",
+           "Cresce uma planta ramificada a partir de um sistema de Lindenmayer (L-system) com tartaruga: "
+           "samambaias, arbustos e árvores ramificadas. Símbolos: F/G desenham um passo, f anda sem desenhar, "
+           "+ - giram, & ^ inclinam, / \\ rolam, | vira 180°, [ ] iniciam e terminam um ramo; outras letras são "
+           "ignoradas. Baseado em Prusinkiewicz & Lindenmayer, The Algorithmic Beauty of Plants (1990)."),
+    inputs=[],
+    outputs=[Port("skeleton", "skeleton",
+                  help=H("The stems drawn by the turtle.", "Os caules desenhados pela tartaruga."))],
+    params=[
+        Param("grammar", "enum", "binary_tree", options=LSYSTEM_GRAMMARS, label=H("Grammar", "Gramática"),
+              help=H("Built-in grammar (binary_tree, fern, bush) or custom (uses axiom and rules).",
+                     "Gramática pronta (binary_tree, fern, bush) ou custom (usa axioma e regras).")),
+        Param("axiom", "string", "F", label=H("Axiom", "Axioma"),
+              help=H("Starting string, used when grammar is custom.",
+                     "Texto inicial, usado quando a gramática é custom.")),
+        Param("rules", "string", "F=FF+[+F-F-F]-[-F+F+F]", label=H("Rules", "Regras"),
+              help=H("Used when grammar is custom: SYMBOL=REPLACEMENT rules separated by newlines or semicolons; "
+                     "a later rule for the same symbol wins.",
+                     "Usado quando a gramática é custom: regras SÍMBOLO=SUBSTITUIÇÃO separadas por quebras de linha "
+                     "ou ponto e vírgula; uma regra posterior para o mesmo símbolo vence.")),
+        Param("iterations", "int", 3, min=1, max=7, label=H("Iterations", "Iterações"),
+              help=H("Rewriting steps (applies to built-in and custom grammars).",
+                     "Passos de reescrita (vale para gramáticas prontas e custom).")),
+        Param("angle", "float", 25.0, min=5, max=90, label=H("Angle", "Ângulo"),
+              help=H("Turn angle in degrees for + - & ^ / \\(applies to built-in and custom grammars).",
+                     "Ângulo de giro em graus para + - & ^ / \\(vale para gramáticas prontas e custom).")),
+        Param("length", "float", 0.5, min=0.01, max=5, label=H("Step length", "Comprimento do passo"),
+              help=H("Length of one F step at depth 0, meters.", "Comprimento de um passo F na profundidade 0, em metros.")),
+        Param("length_decay", "float", 0.85, min=0.3, max=1.0, label=H("Length decay", "Decaimento do comprimento"),
+              help=H("Step length multiplier per bracket depth: length * length_decay^depth.",
+                     "Multiplicador do comprimento por profundidade de colchete: comprimento * decaimento^profundidade.")),
+        Param("base_radius", "float", 0.03, min=0.001, max=1, label=H("Base radius", "Raio da base"),
+              help=H("Base radius of level-0 stems, meters.", "Raio da base dos caules de nível 0, em metros.")),
+        Param("radius_scale", "float", 0.65, min=0.2, max=1.0, label=H("Radius scale", "Escala do raio"),
+              help=H("Base radius of a stem at level L is base_radius * radius_scale^L (fraction of the previous "
+                     "level's base radius).",
+                     "O raio da base de um caule de nível L é base_radius * radius_scale^L (fração do raio da base "
+                     "do nível anterior).")),
+        Param("tip_radius_ratio", "float", 0.15, min=0, max=1, label=H("Tip radius", "Raio da ponta"),
+              help=H("Radius at the tip as a fraction of the stem's base.", "Raio na ponta como fração da base do caule.")),
+        Param("angle_jitter", "float", 0.0, min=0, max=45, label=H("Angle jitter", "Variação do ângulo"),
+              help=H("Random extra turn degrees per + -, seeded; 0 = pure L-system.",
+                     "Graus extras aleatórios de giro por + -, com semente; 0 = L-system puro.")),
+        Param("up_bend", "float", 0.0, min=-60, max=60, label=H("Bend up", "Curvar para cima"),
+              help=H("Total bend toward the sky along each stem, degrees; 0 = raw turtle.",
+                     "Curvatura total em direção ao céu ao longo de cada caule, em graus; 0 = tartaruga crua.")),
+        Param("wobble", "float", 0.0, min=0, max=1, label=H("Wobble", "Ondulação"),
+              help=H("How much the stems wander sideways.", "Quanto os caules ondulam para os lados.")),
+        Param("wobble_frequency", "float", 0.8, min=0, max=10, label=H("Wobble frequency", "Frequência da ondulação"),
+              help=H("Wobble waves per meter.", "Ondas de ondulação por metro.")),
+    ],
+    evaluate=eval_lsystem,
 ))

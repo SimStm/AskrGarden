@@ -117,6 +117,38 @@ const P: Record<string, ReactNode> = {
       <path d="M18.500 16l2.500 2.500-2.500 2.500" />
     </>
   ),
+  // a stem splitting into two limbs
+  stem_fork: (
+    <>
+      <path d="M12 21v-6" />
+      <path d="M12 15c-1.5-4.5-4-6.5-7.5-8" />
+      <path d="M12 15c1.5-4.5 4-6.5 7.5-8" />
+    </>
+  ),
+  // a curved frond spine with paired leaflets
+  fronds: (
+    <>
+      <path d="M4.5 20c1.5-7 5-11.5 12.5-15" />
+      <path d="M6.4 14.3l2.3 1.2M6.4 14.3l-2.3-1.2" />
+      <path d="M9.1 10.5l1.8 1.6M9.1 10.5l-1.8-1.6" />
+      <path d="M13 7.2l1.2 1.8M13 7.2l-1.2-1.8" />
+    </>
+  ),
+  // a recursive branching rule (twig)
+  lsystem: (
+    <>
+      <path d="M12 21v-6" />
+      <path d="M12 15l-4.5-4.5" />
+      <path d="M12 15l4.5-4.5" />
+      <path d="M7.5 10.5L5 7" />
+      <path d="M7.5 10.5l2-3.5" />
+      <path d="M16.5 10.5L14.5 7" />
+      <path d="M16.5 10.5L19 7" />
+      <circle cx="12" cy="15" r="1" fill="currentColor" stroke="none" />
+      <circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="16.5" cy="10.5" r="1" fill="currentColor" stroke="none" />
+    </>
+  ),
 };
 
 const FALLBACK = <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" />;

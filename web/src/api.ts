@@ -159,6 +159,30 @@ export class PbrgenRunError extends Error {
     this.log = log;
   }
 }
+/** What a file opened from another format (for example SpeedTree) reported about the conversion. */
+export type ImportedInfo = {
+  kind: string;
+  source: string;
+  report: {
+    generators?: unknown[];
+    skipped?: unknown[];
+    warnings?: string[];
+    approximations?: string[];
+  };
+};
+
+/** Body of `POST /api/pick`: the system's own open / save / choose-folder dialog. */
+export interface PickNativeOptions {
+  mode: "open" | "save" | "folder";
+  title: string;
+  /** folder to start in (full path) */
+  dir?: string;
+  /** suggested file name (save) */
+  name?: string;
+  /** file types: ".spm,.stt" style list or a single extension */
+  ext?: string;
+}
+
 export interface ExportResult {
   delivery: "folder" | "download";
   out_dir?: string;
@@ -184,6 +208,8 @@ export interface ExportOptions {
   cardBack?: boolean;
   /** true / false: export the impostor or not, whatever the output node says; left out: as the node says */
   impostor?: boolean;
+  /** with format "spm": overwrite the original SpeedTree file the tree was imported from (false / left out: new file) */
+  spm_write_back?: boolean;
 }
 
 /** What `POST /api/texpack` answers: the unpacked pack and how to bind it (paths relative to the project folder). */
@@ -200,6 +226,9 @@ export interface TexturePack {
 }
 export type PbrgenResult = TexturePack & { log: string; seconds: number; pbrgen: { version: string | null; path: string } };
 
+/** Identifies this editor tab: the server cancels its previous preview build when a new one arrives. */
+const CLIENT = Math.random().toString(36).slice(2) + Date.now().toString(36);
+
 export const api = {
   nodes: () => call<Catalog>("GET", "/api/nodes"),
   presets: () =>
@@ -209,6 +238,8 @@ export const api = {
   setLibrary: (library: string) => call<ServerSettings>("POST", "/api/settings", { library }),
   /** one folder of this computer, for the file dialogs; `ext`: the files to list ("" = folders only) */
   browse: (dir: string, ext: string) => call<Browse>("GET", "/api/browse" + q({ dir: dir || undefined, ext: ext || undefined })),
+  /** the system's own file dialog; answers `{path}` (null = cancelled) or HTTP 501 when this machine has none */
+  pickNative: (o: PickNativeOptions) => call<{ path: string | null }>("POST", "/api/pick", o),
   /** the engine support packages (unity, godot, unreal) and whether each ships in this build */
   engines: () => call<{ engines: EngineInfo[] }>("GET", "/api/engines"),
   /** install one into an engine project or folder, or write it as a zip */
@@ -261,13 +292,14 @@ export const api = {
     if (!res.ok) throw new PbrgenRunError(out.error ?? `HTTP ${res.status}`, out.log ?? "");
     return out as PbrgenResult;
   },
-  open: (path: string) => call<{ path: string; doc: TreeDoc; example?: boolean }>("GET", "/api/project" + q({ path })),
+  open: (path: string) =>
+    call<{ path: string | null; doc: TreeDoc; example?: boolean; imported?: ImportedInfo }>("GET", "/api/project" + q({ path })),
   /** `from`: the file the document came from (null: never saved). Relative file paths are rewritten when the folder changes. */
   save: (path: string, doc: TreeDoc, from: string | null) =>
     call<{ path: string; saved: boolean; rewritten: number; copied?: string[]; doc?: TreeDoc }>("POST", "/api/project", { path, doc, from }),
   validate: (doc: TreeDoc) => call<{ ok: boolean; errors: Issue[] }>("POST", "/api/validate", { doc }),
-  build: (doc: TreeDoc, path: string | null, lod: number, signal?: AbortSignal) =>
-    call<BuildInfo>("POST", "/api/build", { doc, path, lod }, signal),
+  build: (doc: TreeDoc, path: string | null, lod: number, signal?: AbortSignal, opts?: { draft?: boolean }) =>
+    call<BuildInfo>("POST", "/api/build", { doc, path, lod, draft: !!opts?.draft, client: CLIENT }, signal),
   glbUrl: (id: string) => `/api/blob/${id}`,
   /** `bake: false` reuses the cached bake (the previous one, marked stale, after an edit); `true` bakes now */
   impostor: (doc: TreeDoc, path: string | null, bake: boolean, signal?: AbortSignal) =>
@@ -285,6 +317,7 @@ export const api = {
       archive: o.archive,
       atlas: !!o.atlas && o.textures,
       impostor: o.impostor === undefined ? undefined : o.impostor && o.textures,
+      spm_write_back: !!o.spm_write_back,
       cards: o.cards && o.textures ? { planes: o.cards, px: o.cardPx ?? 512, only: !!o.cardsOnly, ...(o.cardBack ? { back: "render" } : {}) } : undefined,
     }),
   importFile: (path: string, project: string | null) =>

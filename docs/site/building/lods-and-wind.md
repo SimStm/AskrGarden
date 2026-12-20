@@ -72,6 +72,10 @@ The shading row of the preview shows one channel as grey: `R` flutter, `G` phase
 
 ![The preview showing the R channel of the vertex colour](/images/editor/wind-channel.png)
 
+Click **R** to see where leaves flutter in the wind. Click again to return to the shaded tree.
+
+<video controls muted playsinline preload="metadata" src="/askrgarden/docs/videos/wind.mp4"></video>
+
 ::: warning Plain viewers tint the tree
 glTF viewers (and Blender's default import) multiply the base colour by `COLOR_0`, where the wind data lives, so a
 tree with wind data looks dark or coloured there. For a render or a plain viewer, turn **Wind data** off. In an

@@ -22,3 +22,14 @@ Thumbs.db
 docs/site/node_modules/
 docs/site/.vitepress/dist/
 docs/site/.vitepress/cache/
+
+# Local investigation sessions and attachments
+/attachments/
+/build-activity.log
+/capture/
+/craft.json
+/feed.json
+/inbox/
+/investigation.cany/
+/pinned/
+/usage.json

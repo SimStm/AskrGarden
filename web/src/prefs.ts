@@ -12,8 +12,24 @@ export const ViewportCfg = z.object({
   view: z.enum(["persp", "front", "back", "left", "right", "top", "bottom"]).default("persp"),
   grid: z.boolean().default(true),
   shadows: z.boolean().default(true),
-  background: z.enum(["dark", "light", "sky", "studio"]).default("dark"),
+  /** "scene" = sky gradient, matte ground and soft sun shadows; the others are flat studio looks */
+  background: z.enum(["scene", "dark", "light", "sky", "studio"]).default("scene"),
   turntable: z.boolean().default(false),
+  /** scene handle shown in the preview: "" none, "sun" light direction, "wind" wind direction */
+  gizmo: z.enum(["", "sun", "wind"]).default(""),
+  /** degrees, 0 = +Z, 90 = +X */
+  sunAzimuth: z.number().default(35),
+  /** degrees above the horizon, 5..85 */
+  sunElevation: z.number().default(45),
+  sunIntensity: z.number().default(2.8),
+  /** degrees the wind blows towards, 0 = +Z, 90 = +X */
+  windDir: z.number().default(30),
+  /** 0..1 */
+  windStrength: z.number().default(0.35),
+  /** animate the tree with the wind vertex data (off, or a debug channel, keeps it still) */
+  wind: z.boolean().default(true),
+  /** the 1.8 m human figure and the height ruler beside the tree */
+  scaleFigure: z.boolean().default(true),
   blend: z.boolean().default(true),
   parallax: z.boolean().default(true),
   frames: z.boolean().default(false),
@@ -78,6 +94,10 @@ const Prefs = z.object({
   confirmUnsaved: z.boolean().default(true),
   /** wait this long after the last edit before rebuilding (ms) */
   rebuildDelay: z.number().min(0).max(2000).default(150),
+  /** show a fast low-detail draft build while editing, then the full build */
+  livePreview: z.boolean().default(true),
+  /** one-time migration flag: the old stored default background "dark" became "scene"; set once, never again */
+  sceneV2: z.boolean().default(false),
 });
 export type Prefs = z.infer<typeof Prefs>;
 
@@ -104,11 +124,23 @@ function read(): Prefs {
 }
 
 let current: Prefs = (() => {
-  const p = read();
+  let p = read();
   const oldLang = localStorage.getItem("treegen.lang"); // first version kept only the language
   if (oldLang === "en" || oldLang === "pt") {
     localStorage.removeItem("treegen.lang");
-    return { ...p, lang: oldLang };
+    p = { ...p, lang: oldLang };
+  }
+  if (!p.sceneV2) {
+    // One-time migration: the old default background was "dark", so stored previews that still have it move to the
+    // new "scene" look. The flag is saved as true, so choosing "dark" afterwards is kept on the next load.
+    const viewports: Record<string, ViewportCfg> = {};
+    for (const [id, vp] of Object.entries(p.viewports)) viewports[id] = vp.background === "dark" ? { ...vp, background: "scene" } : vp;
+    p = { ...p, sceneV2: true, viewports };
+    try {
+      localStorage.setItem(KEY, JSON.stringify(p));
+    } catch {
+      /* storage full or blocked: the migration still applies to this session */
+    }
   }
   return p;
 })();
@@ -130,7 +162,7 @@ export function setPrefs(patch: Partial<Prefs> | ((p: Prefs) => Partial<Prefs>))
 }
 
 export function resetPrefs(): void {
-  current = Prefs.parse({});
+  current = { ...Prefs.parse({}), sceneV2: true };
   localStorage.removeItem(KEY);
   listeners.forEach((l) => l());
 }

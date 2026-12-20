@@ -1,5 +1,9 @@
 # Unreal Engine
 
+[Install from GitHub and update by version](https://github.com/SimStm/AskrGarden/blob/main/engine/INSTALL.md)
+
+For releases with separate packages, get `AskrGarden-Unreal-X.Y.Z.zip` matching the exporter version. The integration uses the MIT license.
+
 ::: warning Not validated
 The Unreal materials under `engine/unreal/` are built by a Python editor script written from the Unreal Engine 5
 documentation. **It has never been run in Unreal** (roadmap `unreal-materials`, in validation). Several

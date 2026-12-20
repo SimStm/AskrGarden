@@ -5,7 +5,7 @@ run the installer (Windows, macOS) or unzip the folder anywhere.
 
 ## Download {#download}
 
-Open the [releases page](https://github.com/SimStm/TreeGenerator/releases) and pick the file for your system:
+Open the [releases page](https://github.com/SimStm/AskrGarden/releases) and pick the file for your system:
 
 | File | System |
 | --- | --- |

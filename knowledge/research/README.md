@@ -24,3 +24,4 @@ study gets a new file or a dated section.
 | [`industry-talks-second-pass.md`](./industry-talks-second-pass.md) | the studios and papers the first two passes could not reach |
 | [`impostors-kvyverse.md`](./impostors-kvyverse.md) | three.js octahedral impostor demo provided by the owner |
 | [`sources.md`](./sources.md) | every source, with access date |
+| [`speedtree-modeler-10.md`](./speedtree-modeler-10.md) | how SpeedTree Modeler 10 works, how it differs from AskrGarden, what we take |

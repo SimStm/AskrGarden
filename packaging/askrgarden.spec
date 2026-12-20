@@ -11,6 +11,7 @@
 #   python -m PyInstaller --noconfirm --clean packaging/askrgarden.spec
 # Used by .github/workflows/release.yml; see knowledge/product/desktop-release.md.
 import os
+from PyInstaller.utils.hooks import copy_metadata
 import sys
 
 ROOT = os.path.dirname(SPECPATH)  # noqa: F821 - defined by PyInstaller
@@ -19,12 +20,17 @@ if not os.path.isfile(os.path.join(ROOT, "web", "dist", "index.html")):
 
 EXCLUDES = ["bpy", "tkinter", "pytest", "_pytest", "pydoc_data", "lib2to3", "IPython", "matplotlib", "scipy", "PIL"]
 DATAS = [
+    (os.path.join(ROOT, "THIRD_PARTY_NOTICES.txt"), "."),
+    (os.path.join(ROOT, "LICENSE"), "."),
+    (os.path.join(ROOT, "SOURCE.md"), "."),
     (os.path.join(ROOT, "web", "dist"), os.path.join("web", "dist")),
     (os.path.join(ROOT, "samples"), "samples"),
     (os.path.join(ROOT, "engine"), "engine"),
     (os.path.join(ROOT, "treegen", "layouts.json"), "treegen"),
     (os.path.join(ROOT, "treegen", "schema"), os.path.join("treegen", "schema")),
 ]
+DATAS += copy_metadata("numpy")
+
 with open(os.path.join(ROOT, "treegen", "__init__.py"), encoding="utf-8") as f:
     VERSION = next(line.split('"')[1] for line in f if line.startswith("__version__"))
 ICON = {"win32": os.path.join(SPECPATH, "askrgarden.ico"),  # noqa: F821

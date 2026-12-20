@@ -31,7 +31,8 @@ order, one change bundle each. Items without priority are designed for later.
 | [`unreal-materials`](in-validation/unreal-materials/README.md) | in-validation | — | Unreal 5 materials built by a Python script from Custom-node HLSL (wind, leaves, impostor): written, never run in Unreal. |
 | [`godot-shaders`](in-validation/godot-shaders/README.md) | in-validation | — | Godot 4 shaders, wind node and import helper for wind, leaves and impostors: written, never run in Godot. |
 | [`pbrgen-integration`](in-validation/pbrgen-integration/README.md) | in-validation | — | Make textures with PBrokkR (PBRGenerator) from the editor: implemented, not yet run with the real PBrokkR. |
-| [`lsystem-node`](pending/lsystem-node/README.md) | pending | — | L-system generator node. |
+| [`lsystem-node`](done/lsystem-node/README.md) | done | — | L-system generator node: built as `lsystem` with built-in grammars and custom rules. |
+| [`spm-import`](done/spm-import/README.md) | done | — | Open SpeedTree `.spm`/`.stt` files: converted into an editable graph from the CLI, editor and MCP. |
 | [`growth-sim-node`](pending/growth-sim-node/README.md) | pending | — | Self-organizing growth node. |
 | [`bone-export`](pending/bone-export/README.md) | pending | — | Optional skeleton (bones) export for skinned wind. |
 | [`seasons`](pending/seasons/README.md) | pending | — | Season-ready leaves. |
@@ -41,5 +42,7 @@ order, one change bundle each. Items without priority are designed for later.
 | [`assembly-export`](pending/assembly-export/README.md) | pending | — | Export a tree as a base mesh plus instanced twig/leaf-cluster parts. |
 | [`photo-reference`](pending/photo-reference/README.md) | pending | — | Starting graph from tree photos: mark the tree, trace branches, fit crown/trunk/limbs (numpy only). |
 | [`photo-depth-lift`](pending/photo-depth-lift/README.md) | pending | — | Optional CPU depth model (ONNX) that gives traced limbs their 3D direction. |
-| [`stem-fork`](pending/stem-fork/README.md) | pending | — | A node that splits a stem into several co-dominant limbs (figs, oaks, acacias). |
+| [`stem-fork`](done/stem-fork/README.md) | done | — | A node that splits a stem into several co-dominant limbs (figs, oaks, acacias): built as `stem_fork`. |
 | [`stem-hand-edit`](pending/stem-hand-edit/README.md) | pending | — | Reshape a branch by dragging it in the 3D preview (a modifier node that stores hand edits). |
+| [`speedtree-spm-writeback`](done/speedtree-spm-writeback/README.md) | done | — | Write an edited tree back into a SpeedTree `.spm` file (patch the original or synthesize a new project); reopening in a licensed Modeler stays unverified. |
+| [`speedtree-import-generators`](done/speedtree-import-generators/README.md) | done | — | Map SpeedTree Cap/Knot/Fin/Decal/Mesh detail generators on import; Zone/Vine/Stitch reported with reasons. |

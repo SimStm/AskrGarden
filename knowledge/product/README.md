@@ -14,6 +14,8 @@ tags: [product, index]
 | [`node-catalog.md`](./node-catalog.md) | value types, varying params (curves), every node family |
 | [`textures-and-materials.md`](./textures-and-materials.md) | PBR slots, colour spaces, normal conventions, bark/leaf UVs, PBRGenerator |
 | [`export-and-import.md`](./export-and-import.md) | glTF, FBX route, OBJ, USD, import |
+| [`spm-import.md`](./spm-import.md) | open SpeedTree Modeler `.spm`/`.stt` files: materials, textures, embedded card meshes, generator mapping, approximations |
+| [`spm-export.md`](./spm-export.md) | write SpeedTree `.spm` files: patch the original project or synthesize a new one, from CLI, server, editor and MCP |
 | [`export-options.md`](./export-options.md) | texture atlas export (one material, UVs remapped), vegetation cards for grass and foliage |
 | [`engine-data.md`](./engine-data.md) | wind vertex layout, LOD chain, Unity |
 | [`impostors.md`](./impostors.md) | octahedral impostor bake, atlases, strip card, shaders |

@@ -102,11 +102,22 @@ Two folders, never mixed:
 API paths are relative to the app folder (confined to it) or absolute (anywhere on the computer). Documents
 themselves never hold absolute paths.
 
-- **Save / Save as / Open** use the editor's own file dialog (`web/src/components/FileDialog.tsx`,
-  `pickPath({mode: "save" | "open" | "folder"})` over `GET /api/browse`): places (library, documents, home, drives),
-  folder list, new folder, a name box that also takes a full path, replace confirmation. A tree opened from the
-  computer saves straight back to its file (Ctrl+S). File → "Open from computer…" (Ctrl+Shift+O) and the gallery
-  button open any `.treegen.json`.
+- **Open / Import / Export use the system's own file dialogs first.** `pickPath` (`web/src/components/FileDialog.tsx`)
+  calls `POST /api/pick` (the operating system's open / save / choose-folder windows via `treegen/nativepick.py`:
+  Windows ctypes, macOS osascript, Linux zenity/kdialog) and falls back to the editor's own dialog over
+  `GET /api/browse` (places, folder list, new folder, a name box, replace confirmation) when the server answers
+  HTTP 501 (no native dialog available). File → **Abrir projeto…** (`Ctrl+O`) opens the gallery, **Abrir do
+  computador…** (`Ctrl+Shift+O`) picks a `.treegen.json` with the native picker, **Importar…** opens
+  `ImportDialog.tsx` where **SpeedTree Modeler (.spm, .stt)** is picked with the native dialog (FBX, glTF, OBJ and
+  USD are shown as coming soon), and **Exportar…** (`Ctrl+E`) uses the native folder picker for the destination. A
+  tree opened from the computer saves straight back to its file (Ctrl+S).
+- **SpeedTree import:** the server converts the picked `.spm` / `.stt` (`knowledge/product/spm-import.md`), stages
+  the project and its copied textures/meshes under `<library>/Imported/<slug>/` and returns that staged file with
+  `imported: {kind: "speedtree", source, report}`; the editor loads it and shows a notice of converted, skipped and
+  warned generators.
+- **SpeedTree export:** the Export dialog lists **SpeedTree** (`spm`). For an imported tree a checkbox **Update the
+  original file** appears (off by default): off writes a new `.spm` (a patched copy of the original when it exists),
+  on overwrites the original recorded in `doc.source.spm.original` (`knowledge/product/spm-export.md`).
 - **Save tree dialog** (`web/src/components/SaveDialog.tsx`, `askSaveTree`): a new tree or an example (and "Save as"
   of a saved tree, pre-filled with its kind, category and name) files the tree as
   `<library>/<kind>/<category>/<name>.treegen.json`. Fields: name; **kind** (tree, bush, grass; guessed from the
@@ -171,6 +182,7 @@ and mesh extensions. All JSON, all through `treegen.api`:
 | `GET /api/nodes` | node catalog (ports, params with kind, group, range and varying flag, defaults, pt/en help) |
 | `GET /api/presets` | `{presets, version, root, categories}`: preset names for the New menu; `categories` maps preset → category when `treegen.presets.PRESET_CATEGORIES` exists, else `{}` |
 | `GET /api/settings` / `POST /api/settings` | `{name, version, library, library_default, library_exists, library_fixed, root, examples, settings_file}`; POST `{library}` changes the library (`""` = back to the default) |
+| `POST /api/pick` | the operating system's own file dialog (`treegen/nativepick.py`): `{mode: "open" \| "save" \| "folder", title, dir, name, ext}` → `{path}` (forward slashes, `null` = cancelled); HTTP 501 when no native dialog is available (the editor falls back to its own dialog); `ASKRGARDEN_NO_NATIVE_PICK=1` disables it (tests) |
 | `GET /api/browse?dir=&ext=` | one folder for the file dialog → `{dir, parent, missing, dirs, files, places}`; `ext` filters the files (`""` = folders only) |
 | `POST /api/reveal` | `{path}`: shows a folder in the system's file manager |
 | `POST /api/feedback` | Help > Leave your feedback, relayed to the author's feedback API (`feedback.md`); 201 `{status, id}` or `{error, detail, retry_after}` |
@@ -189,13 +201,13 @@ and mesh extensions. All JSON, all through `treegen.api`:
 | `POST /api/fs` | `{op, path, to}`; `rename` / `move` / `duplicate` only `.treegen.json` → `.treegen.json` (409 if `to` exists, parents created) → `{ok, path, from, rewritten_paths}`: relative texture, manifest and mesh paths are rewritten (`api.rebase_paths`) when the folder changes, files themselves stay; `delete` moves to `<root>/.trash/<timestamp>_<name>` → `{ok, path, trashed, from}`; `mkdir` (no dot names, no skipped folder names) → `{ok, path, created}` |
 | `GET /api/files?ext=.png,.json&project=` | files for pickers → `{files, groups, base}`: `groups` = `[{id: "project" \| "library" \| "app", files: [{path, abs}]}]` (each file once, in that order); `path` is what a document may store (relative to the project's folder) or `null` when the project cannot reach it; `abs` is the full path (previews, adopt); `files` = the flat list of the non-null `path`s |
 | `POST /api/adopt` | `{project, source}`: `source` (full path, inside the library or the app folder; a texture, mesh or `*_manifest.json`) is copied into `<project folder>/textures` or `/meshes` (a manifest with the maps it lists; `<root>/uploads/…` without a project), reusing identical files → `{path (relative to the project folder), copied}`; `copied: false` when the project could already reach it |
-| `GET /api/project?path=` / `POST /api/project` | open / save; save validates first and refuses blocking errors. Save body `{path, doc, from}`: when `from` (the file the document came from, `null` = never saved) is present and the folder changes, relative file paths are rewritten → `{path, saved, rewritten, doc?}` (`doc` only when something was rewritten) |
+| `GET /api/project?path=` / `POST /api/project` | open / save; save validates first and refuses blocking errors. A `.spm` / `.stt` path converts and stages the project with its copied textures/meshes under `<library>/Imported/<slug>/` and returns `{path (the staged `.treegen.json`), doc, imported: {kind: "speedtree", source, report}}`. Save body `{path, doc, from}`: when `from` (the file the document came from, `null` = never saved) is present and the folder changes, relative file paths are rewritten → `{path, saved, rewritten, doc?}` (`doc` only when something was rewritten) |
 | `POST /api/new` | a preset document (`{preset}`), not saved |
 | `POST /api/validate` | `{ok, errors, warnings}`, each with node id and param path |
-| `POST /api/build` | `{doc, path, lod}` → `{ok, glb, bytes, stats, warnings, skeleton, server_ms}` or `{ok: false, errors}` |
+| `POST /api/build` | `{doc, path, lod, draft?, detail_scale?, client?}` → `{ok, glb, bytes, stats, warnings, skeleton, server_ms, draft}` or `{ok: false, errors}`; a build superseded by a newer request from the same `client` answers `{ok: false, cancelled: true}`. `draft: true` builds at `detail_scale` 0.25 (fewer, larger leaves and thickest stems only) for a fast live preview |
 | `POST /api/impostor` | `{doc, path, bake}` → `{ok, metadata, base_color, normal_depth, stale, baked, key, server_ms}`: the impostor as on export (even with `impostor.enabled` off), from the bake cache when it can; `stale: true` = the previous bake of an edited tree; `bake: true` bakes now (`impostors.md`, Bake cache); the ids are blobs |
 | `GET /api/blob/<id>?name=` | a result kept in memory (the last 12): build GLBs, impostor atlas PNGs, export downloads; `name` adds `Content-Disposition: attachment` with the sanitised name; `GET /api/glb/<id>` is the same route |
-| `POST /api/export` | `{doc, path, formats, out_dir, textures, delivery, archive}`. `textures: false` → no texture files, materials with factors only, no impostor (`api.export(…, textures=False)`; CLI `export --no-textures`). `impostor: true / false` exports the impostor or not, whatever the output node says (left out = as the node says; the dialog's **Include impostor** toggle, `data-export="impostor"`, starts on when the node has it on or it was on in the last export). `atlas: true` packs all materials into one texture set and `cards: {planes, px, only}` adds crossed vegetation cards (`export-options.md`; bad values answer 400). `delivery: "folder"` (default) writes `<library>/exports/<name>/` (or `out_dir`) → `{delivery, out_dir, files, warnings}`; `"download"` exports into `<root>/.cache/tmp/` (removed after) → `{delivery, download (blob id), filename, bytes, files, warnings}`: `archive: "auto"` gives the single file when there is one besides `_export.json`, else `<name>.zip`; `"zip"` always zips (manifest included). Zips are deterministic (sorted, 1980-01-01, deflate) |
+| `POST /api/export` | `{doc, path, formats, out_dir, textures, delivery, archive, spm_write_back}`. `formats` may include `"spm"` (SpeedTree project: a patched copy of the original when the project was imported from a `.spm`, else a newly synthesized project; with only `spm` no geometry is built; `spm_write_back: true` overwrites the original file named in `doc.source.spm.original`; the answer carries `spm: report`, `knowledge/product/spm-export.md`). `textures: false` → no texture files, materials with factors only, no impostor (`api.export(…, textures=False)`; CLI `export --no-textures`). `impostor: true / false` exports the impostor or not, whatever the output node says (left out = as the node says; the dialog's **Include impostor** toggle, `data-export="impostor"`, starts on when the node has it on or it was on in the last export). `atlas: true` packs all materials into one texture set and `cards: {planes, px, only}` adds crossed vegetation cards (`export-options.md`; bad values answer 400). `delivery: "folder"` (default) writes `<library>/exports/<name>/` (or `out_dir`) → `{delivery, out_dir, files, warnings}`; `"download"` exports into `<root>/.cache/tmp/` (removed after) → `{delivery, download (blob id), filename, bytes, files, warnings}`: `archive: "auto"` gives the single file when there is one besides `_export.json`, else `<name>.zip`; `"zip"` always zips (manifest included). Zips are deterministic (sorted, 1980-01-01, deflate) |
 | `POST /api/import` | reads a mesh or a PBRGenerator manifest, returns what was found |
 | `GET /api/file?path=&project=` | serves a file under the root (textures); with `project`, `path` is relative to that project's folder |
 | anything else | static files from `web/dist/` (SPA fallback to `index.html`) |
@@ -215,10 +227,18 @@ its saved thumbnail instead (`<library>/thumbnails/…`, or the sidecar outside 
 errors answers a 1×1 transparent PNG (status 200) with `X-Treegen-Error: <message>`. Sample trees take about
 0.2–0.7 s at 256 px.
 
-Builds take a lock (one at a time); the editor cancels an older request when a newer edit arrives. The editor sends
-the whole document (minus `editor` positions, which never change geometry) on every change, debounced 150 ms; the
-server's per-node cache makes unchanged parts free. The skeleton (stem polylines with level) comes back with each
-build for the skeleton overlay.
+Preview builds run asynchronously on one server worker thread (`PreviewBuilds`) with latest-wins cancellation per
+editor client: a newer request from the same `client` marks the running job's cancel flag and drops an older pending
+job; `graph.evaluate` checks cancellation before every node, and the worker uses a private graph cache so it never
+holds `st.lock` (exports, impostors and thumbnails keep their own lock and copy). The editor sends the whole document
+(minus `editor` positions, which never change geometry) on every change. For edits to an already built tree whose
+last full build took 60 ms or more, it first requests a draft build (40 ms after the change, `draft: true`,
+`detail_scale` 0.25) so the viewport updates almost immediately, then the full build after the `rebuildDelay`
+preference (150 ms default). Obsolete requests are aborted on the client and cancelled on the server, and draft
+results never overwrite a full build. The preference **Fast preview while editing** (`livePreview`) turns drafts off.
+Encoded preview textures are cached across builds by pixel content (`treegen/textures.py`). The server's per-node
+cache makes unchanged parts free. The skeleton (stem polylines with level) comes back with each build for the
+skeleton overlay.
 
 ## Detached nodes
 
@@ -233,6 +253,20 @@ three.js with orbit camera, room environment light plus a sun with shadows, a 1 
 (coloured by level) and an LOD row. glTF viewers multiply the base colour by `COLOR_0`, which holds wind data
 (`engine-data.md`), so the preview turns vertex colours off and offers a **vertex data** view instead: it shows one
 channel of `COLOR_0` (r flutter, g phase, b bend, a AO) as grey.
+
+The default background is **Scene (SpeedTree)** (`scene`): a sky-to-horizon gradient, a large matte beige ground
+surface with soft contact and sun shadows, a 1 m grid (longer line every 5 m) and fog that fades the ground into the
+horizon. Sun and wind settings live in the viewport config: `sunAzimuth`, `sunElevation`, `sunIntensity`, `windDir`,
+`windStrength`, `wind` and `scaleFigure`. The toolbar has a **Rotate light** / **Rotate wind** gizmo mode
+(`data-vp="gizmo-sun"`, `data-vp="gizmo-wind"`): a sun handle with a ground ring or a wind arrow with stream lines
+is drawn in the scene and dragged with the mouse (horizontal turns azimuth or direction, vertical changes the sun
+elevation); a compact panel (`ScenePanel.tsx`, `data-scene-panel`, sliders `data-scene="sunAzimuth"` etc.) shows the
+values and the wind checkbox. The tree bends live with the exported wind vertex data (`viewportWind.ts`, a trimmed
+copy of `AskrWind.hlsl`: flutter, branch bend about the pivot, whole-tree sway), driven by `windDir` and
+`windStrength`. Beside the tree stands a 1.8 m neutral human silhouette and a vertical height ruler in metres with
+labels every 5 m and the tree height in metres and feet (`viewportDressing.ts`; toggle `data-vp="scale"`). The stored
+preference migration `sceneV2` switches old dark previews to the scene once. Framing fits the horizontal and
+vertical field of view and leaves room for the ruler.
 
 The toolbar is icons only (labels are tooltips): a LOD row (`0 1 2 …` and the impostor; `data-vp-lod`), a
 shading row (shaded, then R G B A of the vertex data; `data-vp-channel`), and the toggles. The **axis gizmo**

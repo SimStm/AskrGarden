@@ -1,5 +1,6 @@
 """Slice 5: the local editor server (routes, path confinement, local-only host)."""
 
+import gzip
 import http.client
 import io
 import json
@@ -9,10 +10,12 @@ import struct
 import threading
 import time
 import zipfile
+from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
-from treegen import server
+from treegen import nativepick, project, server, spm as speedtree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -705,3 +708,231 @@ def test_engine_package_routes(srv, tmp_path):
         if not e["available"]:
             st, err = call(port, "POST", "/api/engine-package", {"engine": e["id"], "dest": str(dest)})
             assert st == 404 and "not present" in err["error"]
+
+
+SPEEDTREE_SPM = (
+    '<SpeedTree Version="8" VersionString="10.0.0" Title="test">'
+    "<Generators>"
+    '<Generator Type="Tree"><Name>Tree</Name><GUID>gt</GUID><Properties/></Generator>'
+    '<Generator Type="Branch"><Name>Trunk</Name><GUID>gt0</GUID><Properties>'
+    '<SplineProperty><Name>Spine:Length:Absolute</Name><Value>20</Value><Variance>0</Variance></SplineProperty>'
+    '<Property><Name>Skin:Radius:Absolute</Name><Value>1</Value></Property>'
+    "</Properties></Generator>"
+    "</Generators>"
+    "<Nodes>"
+    '<Node Type="Tree"><GeneratorGUID>gt</GeneratorGUID><ParentGUID>root</ParentGUID><GUID>n0</GUID></Node>'
+    '<Node Type="Branch"><GeneratorGUID>gt0</GeneratorGUID><ParentGUID>n0</ParentGUID><GUID>n1</GUID></Node>'
+    "</Nodes>"
+    "</SpeedTree>"
+)
+
+SPEEDTREE_TEXTURED_SPM = (
+    '<SpeedTree Version="8" VersionString="10.0.0" Title="test">'
+    "<Assets>"
+    '<Material_v8 ID="1" Name="Bark"><TwoSided>false</TwoSided><CutoutMeshID>-1</CutoutMeshID>'
+    '<Map Name="Color"><TexFilename>Bark/bark.png</TexFilename><TexEnabled>true</TexEnabled>'
+    "<ColorX>1</ColorX><ColorY>1</ColorY><ColorZ>1</ColorZ></Map>"
+    "</Material_v8></Assets>"
+    "<Generators>"
+    '<Generator Type="Tree"><Name>Tree</Name><GUID>gt</GUID><Properties/></Generator>'
+    '<Generator Type="Branch"><Name>Trunk</Name><GUID>gt0</GUID><Properties>'
+    '<SplineProperty><Name>Spine:Length:Absolute</Name><Value>20</Value><Variance>0</Variance></SplineProperty>'
+    '<Property><Name>Skin:Radius:Absolute</Name><Value>1</Value></Property>'
+    '<Property><Name>Materials:Branch:0:Material</Name><Value>1</Value></Property>'
+    "</Properties></Generator>"
+    "</Generators>"
+    "<Nodes>"
+    '<Node Type="Tree"><GeneratorGUID>gt</GeneratorGUID><ParentGUID>root</ParentGUID><GUID>n0</GUID></Node>'
+    '<Node Type="Branch"><GeneratorGUID>gt0</GeneratorGUID><ParentGUID>n0</ParentGUID><GUID>n1</GUID></Node>'
+    "</Nodes>"
+    "</SpeedTree>"
+)
+
+
+def test_speedtree_import_project_browse_and_broken_file(srv):
+    port, work = srv
+    folder = work / "speedtree"
+    folder.mkdir(exist_ok=True)
+    spm = folder / "simple.spm"
+    spm.write_bytes(gzip.compress(SPEEDTREE_SPM.encode("utf-8")))
+    st, body = call(port, "GET", "/api/project?path=" + quote(spm.as_posix()))
+    assert st == 200, body
+    assert body["path"] == "Imported/simple/simple.treegen.json" and body["example"] is False
+    stage = work / "Imported" / "simple"
+    assert (stage / "simple.treegen.json").is_file() and project.load(stage / "simple.treegen.json")["format"] == "treegen"
+    assert body["imported"]["kind"] == "speedtree" and body["imported"]["source"] == "simple.spm"
+    report = body["imported"]["report"]
+    assert report["format"] == "speedtree" and report["generators"]
+    assert body["doc"]["format"] == "treegen"
+    st, reopened = call(port, "GET", "/api/project?path=" + quote(body["path"]))
+    assert st == 200 and reopened["example"] is False
+    assert Path(reopened["doc"]["source"]["spm"]["original"]) == spm.resolve()
+    st, v = call(port, "POST", "/api/validate", {"doc": body["doc"]})
+    assert st == 200 and v["ok"] is True, v
+    st, listing = call(port, "GET", "/api/browse?dir=" + quote(folder.as_posix()) + "&ext=.spm,.stt")
+    assert st == 200 and [f["name"] for f in listing["files"]] == ["simple.spm"]
+    broken = folder / "broken.spm"
+    broken.write_bytes(b"not a speedtree file")
+    st, err = call(port, "GET", "/api/project?path=" + quote(broken.as_posix()))
+    assert st == 400 and "error" in err
+
+
+def test_speedtree_import_stages_textures_with_the_project(srv):
+    port, work = srv
+    folder = work / "speedtree_assets"
+    (folder / "Bark").mkdir(parents=True, exist_ok=True)
+    (folder / "Bark" / "bark.png").write_bytes(server.EMPTY_PNG)
+    spm = folder / "leafy.spm"
+    spm.write_bytes(gzip.compress(SPEEDTREE_TEXTURED_SPM.encode("utf-8")))
+    st, body = call(port, "GET", "/api/project?path=" + quote(spm.as_posix()))
+    assert st == 200, body
+    assert body["path"] == "Imported/leafy/leafy.treegen.json"
+    stage = work / "Imported" / "leafy"
+    assert (stage / "leafy.treegen.json").is_file()
+    copied = sorted((stage / "leafy_textures").rglob("*.png"))
+    assert copied and copied[0].name == "bark.png" and copied[0].read_bytes() == server.EMPTY_PNG
+    doc = project.load(stage / "leafy.treegen.json")
+    assert doc["name"] == body["doc"]["name"] and len(doc["graph"]["nodes"]) == len(body["doc"]["graph"]["nodes"])
+    mat = next(n for n in doc["graph"]["nodes"] if n["type"] == "pbr_material")
+    rel = mat["params"]["base_color"]["path"]
+    assert not os.path.isabs(rel) and (stage / rel).is_file()
+    # opening the same file again replaces the staged folder, keeping the same path
+    st, again = call(port, "GET", "/api/project?path=" + quote(spm.as_posix()))
+    assert st == 200 and again["path"] == body["path"] and (stage / "leafy.treegen.json").is_file()
+
+
+def test_speedtree_import_reports_an_unwritable_library(tmp_path):
+    app = tmp_path / "app"
+    app.mkdir()
+    blocker = tmp_path / "blocked.txt"
+    blocker.write_text("x", encoding="utf-8")
+    st = server.State(str(app), library=str(blocker), config_dir=str(tmp_path / "cfg"))
+    spm = tmp_path / "tree.spm"
+    spm.write_bytes(gzip.compress(SPEEDTREE_SPM.encode("utf-8")))
+    with pytest.raises(server.ApiError) as exc:
+        server.r_project_get(st, {"path": spm.as_posix()}, {})
+    assert exc.value.status == 400 and "library folder" in str(exc.value)
+
+
+def test_pick_route_uses_the_native_dialog(srv, monkeypatch):
+    port, _ = srv
+    calls = []
+
+    def fake_pick(mode, title="", dir=None, name=None, ext=""):
+        calls.append({"mode": mode, "title": title, "dir": dir, "name": name, "ext": ext})
+        return "C:/trees/oak.treegen.json"
+
+    monkeypatch.setattr(nativepick, "pick", fake_pick)
+    st, res = call(port, "POST", "/api/pick", {"mode": "open", "title": "Open tree", "dir": "C:/trees",
+                                               "ext": ".treegen.json"})
+    assert st == 200 and res == {"path": "C:/trees/oak.treegen.json"}
+    assert calls == [{"mode": "open", "title": "Open tree", "dir": "C:/trees", "name": None, "ext": ".treegen.json"}]
+    monkeypatch.setattr(nativepick, "pick", lambda *a, **k: None)
+    st, res = call(port, "POST", "/api/pick", {"mode": "folder", "title": "Choose"})
+    assert st == 200 and res == {"path": None}
+    st, err = call(port, "POST", "/api/pick", {"mode": "browse", "title": "x"})
+    assert st == 400 and "mode" in err["error"]
+    st, err = call(port, "POST", "/api/pick", {"mode": "open", "title": 5})
+    assert st == 400
+
+    def boom(*a, **k):
+        raise RuntimeError("dialog crashed")
+
+    monkeypatch.setattr(nativepick, "pick", boom)
+    st, err = call(port, "POST", "/api/pick", {"mode": "save"})
+    assert st == 500 and "dialog crashed" in err["error"]
+
+    def bad_mode(*a, **k):
+        raise ValueError("unknown pick mode 'x'")
+
+    monkeypatch.setattr(nativepick, "pick", bad_mode)
+    st, err = call(port, "POST", "/api/pick", {"mode": "open"})
+    assert st == 400 and "unknown pick mode" in err["error"]
+
+
+def test_pick_route_returns_501_when_native_dialogs_are_disabled(srv, monkeypatch):
+    port, _ = srv
+    monkeypatch.setenv(nativepick.ENV_NO_PICK, "1")
+    st, err = call(port, "POST", "/api/pick", {"mode": "open", "title": "Open"})
+    assert st == 501 and "disables native dialogs" in err["error"]
+
+
+def test_export_spm_folder_and_download_for_a_preset(srv):
+    port, work = srv
+    _, new = call(port, "POST", "/api/new", {"preset": "broadleaf", "name": "Spm Export"})
+    doc = new["doc"]
+    st, ex = call(port, "POST", "/api/export", {"doc": doc, "formats": ["spm"], "out_dir": "out/spm_only"})
+    assert st == 200 and ex["delivery"] == "folder" and ex["out_dir"] == "out/spm_only"
+    assert ex["files"] == ["out/spm_only/spm_export.spm"]
+    spm_file = work / ex["files"][0]
+    assert spm_file.is_file() and ex["spm"]["mode"] == "new"
+    assert speedtree.load(spm_file).root_name == "Tree"
+    assert any("experimental" in w["message"] for w in ex["warnings"])
+    assert not list((work / "out" / "spm_only").glob("*.glb"))
+    # download: a single .spm file, not a zip
+    st, dl = call(port, "POST", "/api/export", {"doc": doc, "formats": ["spm"], "delivery": "download"})
+    assert st == 200 and dl["delivery"] == "download" and dl["filename"] == "spm_export.spm"
+    assert dl["files"] == ["spm_export.spm"] and dl["spm"]["mode"] == "new"
+    st, h, raw = req(port, "GET", f"/api/blob/{dl['download']}")
+    assert st == 200 and raw[:2] == b"\x1f\x8b" and len(raw) == dl["bytes"]
+    # combined with a mesh format: the .spm sits beside the mesh files (and in the download zip)
+    st, combo = call(port, "POST", "/api/export", {"doc": doc, "formats": ["glb", "spm"], "out_dir": "out/spm_combo"})
+    assert st == 200 and "out/spm_combo/spm_export.spm" in combo["files"]
+    assert any(f.endswith(".glb") for f in combo["files"]) and combo["spm"]["mode"] == "new"
+    assert (work / "out" / "spm_combo" / "spm_export.spm").is_file()
+    st, z = call(port, "POST", "/api/export", {"doc": doc, "formats": ["glb", "spm"], "delivery": "download"})
+    assert st == 200 and z["filename"] == "spm_export.zip" and "spm_export.spm" in z["files"]
+
+
+def test_export_spm_patches_a_copy_of_an_imported_project(srv):
+    port, work = srv
+    folder = work / "speedtree_patch"
+    folder.mkdir(exist_ok=True)
+    src = folder / "roundtrip.spm"
+    src.write_bytes(gzip.compress(SPEEDTREE_SPM.encode("utf-8")))
+    before = src.read_bytes()
+    st, body = call(port, "GET", "/api/project?path=" + quote(src.as_posix()))
+    assert st == 200 and body["path"] == "Imported/roundtrip/roundtrip.treegen.json"
+    doc = body["doc"]
+    trunk = next(n for n in doc["graph"]["nodes"] if n["type"] == "trunk")
+    trunk["params"]["length"] = {"value": 15.0, "variance": 0.5}
+    st, ex = call(port, "POST", "/api/export", {"doc": doc, "path": body["path"], "formats": ["spm"],
+                                                "out_dir": "out/spm_patched"})
+    assert st == 200 and ex["files"] == ["out/spm_patched/roundtrip.spm"]
+    assert ex["spm"]["mode"] == "patch" and ex["spm"]["changed"]
+    patched = work / "out" / "spm_patched" / "roundtrip.spm"
+    model = speedtree.load(patched)
+    gens = {g.name: g for g in model.generators.values()}
+    assert speedtree.scalar(gens["Trunk"], "Spine:Length:Absolute") == pytest.approx(15.0 / 0.3048, rel=1e-4)
+    assert src.read_bytes() == before  # the original is untouched when writing a copy
+    # write-back needs a source original, and needs spm in formats
+    _, new = call(port, "POST", "/api/new", {"preset": "bush"})
+    st, err = call(port, "POST", "/api/export", {"doc": new["doc"], "formats": ["spm"], "spm_write_back": True})
+    assert st == 400 and "source.spm" in err["error"]
+    st, err = call(port, "POST", "/api/export", {"doc": new["doc"], "formats": ["glb"], "spm_write_back": True})
+    assert st == 400 and "spm" in err["error"]
+    st, err = call(port, "POST", "/api/export", {"doc": new["doc"], "formats": ["spm"], "spm_write_back": "yes"})
+    assert st == 400
+
+
+def test_export_spm_write_back_overwrites_the_temporary_original(srv):
+    port, work = srv
+    folder = work / "speedtree_wb"
+    folder.mkdir(exist_ok=True)
+    src = folder / "wb.spm"
+    src.write_bytes(gzip.compress(SPEEDTREE_SPM.encode("utf-8")))
+    before = src.read_bytes()
+    st, body = call(port, "GET", "/api/project?path=" + quote(src.as_posix()))
+    assert st == 200
+    doc = body["doc"]
+    trunk = next(n for n in doc["graph"]["nodes"] if n["type"] == "trunk")
+    trunk["params"]["length"] = {"value": 15.0, "variance": 0.5}
+    st, ex = call(port, "POST", "/api/export", {"doc": doc, "path": body["path"], "formats": ["spm"],
+                                                "spm_write_back": True})
+    assert st == 200 and ex["delivery"] == "folder"
+    assert ex["out_dir"] == "speedtree_wb" and ex["files"] == ["speedtree_wb/wb.spm"]
+    assert ex["spm"]["mode"] == "patch"
+    assert src.read_bytes() != before
+    model = speedtree.load(src)
+    gens = {g.name: g for g in model.generators.values()}
+    assert speedtree.scalar(gens["Trunk"], "Spine:Length:Absolute") == pytest.approx(15.0 / 0.3048, rel=1e-4)

@@ -35,6 +35,7 @@ Every tool that works on a project takes `path`: a `.treegen.json` file, relativ
 | [`render_preview`](#render_preview) | Render a PNG preview | writes |
 | [`export_project`](#export_project) | Export model files | may overwrite or delete |
 | [`import_info`](#import_info) | Inspect a mesh, manifest or texture pack | may overwrite or delete |
+| [`import_speedtree`](#import_speedtree) | Import a SpeedTree file (.spm / .stt) | writes |
 | [`pack_textures`](#pack_textures) | Write a .pbrpack texture pack | may overwrite or delete |
 | [`pack_project`](#pack_project) | Bundle a project into .treegenz | may overwrite or delete |
 | [`unpack_project`](#unpack_project) | Unpack a .treegenz bundle | may overwrite or delete |
@@ -281,19 +282,20 @@ Renders a PNG picture of the tree so you can look at it: one orthographic three-
 
 **Export model files** · may overwrite or delete
 
-Builds the tree and writes engine-ready files, like `askrgarden-cli export`: GLB/glTF, FBX (binary 7.4), OBJ+MTL and USDA, every LOD, with wind vertex data, PBR textures bound to bark and leaves, and a &lt;name&gt;_export.json manifest. Options: atlas merges all materials into one material and texture set (one mesh per LOD); cards adds crossed textured vegetation planes (planes 1 = billboard; cards.only writes just those); impostor bakes the billboard atlas as the last LOD (default: as the tree_output node says; baking takes seconds); textures=false writes no texture files (factors only, no impostor). Units are meters, +Y up (writers convert per format). Overwrites files of the same name in out_dir. Default out_dir: &lt;root&gt;/out/exports/&lt;project name&gt;.
+Builds the tree and writes engine-ready files, like `askrgarden-cli export`: GLB/glTF, FBX (binary 7.4), OBJ+MTL and USDA, every LOD, with wind vertex data, PBR textures bound to bark and leaves, and a &lt;name&gt;_export.json manifest. Format spm writes a SpeedTree Modeler .spm instead of or besides the mesh formats: a patched copy of the original when the project was imported from a .spm, else a newly synthesized project (marked experimental); with only spm requested no geometry is built. spm_write_back=true overwrites the source .spm named in doc.source.spm.original (it must be inside an allowed folder). Options: atlas merges all materials into one material and texture set (one mesh per LOD); cards adds crossed textured vegetation planes (planes 1 = billboard; cards.only writes just those); impostor bakes the billboard atlas as the last LOD (default: as the tree_output node says; baking takes seconds); textures=false writes no texture files (factors only, no impostor). Units are meters, +Y up (writers convert per format). Overwrites files of the same name in out_dir. Default out_dir: &lt;root&gt;/out/exports/&lt;project name&gt;.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
 | `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `formats` | `string[]` | Formats to write; default: the project's export.default_format, else glb. |
-| `all_formats` (default `false`) | `boolean` | Write every format (overrides formats). |
+| `all_formats` (default `false`) | `boolean` | Write every mesh format (overrides formats). |
 | `out_dir` | `string` | Output folder, inside an allowed folder. |
 | `textures` (default `true`) | `boolean` | Write texture files and bind them. |
 | `atlas` (default `false`) | `boolean` | Merge all materials into one atlas material. |
 | `cards` | `object` | Also write vegetation cards. |
 | `impostor` | `boolean` | true: bake and export the impostor even if the node has it off; false: leave it out; omit: follow the tree_output node. |
 | `fbx_via` (default `"native"`) | `native` \| `blender` | FBX writer: built-in native, or blender (needs Blender installed). |
+| `spm_write_back` (default `false`) | `boolean` | With format spm: overwrite the original SpeedTree .spm the project was imported from (doc.source.spm.original) instead of writing a new .spm in out_dir. |
 
 ## Files and packs {#files}
 
@@ -308,6 +310,19 @@ Inspects a file without changing any project, like `askrgarden-cli import`: a me
 | `path` (required) | `string` | File to inspect (inside an allowed folder, samples included). |
 | `project` | `string` | Project file that manifest paths are relative to (default: workspace root). |
 | `extract` | `string` | Pack only: folder to unpack into (must be writable). |
+
+### `import_speedtree` {#import_speedtree}
+
+**Import a SpeedTree file (.spm / .stt)** · writes
+
+Converts a SpeedTree Modeler project (.spm) or template (.stt) into an editable AskrGarden graph, faithfully carrying its generators, materials, textures and embedded card meshes. Returns the converted project document and a report: mapped generators, skipped generators, warnings and approximations. The source file is not modified. With out, saves the converted .treegen.json (must be inside an allowed folder; an existing file is overwritten) and copies its referenced textures into &lt;out folder&gt;/&lt;name&gt;_textures/ and embedded card meshes into &lt;out folder&gt;/&lt;name&gt;_meshes/, so the saved project builds with its assets.
+
+| Argument | Type | What it does |
+| --- | --- | --- |
+| `path` (required) | `string` | SpeedTree file (.spm or .stt) to import, inside an allowed folder. |
+| `out` | `string` | Optional .treegen.json file to write the converted project to (must be writable). |
+| `name` | `string` | Project display name (default: from the file). |
+| `scale` | `number` | Unit scale to meters (default 0.3048 for SpeedTree feet). |
 
 ### `pack_textures` {#pack_textures}
 

@@ -1,7 +1,7 @@
 {
   "format": "treegen",
   "schema_version": 1,
-  "generator": "treegen 1.0.0",
+  "generator": "treegen 1.1.1",
   "name": "Giant sequoia",
   "units": "meters",
   "up_axis": "+Y",
@@ -163,6 +163,7 @@
         "params": {
           "caps": true,
           "length_resolution": 1.5,
+          "levels": "",
           "lod_stem_power": 1.0,
           "mesh_name": "bark",
           "radial_segments_max": 12,
@@ -192,6 +193,7 @@
             "value": 1.5,
             "variance": 0.2
           },
+          "source_node": "",
           "tilt": 25.0,
           "tip_cluster": 2
         }
@@ -252,6 +254,7 @@
         "id": "foliage",
         "type": "leaf_mesher",
         "params": {
+          "bend_along_stem": false,
           "card": "cross",
           "cluster_below": 0.15,
           "crown_amount": 0.6,

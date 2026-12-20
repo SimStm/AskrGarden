@@ -18,6 +18,7 @@ Research: `knowledge/research/file-formats-and-fbx.md`.
 | OBJ + MTL | yes | yes | own, text |
 | USD (`.usda`) | yes | no (later) | own text writer, no `usd-core` |
 | `.treegen.json` / `.treegenz` | yes | yes | `treegen/project.py` (`file-format.md`) |
+| SpeedTree `.spm` / `.stt` | yes: patch of the original or a new synthesized project (`spm-export.md`) | yes, converted to `.treegen.json` (`spm-import.md`) | `treegen/spm.py`, `treegen/spm_write.py` |
 
 Every export also writes `<name>_export.json`: the files written, the LODs, the material slots and texture files,
 units and axes, and the meaning of each engine vertex channel (`engine-data.md`).

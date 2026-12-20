@@ -127,6 +127,38 @@ Grows branches toward points scattered in a volume, competing for space (Runions
 | **Tip radius** `tip_radius` | `float` | `0.008` | `0.0005 … 0.2` | Main | Radius of the finest twigs, meters. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
+### L-system {#lsystem}
+
+`lsystem` · Category: Generators
+
+Grows a branching plant from a Lindenmayer system (L-system) turtle: ferns, bushes and branching trees. Symbols: F/G draw a step, f moves without drawing, + - turn, & ^ pitch, / \ roll, | turns around, [ ] start and end a branch; other letters are ignored. Based on Prusinkiewicz & Lindenmayer, The Algorithmic Beauty of Plants (1990).
+
+**Ports**
+
+| Port | Direction | Type | What it does |
+| --- | --- | --- | --- |
+| `skeleton` | output | `skeleton` | The stems drawn by the turtle. |
+
+**Parameters**
+
+| Parameter | Kind | Default | Range / options | Group | What it does |
+| --- | --- | --- | --- | --- | --- |
+| **Grammar** `grammar` | `enum` | `"binary_tree"` | `binary_tree`, `fern`, `bush`, `custom` | Main | Built-in grammar (binary_tree, fern, bush) or custom (uses axiom and rules). |
+| **Axiom** `axiom` | `string` | `"F"` | — | Main | Starting string, used when grammar is custom. |
+| **Rules** `rules` | `string` | `"F=FF+[+F-F-F]-[-F+F+F]"` | — | Main | Used when grammar is custom: SYMBOL=REPLACEMENT rules separated by newlines or semicolons; a later rule for the same symbol wins. |
+| **Iterations** `iterations` | `int` | `3` | `1 … 7` | Main | Rewriting steps (applies to built-in and custom grammars). |
+| **Angle** `angle` | `float` | `25` | `5 … 90` | Main | Turn angle in degrees for + - & ^ / \(applies to built-in and custom grammars). |
+| **Step length** `length` | `float` | `0.5` | `0.01 … 5` | Main | Length of one F step at depth 0, meters. |
+| **Length decay** `length_decay` | `float` | `0.85` | `0.3 … 1` | Main | Step length multiplier per bracket depth: length * length_decay^depth. |
+| **Base radius** `base_radius` | `float` | `0.03` | `0.001 … 1` | Main | Base radius of level-0 stems, meters. |
+| **Radius scale** `radius_scale` | `float` | `0.65` | `0.2 … 1` | Main | Base radius of a stem at level L is base_radius * radius_scale^L (fraction of the previous level's base radius). |
+| **Tip radius** `tip_radius_ratio` | `float` | `0.15` | `0 … 1` | Main | Radius at the tip as a fraction of the stem's base. |
+| **Angle jitter** `angle_jitter` | `float` | `0` | `0 … 45` | Main | Random extra turn degrees per + -, seeded; 0 = pure L-system. |
+| **Bend up** `up_bend` | `float` | `0` | `-60 … 60` | Main | Total bend toward the sky along each stem, degrees; 0 = raw turtle. |
+| **Wobble** `wobble` | `float` | `0` | `0 … 1` | Main | How much the stems wander sideways. |
+| **Wobble frequency** `wobble_frequency` | `float` | `0.8` | `0 … 10` | Main | Wobble waves per meter. |
+| **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
+
 ### Volume {#volume_shape}
 
 `volume_shape` · Category: Generators
@@ -246,6 +278,40 @@ Adds smooth random waves along the selected stems.
 | **Stems** `select` | `enum` | `"all"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Main | Which stems wobble. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
+### Stem fork {#stem_fork}
+
+`stem_fork` · Category: Modifiers
+
+Cuts the selected stems and splits each into several co-dominant limbs that start with continuous thickness (oaks, figs, acacias, mango).
+
+**Ports**
+
+| Port | Direction | Type | What it does |
+| --- | --- | --- | --- |
+| `skeleton` | input | `skeleton` | Stems to fork. |
+| `skeleton` | output | `skeleton` | Truncated stems plus the new limbs. |
+
+**Parameters**
+
+| Parameter | Kind | Default | Range / options | Group | What it does |
+| --- | --- | --- | --- | --- | --- |
+| **Fork** `select` | `enum` | `"newest_level"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Main | Which stems are cut and split. |
+| **Fork height** `at` | `float` | `0.65` | `0.05 … 0.99` | Main | Where along each selected stem it forks (0 base, 1 tip). |
+| **Limbs** `count` | `int` | `3` | `2 … 8` | Main | Co-dominant limbs per fork. |
+| **Spread angle** `angle` | `float` | `32` | `0 … 85` | Main | Degrees each limb spreads from the parent direction. |
+| **Length ratio** `length_ratio` | `float` | `0.9` | `0.1 … 1.5` | Main | Limb length as a fraction of the removed upper part. |
+| **Repeat decay** `decay` | `float` | `0.75` | `0.2 … 1` | Main | Length multiplier for each repeated fork level. |
+| **Repeat forks** `repeat` | `int` | `0` | `0 … 3` | Main | Extra fork levels on the new limbs. |
+| **Pipe exponent** `radius_exponent` | `float` | `2.3` | `1.5 … 3.5` | Main | Pipe-model exponent: each limb starts with radius = parent radius at the cut times count^(-1/exponent), so parent^e = sum of limb^e. |
+| **Tip radius** `tip_radius_ratio` | `float` | `0.15` | `0 … 1` | Main | Limb tip radius as a fraction of its base radius. |
+| **Bend up** `up_bend` | `float` | `12` | `-90 … 90` | Main | Total bend toward the sky along each limb, degrees. |
+| **Gravity** `gravity` | `float` | `8` | `0 … 180` | Main | Total bend toward the ground along each limb, degrees. |
+| **Twist** `twist` | `float` | `30` | `0 … 360` | Main | Degrees the ring of limbs is rotated at each repeated fork. |
+| **Wobble** `wobble` | `float` | `0.08` | `0 … 1` | Main | How much the limbs wander sideways. |
+| **Wobble frequency** `wobble_frequency` | `float` | `0.8` | `0 … 10` | Main | Wobble waves per meter. |
+| **Segments** `segments` | `int` | `6` | `1 … 60` | Main | Points along each limb. |
+| **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
+
 ## Foliage {#foliage}
 
 ### Leaves {#leaves}
@@ -266,6 +332,7 @@ Places leaf cards on the selected stems.
 | Parameter | Kind | Default | Range / options | Group | What it does |
 | --- | --- | --- | --- | --- | --- |
 | **Grow on** `select` | `enum` | `"newest_level"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Main | Which stems carry leaves. |
+| **Source node** `source_node` | `string` | `""` | — | Main | Only use stems grown by this node id; empty = any. |
 | **Placement** `placement` | `enum` | `"random"` | `spiral`, `alternate`, `opposite`, `whorled`, `random` | Main | How leaves are spread along a stem; random uses a low-discrepancy sequence. |
 | **Count** `count` | `float` (takes ± variance or a curve) | `10` | `0 … 500` | Main | Leaves per stem (used when density is 0). |
 | **Density** `density` | `float` | `0` | `0 … 500` | Main | Leaves per meter of stem; overrides count when above 0. |
@@ -277,6 +344,92 @@ Places leaf cards on the selected stems.
 | **Tilt jitter** `tilt` | `float` | `25` | `0 … 90` | Main | Random turn of each card around its own axis, degrees. |
 | **Atlas variants** `atlas_variants` | `list` | `[1.0]` | — | Main | Weight of each atlas region (one number per region of the leaf material). |
 | **Tip cluster** `tip_cluster` | `int` | `2` | `0 … 30` | Main | Extra leaves at the tip of each stem. |
+| **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
+
+### Fronds {#fronds}
+
+`fronds` · Category: Foliage
+
+Places paired leaflet cards along the selected stems (pairs) or one whole card per stem stretched and bent along it (spine), like a palm, fern or grass leaf.
+
+**Ports**
+
+| Port | Direction | Type | What it does |
+| --- | --- | --- | --- |
+| `skeleton` | input | `skeleton` | Stems that carry the fronds. |
+| `foliage` | input (optional) | `foliage` | Existing leaf placements to keep and combine. |
+| `foliage` | output | `foliage` | Leaflet placements. |
+
+**Parameters**
+
+| Parameter | Kind | Default | Range / options | Group | What it does |
+| --- | --- | --- | --- | --- | --- |
+| **Grow on** `select` | `enum` | `"newest_level"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Main | Which stems carry fronds. |
+| **Style** `style` | `enum` | `"pairs"` | `pairs`, `spine` | Main | pairs = paired leaflet cards; spine = one whole card per selected stem, stretched along it and bent with it (a palm/fern frond or a SpeedTree frond). |
+| **Source node** `source_node` | `string` | `""` | — | Main | Only use stems grown by this node id; empty = any. |
+| **Pairs** `pairs` | `float` (takes ± variance or a curve) | `12` | `0 … 200` | Main | Leaflet pairs per selected stem (0 = no leaflets); pairs style only. |
+| **Start** `range_start` | `float` | `0.08` | `0 … 0.99` | Main | Where the leaflets start on the stem (0 base, 1 tip). |
+| **End** `range_end` | `float` | `1` | `0.01 … 1` | Main | Where the leaflets end on the stem (pairs style; spine always covers the whole stem). |
+| **Size** `size` | `float` (takes ± variance or a curve) | `{"value": 0.5, "variance": 0.08}` | `0.005 … 10` | Main | Pairs style: leaflet length (card height) in meters; spine style: multiplier of the stem length (1 = the card spans the whole stem). A curve along the stem shapes the frond. |
+| **Angle** `angle` | `float` (takes ± variance or a curve) | `60` | `0 … 120` | Main | Degrees between each leaflet and the stem direction. |
+| **Angle jitter** `angle_jitter` | `float` | `8` | `0 … 45` | Main | Random extra degrees per leaflet. |
+| **Droop** `droop` | `float` | `0.25` | `0 … 1` | Main | Bends each leaflet toward the ground. |
+| **Tip leaflet** `tip_leaf` | `bool` | `false` | — | Main | Adds one leaflet card at the stem tip continuing forward. |
+| **Atlas variants** `atlas_variants` | `list` | `[1.0]` | — | Main | Weight of each atlas region (one number per region of the leaf material). |
+| **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
+
+### Decals {#decals}
+
+`decals` · Category: Foliage
+
+Places patch cards on the bark of the selected stems (moss, lichen, broken bark), tangent to the surface with their normal pointing outward.
+
+**Ports**
+
+| Port | Direction | Type | What it does |
+| --- | --- | --- | --- |
+| `skeleton` | input | `skeleton` | Stems that carry the decals. |
+| `foliage` | input (optional) | `foliage` | Existing leaf placements to keep and combine. |
+| `foliage` | output | `foliage` | Decal placements. |
+
+**Parameters**
+
+| Parameter | Kind | Default | Range / options | Group | What it does |
+| --- | --- | --- | --- | --- | --- |
+| **Grow on** `select` | `enum` | `"level_0"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Main | Which stems carry decals. |
+| **Count** `count` | `int` | `6` | `0 … 500` | Main | Decal cards per selected stem. |
+| **Start** `range_start` | `float` | `0.05` | `0 … 1` | Main | Where the decals start on the stem (0 base, 1 tip). |
+| **End** `range_end` | `float` | `0.95` | `0 … 1` | Main | Where the decals end on the stem. |
+| **Size** `size` | `float` (takes ± variance or a curve) | `0.3` | `0.005 … 10` | Main | Card length in meters; a curve along the stem shapes it. |
+| **Tilt** `tilt` | `float` | `0` | `-45 … 45` | Main | Turns each decal card in the stem's tangent plane, degrees. |
+| **Atlas variants** `atlas_variants` | `list` | `[1.0]` | — | Main | Weight of each atlas region (one number per region of the leaf material). |
+| **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
+
+### Fins {#fins}
+
+`fins` · Category: Foliage
+
+Places flat fin cards along the selected stems, hugging and sticking out around them (palm trunks, frills).
+
+**Ports**
+
+| Port | Direction | Type | What it does |
+| --- | --- | --- | --- |
+| `skeleton` | input | `skeleton` | Stems that carry the fins. |
+| `foliage` | input (optional) | `foliage` | Existing leaf placements to keep and combine. |
+| `foliage` | output | `foliage` | Fin placements. |
+
+**Parameters**
+
+| Parameter | Kind | Default | Range / options | Group | What it does |
+| --- | --- | --- | --- | --- | --- |
+| **Grow on** `select` | `enum` | `"level_0"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Main | Which stems carry fins. |
+| **Count** `count` | `int` | `12` | `1 … 500` | Main | Fin cards per selected stem. |
+| **Start** `range_start` | `float` | `0.05` | `0 … 1` | Main | Where the fins start on the stem (0 base, 1 tip). |
+| **End** `range_end` | `float` | `0.95` | `0 … 1` | Main | Where the fins end on the stem. |
+| **Size** `size` | `float` (takes ± variance or a curve) | `0.25` | `0.005 … 10` | Main | Card length (along the stem) in meters; a curve along the stem shapes it. |
+| **Stick out angle** `angle` | `float` | `45` | `0 … 180` | Main | Tilt of each fin out from the stem surface, degrees (0 = flat against the stem, 90 = sticking straight out). |
+| **Atlas variants** `atlas_variants` | `list` | `[1.0]` | — | Main | Weight of each atlas region (one number per region of the leaf material). |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
 ## Meshers {#meshers}
@@ -306,6 +459,7 @@ Turns stems into bark tubes with tiling UVs (whole tiles around, true length alo
 | **Tiles around** `uv_tiles_around` | `int` | `0` | `0 … 32` | Main | Texture tiles around each stem; 0 = automatic from the radius and the material tile size. |
 | **UV jitter** `uv_offset_jitter` | `float` | `1` | `0 … 1` | Main | Random UV offset per stem to hide repeats. |
 | **Close tips** `caps` | `bool` | `true` | — | Main | Close the tip of each tube. |
+| **Levels** `levels` | `string` | `""` | — | Main | Skeleton levels to mesh, comma separated (0,1,2); empty = all. |
 | **LOD stem drop** `lod_stem_power` | `float` | `1` | `0.2 … 4` | LODs | Lower LODs keep detail^power of the stems, thickest first. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
@@ -341,6 +495,7 @@ Turns leaf placements into cards (quads, crossed quads or your own card mesh).
 | **Twist** `twist` | `float` | `0` | `-1 … 1` | Main | Twists the card around its midrib from base to tip (up to 90 degrees at the tip). Rows are raised to at least 3. |
 | **Shape variation** `shape_jitter` | `float` | `0` | `0 … 1` | Main | Random per-leaf variation of fold, curl, cup and twist (seeded, so builds are repeatable). Lower LODs use fewer subdivisions and clusters stay flat. |
 | **Clusters below** `cluster_below` | `float` | `0.15` | `0 … 1` | LODs | LODs with detail below this merge leaves into few large cards. |
+| **Bend along stem** `bend_along_stem` | `bool` | `false` | — | Main | Bend custom cards along the stem each grows on, from base to tip (like a SpeedTree frond). |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
 ### Mesh input {#mesh_input}
@@ -363,6 +518,60 @@ Reads a GLB, glTF, OBJ or FBX mesh: a custom leaf card, a fruit, or a reference.
 | **File** `path` | `path` | — | — | Main | Mesh file relative to the project. |
 | **Scale** `scale` | `float` | `1` | `0.0001 … 1000` | Main | Multiplies positions. |
 | **Mesh name** `mesh_name` | `string` | `""` | — | Main | Name in exported files (empty = file name). |
+| **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
+
+### Cap {#cap}
+
+`cap` · Category: Meshers
+
+Closes and flares the tips of the selected stems with a small dome (optional collar below the rim).
+
+**Ports**
+
+| Port | Direction | Type | What it does |
+| --- | --- | --- | --- |
+| `skeleton` | input | `skeleton` | Stems whose tips get a cap. |
+| `material` | input (optional) | `material` | Bark material. |
+| `mesh` | output | `mesh` | Cap mesh. |
+
+**Parameters**
+
+| Parameter | Kind | Default | Range / options | Group | What it does |
+| --- | --- | --- | --- | --- | --- |
+| **Stems** `select` | `enum` | `"level_0"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Main | Which stems get a cap. |
+| **Size** `size` | `float` | `1` | `0.05 … 5` | Main | Cap radius as a multiplier of the stem tip radius (base radius if the tip is a point). |
+| **Height** `height` | `float` | `0.8` | `0 … 4` | Main | Dome height as a multiplier of the cap radius. |
+| **Lip height** `lip_height` | `float` | `0` | `0 … 2` | Main | Collar height below the rim, as a multiplier of the cap radius (0 = none). |
+| **Lip thickness** `lip_thickness` | `float` | `0` | `0 … 2` | Main | Collar widening as a fraction of the cap radius. |
+| **Slope** `slope` | `float` | `0` | `0 … 1` | Main | Flattens the dome: 0 = hemisphere-like, 1 = flatter cone-like. |
+| **Sides** `segments` | `int` | `8` | `3 … 24` | Main | Sides around each cap. |
+| **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
+
+### Knots {#knots}
+
+`knots` · Category: Meshers
+
+Adds burls and knot bumps to the selected stems.
+
+**Ports**
+
+| Port | Direction | Type | What it does |
+| --- | --- | --- | --- |
+| `skeleton` | input | `skeleton` | Stems that carry the knots. |
+| `material` | input (optional) | `material` | Bark material. |
+| `mesh` | output | `mesh` | Knots mesh. |
+
+**Parameters**
+
+| Parameter | Kind | Default | Range / options | Group | What it does |
+| --- | --- | --- | --- | --- | --- |
+| **Stems** `select` | `enum` | `"level_0"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Main | Which stems carry knots. |
+| **Count** `count` | `int` | `4` | `0 … 64` | Main | Knot bumps per selected stem. |
+| **Start** `range_start` | `float` | `0.15` | `0 … 1` | Main | Where the knots start on the stem (0 base, 1 tip). |
+| **End** `range_end` | `float` | `0.85` | `0 … 1` | Main | Where the knots end on the stem. |
+| **Size** `size` | `float` | `1` | `0.1 … 3` | Main | Bump radius as a multiplier of the local stem radius. |
+| **Height** `height` | `float` | `0.7` | `0.1 … 3` | Main | How far each bump protrudes, as a multiplier of its radius. |
+| **Sides** `segments` | `int` | `8` | `3 … 24` | Main | Sides around each bump. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
 ## Materials {#materials}
