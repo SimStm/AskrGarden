@@ -6,6 +6,7 @@
 #define ASKR_VEGETATION_PASSES_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#include "AskrForest.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
 #if defined(ASKR_PASS_MOTION)
@@ -156,7 +157,12 @@ Varyings AskrVertex(Attributes input)
         // The same wind at the previous frame's time and transform (URP's own pass ignores vertex animation).
         float3 previousWS;
         float3 previousNormalWS;
-        AskrVegetationPosition(input, UNITY_PREV_MATRIX_M, _LastTimeParameters.x, previousWS, previousNormalWS);
+        #if defined(UNITY_PROCEDURAL_INSTANCING_ENABLED)
+            // Static roots have no per-renderer previous transform.
+            AskrVegetationPosition(input, objectToWorld, _LastTimeParameters.x, previousWS, previousNormalWS);
+        #else
+            AskrVegetationPosition(input, UNITY_PREV_MATRIX_M, _LastTimeParameters.x, previousWS, previousNormalWS);
+        #endif
         output.positionCSNoJitter = mul(_NonJitteredViewProjMatrix, float4(positionWS, 1.0));
         output.previousPositionCSNoJitter = mul(_PrevViewProjMatrix, float4(previousWS, 1.0));
     #endif

@@ -11,6 +11,7 @@ Shader "AskrGarden/Impostor"
         _Cutoff("Alpha Cutoff", Range(0, 1)) = 0.5
         _Smoothness("Smoothness", Range(0, 1)) = 0.1
         _Translucency("Translucency", Range(0, 1)) = 0.3
+        _CrownShading("Soft Crown Shading (0 = every leaf, 1 = the whole crown)", Range(0, 1)) = 0.3
         _TranslucencyColor("Translucency Color", Color) = (0.8, 1.0, 0.4, 1)
 
         [Header(Quality)]
@@ -22,6 +23,7 @@ Shader "AskrGarden/Impostor"
         _Centre("Centre (tree space)", Vector) = (0, 0, 0, 0)
         _Radius("Radius", Float) = 1
         _Grid("Grid", Float) = 8
+        _AtlasMaxMip("Safe Atlas Mip", Float) = 0
         _FramePx("Frame Size (px)", Float) = 256
         [Toggle] _Hemi("Hemisphere Layout", Float) = 1
         _MeshStrips("Strips In The Card Mesh", Float) = 8
@@ -48,7 +50,7 @@ Shader "AskrGarden/Impostor"
         #pragma shader_feature_local _ASKRQUALITY_HIGH _ASKRQUALITY_MEDIUM _ASKRQUALITY_LOW
         #pragma multi_compile _ LOD_FADE_CROSSFADE
         #pragma multi_compile_instancing
-        #pragma instancing_options renderinglayer
+        #pragma instancing_options renderinglayer procedural:AskrSetupForest
 
         ENDHLSL
 
@@ -89,7 +91,10 @@ Shader "AskrGarden/Impostor"
                 // so shadows and fog land on the crown and not on the flat card.
                 float3 positionTree = input.positionTree + rd * ((s.depth - 0.5) * 2.0 * _Radius);
                 float3 positionWS = AskrTreeToWorld(positionTree);
-                float3 normalWS = normalize(TransformObjectToWorldNormal(s.normal * _AxisSign.xyz));
+                // Light the leaves partly as one round crown: leaf normals smaller than a pixel only add hard speckles.
+                float3 crown = normalize((positionTree - _Centre.xyz) / _Radius + float3(0.0, 0.35, 0.0));
+                float3 normalTree = lerp(s.normal, crown, _CrownShading);
+                float3 normalWS = normalize(TransformObjectToWorldNormal(normalTree * _AxisSign.xyz));
 
                 InputData inputData = (InputData)0;
                 inputData.positionWS = positionWS;

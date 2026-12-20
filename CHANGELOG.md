@@ -71,6 +71,42 @@ follow-ups: [`speedtree-roundtrip`](knowledge/changes/2026-12-16/speedtree-analy
   another system drives the vegetation; flutter knee and flutter frequency scale (`_AskrWindFlutter`, off by default)
   that keep leaf cards from tearing in a storm. Compiles with `scripts/unity_shader_check.py`, 0 messages.
 
+## [1.4.0] - 2026-12-19
+
+OKF: [Impostor guide](knowledge/changes/2026-12-19/impostor-guide/README.md).
+
+### Added
+
+- Documentation site: *Impostors and large forests in Unity*, a step-by-step page in English and Portuguese (bake,
+  import, mipmap streaming, shadows, GPU forest, measuring, troubleshooting).
+- Unity package 1.3.0, GPU forest: rotation per tree (**Turns**) and up to two closer meshes (**Details**: LOD0, LOD1).
+- Unity package 1.3.0, URP impostor: **Soft Crown Shading**, which removes hard light and dark speckles far away.
+
+### Changed
+
+- Impostor materials get Soft Crown Shading at 0.3, existing ones included. Set it to 0 for the previous look.
+
+### Fixed
+
+- GPU forest: every tree showed the same side, and near trees could only use one mesh.
+- Broken accents in the impostor guide, package README and changelog shipped with 1.2.0 and 1.3.0.
+
+## [1.3.0] - 2026-12-19
+
+OKF: [GPU forest](knowledge/changes/2026-12-19/gpu-forest/README.md).
+
+### Added
+
+- Unity package 1.2.0: optional URP forest renderer with GPU frustum and distance tests, two levels of detail, separate shadow casters and indirect draws for the main and reflection cameras. See engine/unity/README.md.
+
+## [1.2.0] - 2026-12-19
+
+OKF: [Impostor mipmaps](knowledge/changes/2026-12-19/impostor-mips/README.md).
+
+### Added
+
+- Padded impostor bakes and Unity 1.1.0 support for streamed mipmaps, coverage preservation and bounded sampling in colour, depth and shadow passes. See engine/unity/IMPOSTORS.md.
+
 ## [1.1.1] - 2026-12-04
 
 OKF: [`knowledge/changes/2026-12-04/cli-name-path-and-download-readme`](knowledge/changes/2026-12-04/cli-name-path-and-download-readme/README.md).

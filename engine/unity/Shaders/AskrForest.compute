@@ -1,0 +1,32 @@
+#pragma kernel CullForest
+// One dispatch per view. Shadow casters outside the camera frustum still matter.
+StructuredBuffer<float4> _Trees;
+AppendStructuredBuffer<uint> _Detail0;
+AppendStructuredBuffer<uint> _Detail1;
+AppendStructuredBuffer<uint> _Near;
+AppendStructuredBuffer<uint> _Far;
+AppendStructuredBuffer<uint> _Casters;
+float4 _Planes[6];
+float4 _Eye;
+float4 _Ranges; // squared mesh, draw and shadow distances, bounding radius
+float4 _Details; // squared distances of the two closer meshes, 0 = unused
+uint _Count;
+
+[numthreads(128,1,1)]
+void CullForest(uint id : SV_DispatchThreadID)
+{
+    if (id >= _Count) return;
+    float4 tree = _Trees[id];
+    float3 delta = tree.xyz - _Eye.xyz;
+    float d2 = dot(delta, delta);
+    if (d2 < _Ranges.z) _Casters.Append(id);
+    if (d2 >= _Ranges.y) return;
+    float radius = _Ranges.w * tree.w;
+    [unroll] for (int i = 0; i < 6; i++)
+        if (dot(_Planes[i], float4(tree.xyz, 1)) < -radius) return;
+    float s2 = tree.w * tree.w;
+    if (d2 < _Details.x * s2) _Detail0.Append(id);
+    else if (d2 < _Details.y * s2) _Detail1.Append(id);
+    else if (d2 < _Ranges.x * s2) _Near.Append(id);
+    else _Far.Append(id);
+}
