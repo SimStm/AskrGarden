@@ -8,6 +8,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 - [Prepare public documentation, GPLv3 distribution and contribution checks](knowledge/changes/2026-12-19/open-source-preparation/README.md).
+- The release workflow pushes its version commit with a dedicated deploy key, so `main` can require reviewed pull requests.
 
 OKF: [`async-live-preview`](knowledge/changes/2026-12-17/async-live-preview/README.md).
 
