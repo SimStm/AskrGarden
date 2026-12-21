@@ -7,6 +7,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.5.1] - 2026-12-21
+
 OKF: [`knowledge/changes/2026-12-20/forge-app-contract`](knowledge/changes/2026-12-20/forge-app-contract/README.md)
 
 ### Added
