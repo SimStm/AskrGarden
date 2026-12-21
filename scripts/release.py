@@ -1,7 +1,8 @@
 """Release helper of the GitHub Actions workflow .github/workflows/release.yml (also usable by hand).
 
     python scripts/release.py next --bump patch|minor|major   prints the version to release
-    python scripts/release.py apply 1.2.3                     writes it into treegen/__init__.py and CHANGELOG.md
+    python scripts/release.py apply 1.2.3                     writes it into treegen/__init__.py, the engine packages
+                                                              (Unity package.json, Godot plugin.cfg) and CHANGELOG.md
     python scripts/release.py notes 1.2.3                     prints that version's CHANGELOG section (release notes)
 
 Version rule: the releases are the git tags v<major>.<minor>.<patch>. With no such tag yet, the first release is the
@@ -20,6 +21,13 @@ INIT = os.path.join(ROOT, "treegen", "__init__.py")
 CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 VERSION_LINE = re.compile(r'^__version__ = "[^"]*"$', re.M)
+# The engine packages carry the app's version, so the Unity Package Manager (and Godot's plugin list) show the release
+# they came from: (file, pattern of the version field, replacement with {v}).
+ENGINE_VERSIONS = (
+    (os.path.join(ROOT, "engine", "unity", "package.json"), re.compile(r'^(\s*"version":\s*)"[^"]*"', re.M), r'\g<1>"{v}"'),
+    (os.path.join(ROOT, "engine", "godot", "addons", "askrgarden", "plugin.cfg"), re.compile(r'^version="[^"]*"', re.M),
+     'version="{v}"'),
+)
 UNRELEASED = "## [Unreleased]"
 NOTHING = "Nothing yet."
 
@@ -83,6 +91,14 @@ def apply(version, date=None):
         init = fh.read()
     with open(INIT, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(VERSION_LINE.sub(f'__version__ = "{version}"', init, count=1))
+    for path, pattern, repl in ENGINE_VERSIONS:
+        with open(path, encoding="utf-8", newline="") as fh:
+            text = fh.read()
+        new_text, n = pattern.subn(repl.replace("{v}", version), text, count=1)
+        if n != 1:
+            raise SystemExit(f"no version field in {path}")
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(new_text)
     with open(CHANGELOG, encoding="utf-8") as fh:
         log = fh.read()
     with open(CHANGELOG, "w", encoding="utf-8", newline="\n") as fh:

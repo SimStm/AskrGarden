@@ -392,7 +392,7 @@ def test_pbrgen_tools(env, monkeypatch):
     assert isinstance(st["found"], bool) and "kinds" in st
     (work / "bark.png").write_bytes(b"not an image")
     if not st["found"]:
-        assert "PBRGenerator" in c.fail("make_textures", image="bark.png")
+        assert "PBrokkR" in c.fail("make_textures", image="bark.png")
     assert "outside the allowed folders" in c.fail("make_textures", image=str(outside / "bark.png"))
     assert "outside the allowed folders" in c.fail("make_textures", image="bark.png", out=str(outside))
 

@@ -115,3 +115,32 @@ def test_add_to_path_sh_adds_and_removes_one_line(tmp_path):
     assert rc.startswith("keep me\n") and rc.count("added by AskrGarden") == 1
     subprocess.run([sh, str(app / "add-to-path.sh"), "--remove"], env=env, check=True, capture_output=True)
     assert (home / ".bashrc").read_text() == "keep me\n"
+
+
+def test_engine_packages_carry_the_app_version():
+    """The Unity Package Manager showed 1.3.0 for AskrGarden 1.5.0: the packages now follow the app's version."""
+    import json
+    assert json.loads(_read("engine", "unity", "package.json"))["version"] == __version__
+    assert f'version="{__version__}"' in _read("engine", "godot", "addons", "askrgarden", "plugin.cfg")
+    workflow = _read(".github", "workflows", "release.yml")
+    assert "engine/unity/package.json" in workflow and "engine/godot/addons/askrgarden/plugin.cfg" in workflow
+
+
+def test_apply_writes_the_engine_versions(tmp_path, monkeypatch):
+    import json
+    import shutil
+    for path, _, _ in release.ENGINE_VERSIONS:
+        rel = os.path.relpath(path, ROOT)
+        os.makedirs(tmp_path / os.path.dirname(rel), exist_ok=True)
+        shutil.copyfile(path, tmp_path / rel)
+    os.makedirs(tmp_path / "treegen")
+    (tmp_path / "treegen" / "__init__.py").write_text('__version__ = "1.0.0"\n', encoding="utf-8")
+    (tmp_path / "CHANGELOG.md").write_text(LOG, encoding="utf-8")
+    monkeypatch.setattr(release, "INIT", str(tmp_path / "treegen" / "__init__.py"))
+    monkeypatch.setattr(release, "CHANGELOG", str(tmp_path / "CHANGELOG.md"))
+    monkeypatch.setattr(release, "ENGINE_VERSIONS", tuple(
+        (str(tmp_path / os.path.relpath(p, ROOT)), pat, repl) for p, pat, repl in release.ENGINE_VERSIONS))
+    release.apply("7.8.9", "2026-12-21")
+    pkg = json.loads((tmp_path / "engine" / "unity" / "package.json").read_text(encoding="utf-8"))
+    assert pkg["version"] == "7.8.9" and pkg["name"] == "com.askrgarden.unity"
+    assert 'version="7.8.9"' in (tmp_path / "engine" / "godot" / "addons" / "askrgarden" / "plugin.cfg").read_text()

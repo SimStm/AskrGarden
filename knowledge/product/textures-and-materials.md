@@ -119,7 +119,8 @@ dropping it on the material node.
 
 The editor can run PBRGenerator (product name PBrokkR) for you: **Make with PBrokkR…** under the material's manifest
 field makes the set from a photo and binds it like an imported pack. It is located by the saved setting, the
-`TREEGEN_PBRGEN` environment variable or a sibling folder, and run as a child process. Details, routes and limits:
+`TREEGEN_PBRGEN` environment variable, the Forge apps registry, the PATH, the install folders or a sibling folder
+(the installed program or a checkout), and run as a child process. Details, routes and limits:
 `pbrokkr-integration.md`.
 
 ## Texture pack (`.pbrpack`)
