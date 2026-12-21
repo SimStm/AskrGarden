@@ -39,7 +39,7 @@ Toda ferramenta que trabalha num projeto recebe `path`: um arquivo `.treegen.jso
 | [`pack_textures`](#pack_textures) | Write a .pbrpack texture pack | pode sobrescrever ou apagar |
 | [`pack_project`](#pack_project) | Bundle a project into .treegenz | pode sobrescrever ou apagar |
 | [`unpack_project`](#unpack_project) | Unpack a .treegenz bundle | pode sobrescrever ou apagar |
-| [`pbrgen_status`](#pbrgen_status) | Check for PBRGenerator | só leitura |
+| [`pbrgen_status`](#pbrgen_status) | Check for PBrokkR | só leitura |
 | [`make_textures`](#make_textures) | Make a PBR texture set from an image | pode sobrescrever ou apagar |
 | [`install_engine_package`](#install_engine_package) | Install engine support (Unity, Godot, Unreal) | pode sobrescrever ou apagar |
 
@@ -367,9 +367,9 @@ Unzips a .treegenz into a folder and returns the project file inside, like `askr
 
 ### `pbrgen_status` {#pbrgen_status}
 
-**Check for PBRGenerator** · só leitura
+**Check for PBrokkR** · só leitura
 
-Reports whether the sibling tool PBRGenerator (makes PBR texture sets from photos) is installed and found, its version, the command used, the texture kinds and the defaults each kind implies. Same as `askrgarden-cli pbrgen`. Call it before make_textures; when found is false the message says how to point treegen at it (the editor setting or the TREEGEN_PBRGEN environment variable). Read-only.
+Reports whether the sibling Forge app PBrokkR (PBRGenerator; makes PBR texture sets from photos) is found, as the installed program or as a source checkout, its version, the command used, the texture kinds and the defaults each kind implies. Same as `askrgarden-cli pbrgen`. Call it before make_textures; when found is false the message says how to point treegen at it (the editor setting or the TREEGEN_PBRGEN environment variable, either the program folder or the source folder). Read-only.
 
 Sem argumentos.
 
@@ -377,7 +377,7 @@ Sem argumentos.
 
 **Make a PBR texture set from an image** · pode sobrescrever ou apagar
 
-Runs PBRGenerator on an image (a photo, or a height or normal map) and unpacks the resulting PBR set into &lt;project folder&gt;/textures/&lt;name&gt;/ (or out/&lt;name&gt;/), like `askrgarden-cli make-textures`. Returns the manifest and the pbr_material params that bind the set (feed them to set_params on a pbr_material node). Slow: seconds to minutes. Needs PBRGenerator (check pbrgen_status). Overwrites a set of the same name.
+Runs PBrokkR on an image (a photo, or a height or normal map) and unpacks the resulting PBR set into &lt;project folder&gt;/textures/&lt;name&gt;/ (or out/&lt;name&gt;/), like `askrgarden-cli make-textures`. Returns the manifest and the pbr_material params that bind the set (feed them to set_params on a pbr_material node). Slow: seconds to minutes. Needs PBrokkR (check pbrgen_status). Overwrites a set of the same name.
 
 | Argumento | Tipo | O que faz |
 | --- | --- | --- |

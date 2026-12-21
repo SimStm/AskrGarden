@@ -16,7 +16,7 @@ import time
 import numpy as np
 import pytest
 
-from treegen import api, cli, imageio, pbrgen, project, server
+from treegen import api, cli, imageio, interop, pbrgen, project, server
 
 FAKE_MAIN = '''
 import argparse, json, os, shutil, sys, time, zipfile
@@ -94,11 +94,21 @@ def make_fake(root, python=True):
     return root
 
 
+def isolate(monkeypatch, tmp_path, repo):
+    """Nothing of this computer is found: no registry entry, nothing on the PATH, empty install folders, and this
+    repository sits at ``repo`` (its siblings are the only checkouts searched)."""
+    monkeypatch.setattr(interop, "source_root", lambda: repo)
+    monkeypatch.setattr(interop.shutil, "which", lambda *a, **k: None)
+    monkeypatch.setenv("FORGE_APPS_DIR", str(tmp_path / "registry"))
+    for var in ("LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"):
+        monkeypatch.setenv(var, str(tmp_path / "no-programs"))
+
+
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
     """The fake checkout, found through ``TREEGEN_PBRGEN``; no sibling is found, the test interpreter runs it."""
-    monkeypatch.setattr(pbrgen, "REPO_ROOT", tmp_path / "nowhere" / "TreeGenerator")
-    monkeypatch.setattr(pbrgen, "VENV_PYTHONS", (sys.executable,))  # an absolute path replaces the checkout's .venv
+    isolate(monkeypatch, tmp_path, tmp_path / "nowhere" / "TreeGenerator")
+    monkeypatch.setattr(interop, "VENV_PYTHONS", (sys.executable,))  # an absolute path replaces the checkout's .venv
     monkeypatch.delenv("FAKE_NO_PACK", raising=False)
     root = make_fake(tmp_path / "fake_pbrgen")
     monkeypatch.setenv(pbrgen.ENV, str(root))
@@ -115,7 +125,7 @@ def photo(tmp_path, name="rock.png"):
 
 
 def test_not_found_when_nothing_is_set_and_no_sibling(tmp_path, monkeypatch):
-    monkeypatch.setattr(pbrgen, "REPO_ROOT", tmp_path / "TreeGenerator")
+    isolate(monkeypatch, tmp_path, tmp_path / "TreeGenerator")
     monkeypatch.delenv(pbrgen.ENV, raising=False)
     st = pbrgen.status()
     assert st["found"] is False and st["path"] is None and st["source"] is None and st["error"] is None
@@ -127,7 +137,7 @@ def test_not_found_when_nothing_is_set_and_no_sibling(tmp_path, monkeypatch):
 def test_find_by_env_setting_launcher_and_sibling(tmp_path, monkeypatch, fake):
     st = pbrgen.status()
     assert st["found"] and st["source"] == "env" and st["version"] == "9.9.9" and st["path"] == fake.resolve().as_posix()
-    assert pbrgen.PACKAGES[0] in st["command"]
+    assert st["kind"] == "source" and st["command"].endswith("-m pbrgen")
     # the explicit setting wins over the variable; a launcher file names its folder
     other = make_fake(tmp_path / "other_pbrgen")
     (other / "pbrgen.cmd").write_text("@echo off\n")
@@ -138,20 +148,20 @@ def test_find_by_env_setting_launcher_and_sibling(tmp_path, monkeypatch, fake):
     repo = tmp_path / "work" / "TreeGenerator"
     repo.mkdir(parents=True)
     make_fake(tmp_path / "work" / "PBRGenerator")
-    monkeypatch.setattr(pbrgen, "REPO_ROOT", repo)
+    monkeypatch.setattr(interop, "source_root", lambda: repo)
     st = pbrgen.status()
     assert st["found"] and st["source"] == "sibling" and st["path"].endswith("/work/PBRGenerator")
 
 
 def test_a_wrong_explicit_path_is_an_error_not_a_fallback(tmp_path, fake):
     st = pbrgen.status(str(tmp_path / "missing"))
-    assert not st["found"] and st["source"] == "setting" and "saved PBRGenerator location" in st["error"]
+    assert not st["found"] and st["source"] == "setting" and "saved PBrokkR location" in st["error"]
     (tmp_path / "empty").mkdir()
-    assert "not a PBRGenerator checkout" in pbrgen.status(str(tmp_path / "empty"))["error"]
+    assert "holds no Forge app" in pbrgen.status(str(tmp_path / "empty"))["error"]
 
 
 def test_a_checkout_without_a_venv_says_so(tmp_path, monkeypatch, fake):
-    monkeypatch.setattr(pbrgen, "VENV_PYTHONS", (".venv/Scripts/python.exe", ".venv/bin/python"))
+    monkeypatch.setattr(interop, "VENV_PYTHONS", (".venv/Scripts/python.exe", ".venv/bin/python"))
     st = pbrgen.status()
     assert not st["found"] and ".venv" in st["error"]
 
@@ -291,7 +301,7 @@ def test_routes_status_settings_and_options(web, tmp_path):
     code, cfg = call(port, "POST", "/api/settings", {"pbrgen": str(tmp_path / "nope")})
     assert cfg["pbrgen_status"]["found"] is False
     code, err = call(port, "POST", "/api/pbrgen/run", {"source": "x.png"})
-    assert code == 404 and "saved PBRGenerator location" in err["error"]
+    assert code == 404 and "saved PBrokkR location" in err["error"]
 
 
 def test_route_run_saved_project_unsaved_and_errors(web, tmp_path):
@@ -378,10 +388,74 @@ def test_cli_status_and_make_textures(tmp_path, fake, capsys):
 
 
 def test_cli_status_not_found_exits_1(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(pbrgen, "REPO_ROOT", tmp_path / "TreeGenerator")
+    isolate(monkeypatch, tmp_path, tmp_path / "TreeGenerator")
     monkeypatch.delenv(pbrgen.ENV, raising=False)
     assert cli.main(["pbrgen"]) == 1
     assert json.loads(capsys.readouterr().out)["found"] is False
+
+
+def _fake_program(folder):
+    """An installed PBrokkR folder (``pbrokkr.exe`` + ``pbrokkr-cli.exe``): the files are never run."""
+    folder.mkdir(parents=True)
+    ext = ".exe" if sys.platform == "win32" else ""
+    for name in ("pbrokkr", "pbrokkr-cli"):
+        f = folder / f"{name}{ext}"
+        f.write_bytes(b"")
+        f.chmod(0o755)
+    (folder / "_internal" / "presets").mkdir(parents=True)
+    (folder / "_internal" / "presets" / "photo_bark.json").write_text("{}")
+    return folder
+
+
+def test_the_installed_program_folder_is_accepted(tmp_path, monkeypatch, fake):
+    """The owner's case: only the installed programs, no checkout. The folder, or pbrokkr-cli itself, is accepted."""
+    monkeypatch.setattr(pbrgen, "version", lambda c: "1.2.3")
+    prog = _fake_program(tmp_path / "Programs" / "PBrokkR")
+    ext = ".exe" if sys.platform == "win32" else ""
+    for value in (prog, prog / f"pbrokkr-cli{ext}", prog / f"pbrokkr{ext}"):
+        st = pbrgen.status(str(value))
+        assert st["found"] and st["kind"] == "installed" and st["source"] == "setting", st
+        assert st["path"] == prog.resolve().as_posix() and st["command"].lower().endswith(f"pbrokkr-cli{ext}")
+    checkout = pbrgen.find(str(prog))
+    assert checkout.command("--version")[1:] == ["--version"] and pbrgen._presets(checkout) == ["photo_bark"]
+    # found by itself in the install folder when nothing is set
+    monkeypatch.delenv(pbrgen.ENV)
+    monkeypatch.setenv("LOCALAPPDATA" if sys.platform == "win32" else "HOME", str(tmp_path))
+    if sys.platform == "win32":
+        st = pbrgen.status()
+        assert st["found"] and st["source"] == "installed" and st["kind"] == "installed"
+
+
+def test_the_registry_and_the_path_find_pbrokkr(tmp_path, monkeypatch, fake):
+    monkeypatch.setattr(pbrgen, "version", lambda c: "1.2.3")
+    monkeypatch.delenv(pbrgen.ENV)
+    prog = _fake_program(tmp_path / "Elsewhere" / "PBrokkR")
+    ext = ".exe" if sys.platform == "win32" else ""
+    monkeypatch.setattr(interop.shutil, "which", lambda name, *a, **k: str(prog / f"{name}{ext}")
+                        if name == "pbrokkr-cli" else None)
+    assert pbrgen.status()["source"] == "path"
+    reg = tmp_path / "registry"
+    reg.mkdir()
+    (reg / "pbrokkr.json").write_text(json.dumps({
+        "format": "forge-app-registration", "version": 1, "slug": "pbrokkr", "name": "PBrokkR",
+        "app_version": "1.2.3", "kind": "source", "root": fake.as_posix(), "cli": [sys.executable, "-m", "pbrgen"],
+        "contract": True}))
+    st = pbrgen.status()
+    assert st["found"] and st["source"] == "registry" and st["kind"] == "source" and st["path"] == fake.resolve().as_posix()
+    # an entry whose program is gone is skipped
+    (reg / "pbrokkr.json").write_text((reg / "pbrokkr.json").read_text().replace(sys.executable.replace("\\", "\\\\"),
+                                                                                 "C:/gone/python.exe"))
+    assert pbrgen.status()["source"] == "path"
+
+
+def test_another_app_in_the_setting_is_an_error(tmp_path, fake, monkeypatch):
+    other = tmp_path / "Programs" / "AskrGarden"
+    other.mkdir(parents=True)
+    ext = ".exe" if sys.platform == "win32" else ""
+    (other / f"askrgarden-cli{ext}").write_bytes(b"")
+    (other / f"askrgarden-cli{ext}").chmod(0o755)
+    st = pbrgen.status(str(other))
+    assert not st["found"] and "holds AskrGarden, not PBrokkR" in st["error"]
 
 
 # ---- the real PBRGenerator (optional) --------------------------------------------------------------------------------

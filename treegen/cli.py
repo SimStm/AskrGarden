@@ -1,4 +1,5 @@
-"""Command line: ``askrgarden-cli new | validate | nodes | build | export | import | spm-patch | pack-textures | pack | unpack | serve | mcp``."""
+"""Command line: ``askrgarden-cli new | validate | nodes | build | export | import | spm-patch | pack-textures | pack | unpack | serve | mcp``,
+plus ``manifest`` and ``call`` (the Forge app contract other apps use, ``treegen/interop.py``)."""
 
 from __future__ import annotations
 
@@ -371,6 +372,64 @@ def cmd_mcp(a) -> int:
     return run(a.root, a.library, a.allow)
 
 
+def _print_json(obj) -> None:
+    sys.stdout.write(json.dumps(obj, indent=2, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def cmd_manifest(a) -> int:
+    """The Forge app manifest: name, version and every feature (the MCP tools) with its input schema."""
+    from . import interop, mcp_server
+
+    _print_json(interop.manifest(mcp_server.feature_manifest()))
+    return 0
+
+
+def _json_args(raw: str):
+    """``--args``: a JSON object, or ``@file.json``."""
+    if raw.startswith("@"):
+        with open(raw[1:], encoding="utf-8") as fh:
+            raw = fh.read()
+    return json.loads(raw)
+
+
+def cmd_call(a) -> int:
+    """Run one feature (an MCP tool) with JSON arguments and print its JSON result (the Forge app contract)."""
+    from . import mcp_server
+
+    try:
+        args = _json_args(a.args)
+    except (OSError, ValueError) as e:
+        _print_json({"error": f"--args: {e}", "status": 400})
+        return 1
+    if not isinstance(args, dict):
+        _print_json({"error": "--args must be a JSON object", "status": 400})
+        return 1
+    ws = mcp_server.Workspace(a.root, a.library, unrestricted=True)
+    code, out = mcp_server.call_feature(ws, a.name, args)
+    _print_json(out)
+    if code:
+        print(f"askrgarden-cli: {out.get('error')}", file=sys.stderr)
+    return code
+
+
+def _register() -> None:
+    """Leave this app's entry in the Forge apps registry (``treegen/interop.py``); never fails a command."""
+    try:
+        from . import interop, server
+
+        library = None
+        try:
+            saved = json.loads((server.default_config_dir() / "settings.json").read_text(encoding="utf-8"))
+            library = saved.get("library") if isinstance(saved, dict) else None
+        except (OSError, ValueError):
+            pass
+        interop.register_self(library if isinstance(library, str) and library else
+                              server.documents_dir() / server.APP_NAME)
+    except Exception:  # noqa: BLE001 - the registry is a convenience for other apps
+        pass
+
+
 def main(argv: list[str] | None = None, prog: str = "askrgarden-cli") -> int:
     """The command line, ``askrgarden-cli`` (``treegen/desktop.py``); ``prog`` is the name shown in help."""
     for stream in (sys.stdout, sys.stderr):
@@ -467,24 +526,27 @@ def main(argv: list[str] | None = None, prog: str = "askrgarden-cli") -> int:
     s.add_argument("--double-sided", choices=("yes", "no"))
     s.set_defaults(func=cmd_pack_textures)
 
-    s = sub.add_parser("pbrgen", help="show where PBRGenerator (PBrokkR) is found and its version (exit 1: not found)")
-    s.add_argument("--pbrgen", metavar="DIR", help="PBRGenerator folder (default: $TREEGEN_PBRGEN, else ../PBRGenerator)")
+    s = sub.add_parser("pbrgen", help="show where PBrokkR is found (installed program or source folder) and its version "
+                       "(exit 1: not found)")
+    s.add_argument("--pbrgen", metavar="DIR", help="PBrokkR program folder or source folder (default: $TREEGEN_PBRGEN, "
+                   "else the installed PBrokkR or ../PBRGenerator)")
     s.set_defaults(func=cmd_pbrgen)
 
-    s = sub.add_parser("make-textures", help="make a PBR texture set from an image with PBRGenerator")
+    s = sub.add_parser("make-textures", help="make a PBR texture set from an image with PBrokkR")
     s.add_argument("image", help="photo (or height / normal map)")
     s.add_argument("--kind", default="generic", choices=texpack.KINDS, help="what the set is for (material defaults)")
     s.add_argument("--name", help="material and folder name (default: the image name)")
     s.add_argument("--project", help="project file: the set goes to <its folder>/textures/<name>/ (default: ./textures)")
     s.add_argument("-o", "--out", help="textures folder (the set goes to OUT/<name>/); overrides --project's folder")
     s.add_argument("--input-kind", default="photo", choices=("photo", "height", "normal"))
-    s.add_argument("--preset", help="a PBRGenerator preset name")
+    s.add_argument("--preset", help="a PBrokkR preset name")
     s.add_argument("--size", type=int, help="work at this square size in pixels")
     s.add_argument("--tile-size", type=float, help="physical size of one tile in meters")
     s.add_argument("--seam-mode", help="how the photo is made to tile (default: periodic for bark and ground)")
     s.add_argument("--normal-strength", type=float)
     s.add_argument("--timeout", type=float, default=300.0, help="seconds before the run is stopped")
-    s.add_argument("--pbrgen", metavar="DIR", help="PBRGenerator folder (default: $TREEGEN_PBRGEN, else ../PBRGenerator)")
+    s.add_argument("--pbrgen", metavar="DIR", help="PBrokkR program folder or source folder (default: $TREEGEN_PBRGEN, "
+                   "else the installed PBrokkR or ../PBRGenerator)")
     s.set_defaults(func=cmd_make_textures)
 
     s = sub.add_parser("pack", help="zip a project and its files into .treegenz")
@@ -519,7 +581,20 @@ def main(argv: list[str] | None = None, prog: str = "askrgarden-cli") -> int:
                    help="one more folder tools may read and write (repeatable)")
     s.set_defaults(func=cmd_mcp)
 
+    s = sub.add_parser("manifest", help="print this app's manifest: name, version and features (Forge app contract)")
+    s.set_defaults(func=cmd_manifest)
+
+    s = sub.add_parser("call", help="run one feature (an MCP tool) with JSON arguments and print its JSON result "
+                       "(Forge app contract)")
+    s.add_argument("name", help="feature name, as `manifest` lists them (for example pbrgen_status)")
+    s.add_argument("--args", default="{}", metavar="JSON", help="arguments as a JSON object, or @file.json")
+    s.add_argument("--root", default=".", help="folder relative paths start at (default: the current one)")
+    s.add_argument("--library", default=None,
+                   help="user library folder (default: the saved setting, else Documents/AskrGarden)")
+    s.set_defaults(func=cmd_call)
+
     a = p.parse_args(argv)
+    _register()
     return int(a.func(a) or 0)
 
 

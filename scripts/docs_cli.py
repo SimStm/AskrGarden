@@ -53,9 +53,20 @@ PT = {
         "mostra o que há numa malha, num manifesto do PBRGenerator ou num pacote de texturas (.pbrpack, .zip)",
     "write a .pbrpack from a PBRGenerator manifest and the maps it lists":
         "grava um .pbrpack a partir de um manifesto do PBRGenerator e dos mapas que ele lista",
-    "show where PBRGenerator (PBrokkR) is found and its version (exit 1: not found)":
-        "mostra onde o PBRGenerator (PBrokkR) foi encontrado e a sua versão (saída 1: não encontrado)",
-    "make a PBR texture set from an image with PBRGenerator": "cria um conjunto de texturas PBR a partir de uma imagem com o PBRGenerator",
+    "show where PBrokkR is found (installed program or source folder) and its version (exit 1: not found)":
+        "mostra onde o PBrokkR foi encontrado (programa instalado ou pasta do código) e a sua versão (saída 1: não "
+        "encontrado)",
+    "make a PBR texture set from an image with PBrokkR": "cria um conjunto de texturas PBR a partir de uma imagem com o PBrokkR",
+    "print this app's manifest: name, version and features (Forge app contract)":
+        "mostra o manifesto deste app: nome, versão e features (contrato dos apps do Forge)",
+    "run one feature (an MCP tool) with JSON arguments and print its JSON result (Forge app contract)":
+        "roda uma feature (uma tool do MCP) com argumentos em JSON e mostra o resultado em JSON (contrato dos apps "
+        "do Forge)",
+    "feature name, as `manifest` lists them (for example pbrgen_status)":
+        "nome da feature, como o `manifest` lista (por exemplo pbrgen_status)",
+    "arguments as a JSON object, or @file.json": "argumentos como um objeto JSON, ou @arquivo.json",
+    "folder relative paths start at (default: the current one)":
+        "pasta de onde partem os caminhos relativos (padrão: a pasta atual)",
     "zip a project and its files into .treegenz": "compacta um projeto e os seus arquivos num .treegenz",
     "unzip a .treegenz into a folder": "descompacta um .treegenz numa pasta",
     "app folder (examples, bundled textures; default: the folder AskrGarden runs from)":
@@ -112,8 +123,10 @@ PT = {
     "output file (default: <prefix>.pbrpack beside the manifest)": "arquivo de saída (padrão: <prefixo>.pbrpack ao lado do manifesto)",
     "pack and material name (default: the manifest's output prefix)": "nome do pacote e do material (padrão: o prefixo do manifesto)",
     "physical size of one tile in meters": "tamanho físico de uma repetição da textura, em metros",
-    "PBRGenerator folder (default: $TREEGEN_PBRGEN, else ../PBRGenerator)":
-        "pasta do PBRGenerator (padrão: $TREEGEN_PBRGEN, senão ../PBRGenerator)",
+    "PBrokkR program folder or source folder (default: $TREEGEN_PBRGEN, else the installed PBrokkR or "
+    "../PBRGenerator)":
+        "pasta do programa ou do código do PBrokkR (padrão: $TREEGEN_PBRGEN, senão o PBrokkR instalado ou "
+        "../PBRGenerator)",
     "photo (or height / normal map)": "foto (ou mapa de altura / normal)",
     "what the set is for (material defaults)": "para que serve o conjunto (padrões do material)",
     "material and folder name (default: the image name)": "nome do material e da pasta (padrão: o nome da imagem)",
@@ -121,7 +134,7 @@ PT = {
         "arquivo de projeto: o conjunto vai para <pasta dele>/textures/<nome>/ (padrão: ./textures)",
     "textures folder (the set goes to OUT/<name>/); overrides --project's folder":
         "pasta de texturas (o conjunto vai para OUT/<nome>/); tem prioridade sobre a pasta de --project",
-    "a PBRGenerator preset name": "nome de um preset do PBRGenerator",
+    "a PBrokkR preset name": "nome de um preset do PBrokkR",
     "work at this square size in pixels": "trabalha neste tamanho quadrado, em pixels",
     "how the photo is made to tile (default: periodic for bark and ground)":
         "como a foto vira uma textura que se repete (padrão: periodic para casca e chão)",

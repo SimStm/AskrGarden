@@ -1,7 +1,7 @@
 ---
 type: Concept
 title: PBrokkR integration (make textures from the editor)
-description: How treegen finds PBrokkR (the PBRGenerator checkout), runs it as a child process, binds the result to a pbr_material, the server routes and the limits.
+description: How treegen finds PBrokkR (the installed program or the PBRGenerator checkout), runs it as a child process, binds the result to a pbr_material, the server routes and the limits.
 tags: [product, textures, pbrgen, pbrokkr, server, editor]
 ---
 
@@ -14,9 +14,16 @@ can be made without leaving the editor. Code: `treegen/pbrgen.py` (the run), `tr
 
 ## No code is shared
 
-treegen never imports PBrokkR. It launches the checkout's own interpreter
-(`<checkout>/.venv/Scripts/python.exe -m pbrgen generate ...`, `.venv/bin/python` on macOS and Linux) as a child
-process, with the checkout as working directory and `PYTHONPATH`, stdin closed, stdout and stderr merged into one log.
+treegen never imports PBrokkR. It runs PBrokkR's command line as a child process, in either form PBrokkR comes in
+(the Forge app contract, `forge-apps.md`):
+
+- the **installed program**: `pbrokkr-cli[.exe]` in the program folder (`%LOCALAPPDATA%/Programs/PBrokkR`,
+  `/Applications/PBrokkR.app/Contents/MacOS`);
+- a **checkout**: its own interpreter, `<checkout>/.venv/Scripts/python.exe -m pbrgen ...` (`.venv/bin/python` on
+  macOS and Linux), with the checkout on `PYTHONPATH`.
+
+The run uses a scratch folder as working directory, stdin closed, stdout and stderr merged into one log
+(`interop.child_env`: UTF-8, no `PYTHONHOME`, and a frozen AskrGarden never hands its own `PYTHONPATH` to the child).
 Nothing is installed and PBrokkR's files are never edited (`knowledge/rules/local-environment.md`).
 
 ## Finding PBrokkR
@@ -26,10 +33,21 @@ First hit wins; an explicit path that is wrong is reported as an error and never
 1. The **saved setting** `pbrgen` (key of the editor's `settings.json`, next to `library`): the dialog's "PBrokkR
    folder" and Preferences > Files > "PBrokkR location". Empty means auto-detect.
 2. The environment variable **`TREEGEN_PBRGEN`**.
-3. A sibling folder of this repository: `../PBRGenerator`, `../PBrokkR`, `../pbr-generator`.
+3. The **Forge apps registry**: `<registry>/pbrokkr.json` (`%APPDATA%/SIMSDEV Forge/apps`), written by every
+   PBrokkR 1.1.1+ run; skipped when the program it names is gone.
+4. `pbrokkr-cli` on the **PATH** (PBrokkR's installer adds it by default).
+5. The usual **install folders**: `%LOCALAPPDATA%/Programs/PBrokkR`, `%ProgramFiles%/PBrokkR`,
+   `%ProgramFiles(x86)%/PBrokkR`, `/Applications/PBrokkR.app`, `~/Applications/PBrokkR.app`, `~/.local/share/pbrokkr`,
+   `/opt/pbrokkr`.
+6. A **sibling** folder of this repository: `../PBrokkR`, `../pbrokkr`, `../PBRGenerator`, `../pbr-generator` (source
+   runs only).
 
-The value may be the checkout folder or one of its launchers (`pbrgen.cmd` / `pbrgen.sh`). A checkout is valid when it
-has `pbrgen/__main__.py` and a `.venv`; the status also runs `--version` (cached) to confirm the venv works.
+Steps 3-6 are `interop.search("pbrokkr")`, the same order as the Forge app boilerplate. The value of 1 or 2 may be the
+**program folder** (with `pbrokkr-cli[.exe]`, or a `.app`), `pbrokkr-cli` itself, the window program, the **checkout
+folder** or one of its launchers (`pbrgen.cmd` / `pbrgen.sh`) (`interop.recognise`). A checkout is valid when it has
+`pbrgen/__main__.py` and a `.venv`; a folder that holds another Forge app (AskrGarden) is refused. The status also
+runs `--version` (cached per program and its modification time) to confirm PBrokkR answers. `status()` reports `kind`
+(`installed` or `source`) and `source` (`setting`, `env`, `registry`, `path`, `installed`, `sibling`).
 
 ## Run
 
@@ -39,14 +57,16 @@ has `pbrgen/__main__.py` and a `.venv`; the status also runs `--version` (cached
 `textures-and-materials.md`, "Texture pack"). A PBrokkR that predates `--pack` is detected and its manifest is packed
 by treegen instead. For a photo that does not tile, the texture kind implies `seam_mode=periodic` (bark, ground);
 the user can change it. Options treegen passes: `resize`, `seam_mode`, `tile_size_m`, `normal_strength`; their
-choices, ranges and bilingual help are read from PBrokkR itself (`pbrgen params --json`), never written in treegen.
-Presets are the `presets/*.json` of the checkout.
+choices, ranges and bilingual help are read from PBrokkR itself (`params --json`), never written in treegen.
+Presets are the `presets/*.json` of the checkout, or of the program's data folder (`_internal/presets` in a
+PyInstaller folder, `Contents/Resources/presets` and similar in a macOS bundle). Checked with the installed PBrokkR
+1.0.2 on 2026-12-20 (`--pack`, `params --json`, presets): a bark set made from the program folder alone.
 
 ## Routes
 
 | Route | Meaning |
 | --- | --- |
-| `GET /api/pbrgen` | `{found, path, source (setting, env, sibling), version, command, error, env, kinds, input_kinds, kind_defaults, busy, job}`; `job` = `{name, elapsed, tail}` of the run in progress (the editor polls it once a second for its progress text) |
+| `GET /api/pbrgen` | `{found, path, source (setting, env, registry, path, installed, sibling), kind (installed, source), version, command, error, env, kinds, input_kinds, kind_defaults, busy, job}`; `job` = `{name, elapsed, tail}` of the run in progress (the editor polls it once a second for its progress text) |
 | `GET /api/pbrgen/options` | `{options: [{key, type, default, choices, range, help_en, help_pt, tip_en, tip_pt}], presets}`; empty lists when PBrokkR is missing |
 | `POST /api/pbrgen/run` | body `{project, source, kind, input_kind, name, preset, options}`; `source` is an image path relative to the project folder (or absolute). The request stays open until PBrokkR finishes. Answers what `/api/texpack` answers (`manifest`, `params`, `files`, `folder`, `notes`...) plus `log`, `seconds`, `pbrgen {version, path}`. Errors: 400 bad input, 404 PBrokkR not found, 409 another run in progress, 502 PBrokkR failed (`{error, log}`) |
 | `POST /api/settings` `{pbrgen}` | saves the location (`""` = auto-detect); `GET /api/settings` answers `pbrgen` and `pbrgen_status` |
