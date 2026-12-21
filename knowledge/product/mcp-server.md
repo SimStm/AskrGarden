@@ -53,8 +53,11 @@ message that says how to fix the call. Protocol errors (unknown tool or method, 
 - A project whose texture, manifest or mesh references resolve outside the readable folders is refused for build,
   export, preview, save and patch.
 - Project files must be named `*.treegen.json`; previews are saved only as `.png`.
-- No network access, no shell, no other program is started, except `make_textures`, which runs the PBRGenerator
-  checkout the owner configured (the editor setting or `TREEGEN_PBRGEN`) on an image inside the allowed folders.
+- No network access, no shell, no other program is started, except `make_textures`, which runs PBrokkR (the
+  installed program or a checkout, found as `pbrokkr-integration.md` says) on an image inside the allowed folders.
+- The same tools are the features of the Forge app contract: `askrgarden-cli manifest` lists them and
+  `askrgarden-cli call <tool> --args JSON` runs one (`forge-apps.md`). `call` is **not** confined to the allowed
+  folders, like every other CLI command: it is a person or another Forge app at the command line.
 - Exports overwrite files of the same name in the output folder (default `<root>/out/exports/<project name>`).
 - The server is local and single-user, like `askrgarden-cli serve`: it has no authentication. Start it only from the
   client you trust, and keep `--allow` narrow.

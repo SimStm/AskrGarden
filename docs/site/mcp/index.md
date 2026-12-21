@@ -78,3 +78,20 @@ Two ready-made prompts help: `build_tree_from_description` and `tune_tree`. See 
 | Cursor | [Cursor](./cursor) |
 | Antigravity | [Antigravity](./antigravity) |
 | anything else that speaks MCP over stdio | [Any stdio client](./generic) |
+
+## Without an MCP client: `manifest` and `call` {#forge-contract}
+
+Every tool can also be run straight from the command line, with JSON in and out. Other SIMSDEV Forge apps use AskrGarden
+this way (the *Forge app contract*), and so can your own scripts:
+
+```powershell
+askrgarden-cli manifest                                    # name, version and every tool with its arguments
+askrgarden-cli call list_presets                           # run one tool, print its JSON result
+askrgarden-cli call new_project --args "{\"path\": \"C:/trees/oak.treegen.json\", \"preset\": \"broadleaf\"}"
+askrgarden-cli call export_project --args @export.json     # the arguments from a file
+```
+
+The names and arguments are the ones in the [Tool reference](./tools). A tool that fails prints
+`{"error": "...", "status": 400}` and exits with code 1. Unlike the MCP server, `call` is not limited to the
+workspace folders: it reaches any path, like the other commands. Each run also leaves
+`%APPDATA%\SIMSDEV Forge\apps\askrgarden.json`, so the other Forge apps find AskrGarden, installed or from source.

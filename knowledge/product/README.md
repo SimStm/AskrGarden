@@ -25,6 +25,7 @@ tags: [product, index]
 | [`godot-shaders.md`](./godot-shaders.md) | Godot 4 addon: vegetation and impostor shaders, wind node, import helper (not yet run in Godot) |
 | [`unreal-materials.md`](./unreal-materials.md) | Unreal 5 materials built by a Python script from Custom-node HLSL (not yet run in Unreal) |
 | [`pbrokkr-integration.md`](./pbrokkr-integration.md) | make textures with PBrokkR from the editor: how it is found and run, routes, limits |
+| [`forge-apps.md`](./forge-apps.md) | the Forge app contract (`manifest`, `call`), the registry entry, finding other Forge apps |
 | [`web-editor.md`](./web-editor.md) | editor layout, stack, server routes |
 | [`species-library.md`](./species-library.md) | 41 species presets, archetypes, library files, texture binding, LOD tuning |
 | [`desktop-release.md`](./desktop-release.md) | the `askrgarden` and `askrgarden-cli` programs (PyInstaller), window presence, the GitHub Actions release |

@@ -70,9 +70,35 @@ ignoradas. O mesmo conjunto sempre gera os mesmos bytes.
 ## Gerar texturas com o PBrokkR {#make-textures}
 
 O AskrGarden pode rodar o PBrokkR para você: ele inicia o programa do próprio PBrokkR como um processo separado, pega
-o pacote que ele grava e o importa como acima. O PBrokkR é procurado nesta ordem, e o primeiro que for achado vale: o
-caminho salvo nas configurações do editor, a variável de ambiente `TREEGEN_PBRGEN`, ou uma pasta vizinha ao
-repositório (`../PBRGenerator`, `../PBrokkR`, `../pbr-generator`).
+o pacote que ele grava e o importa como acima. Funciona com o **PBrokkR instalado** (o programa que você baixou) e com
+a **pasta do código** do PBrokkR; não precisa dos dois.
+
+O jeito mais simples:
+
+1. Instale o PBrokkR 1.1.1 ou mais novo.
+2. Abra-o uma vez (ou rode `pbrokkr-cli --version`). O PBrokkR deixa então um aviso dizendo onde está
+   (`%APPDATA%\SIMSDEV Forge\apps\pbrokkr.json` no Windows).
+3. No AskrGarden, **Gerar com PBrokkR…** o acha sozinho.
+
+O PBrokkR é procurado nesta ordem, e o primeiro que for achado vale:
+
+| Ordem | Onde | Exemplo |
+| --- | --- | --- |
+| 1 | a pasta salva em **Preferências > Arquivos > Local do PBrokkR** | `C:\Users\voce\AppData\Local\Programs\PBrokkR` |
+| 2 | a variável de ambiente `TREEGEN_PBRGEN` | os mesmos tipos de pasta acima |
+| 3 | o aviso que cada execução do PBrokkR deixa (registro dos apps do Forge) | `%APPDATA%\SIMSDEV Forge\apps\pbrokkr.json` |
+| 4 | o `pbrokkr-cli` no PATH | marcado por padrão no instalador do PBrokkR |
+| 5 | as pastas de instalação de costume | `%LOCALAPPDATA%\Programs\PBrokkR`, `%ProgramFiles%\PBrokkR`, `/Applications/PBrokkR.app` |
+| 6 | uma pasta ao lado da pasta do código do AskrGarden | `../PBRGenerator`, `../PBrokkR`, `../pbr-generator` |
+
+Em 1 e 2, qualquer um destes serve:
+
+- a **pasta do programa**, a que tem `pbrokkr.exe` e `pbrokkr-cli.exe` (no macOS, `PBrokkR.app`);
+- o próprio `pbrokkr-cli.exe`;
+- a **pasta do código** (o checkout `PBRGenerator`, com o pacote `pbrgen` e o seu `.venv`), ou um dos launchers
+  `pbrgen.cmd` / `pbrgen.sh` dela.
+
+Uma pasta salva errada aparece como erro; o AskrGarden nunca usa outro PBrokkR no lugar sem avisar.
 
 ```powershell
 .\askrgarden-cli.cmd pbrgen                                            # where PBrokkR was found, and its version
@@ -102,8 +128,8 @@ Enquanto o PBrokkR trabalha, a caixa de diálogo mostra o tempo gasto e as últi
 termina, o manifesto e as texturas do material são definidos de uma vez, e **Desfazer** reverte, como num pacote
 importado. Se falhar, a mensagem e o registro ficam na caixa de diálogo.
 
-Quando o PBrokkR não é encontrado, a caixa de diálogo diz o motivo e deixa você escolher a pasta dele ou **Detectar
-sozinho**. O mesmo local está em **Preferências > Arquivos > Local do PBrokkR**.
+Quando o PBrokkR não é encontrado, a caixa de diálogo diz o motivo e deixa você escolher a pasta dele (a do programa
+ou a do código) ou **Detectar sozinho**. O mesmo local está em **Preferências > Arquivos > Local do PBrokkR**.
 
 Limites: a entrada é uma imagem, não uma descrição em texto; uma geração por vez; sem botão de cancelar (a caixa de
 diálogo fica aberta enquanto roda); uma geração para após 300 segundos.

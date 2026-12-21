@@ -115,7 +115,7 @@ export interface EngineInstall {
   detected_project: boolean;
   hint: string;
 }
-/** `GET /api/pbrgen`: is PBrokkR (the PBRGenerator checkout) found, and is a run in progress. */
+/** `GET /api/pbrgen`: is PBrokkR (installed program or source folder) found, and is a run in progress. */
 export interface PbrgenStatus {
   found: boolean;
   path: string | null;

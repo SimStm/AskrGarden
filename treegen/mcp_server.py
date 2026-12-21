@@ -121,8 +121,11 @@ class Workspace:
     """The folders the tools may touch, and path resolution against them."""
 
     def __init__(self, root: str | os.PathLike = ".", library: str | os.PathLike | None = None,
-                 allow: list | tuple = ()):
+                 allow: list | tuple = (), unrestricted: bool = False):
         self.root = Path(root).resolve()
+        # ``unrestricted``: any path of this computer (``askrgarden-cli call``: a person or another Forge app at the
+        # command line, like every other CLI command); the MCP server always confines the tools.
+        self.unrestricted = unrestricted
         self.library = Path(library).resolve() if library else self._default_library()
         self.allow = [Path(a).resolve() for a in allow]
         self.writable: list[Path] = []
@@ -152,7 +155,7 @@ class Workspace:
         p = Path(raw)
         p = (p if p.is_absolute() else self.root / p).resolve()
         roots = self.writable if write else self.readable
-        if not any(_inside(p, r) for r in roots):
+        if not self.unrestricted and not any(_inside(p, r) for r in roots):
             extra = ""
             if write and self.samples and _inside(p, self.samples):
                 extra = " (the bundled samples folder is read-only: save a copy into the workspace with save_project)"
@@ -184,7 +187,7 @@ class Workspace:
         for params, key, kind in _refs(copy.deepcopy(doc)):
             rel = params[key] if kind == "path" else params[key]["path"]
             target = (base_dir / rel).resolve()
-            if not any(_inside(target, r) for r in self.readable):
+            if not self.unrestricted and not any(_inside(target, r) for r in self.readable):
                 raise ToolError(f"the project references {rel!r} (param {key!r}), which resolves to "
                                 f"{target.as_posix()}, outside the allowed folders: {self.roots_text()}. Move or copy "
                                 "the file into an allowed folder and point the param at it.")
@@ -1628,14 +1631,18 @@ TOOLS: list[Tool] = [
                "limit": _i("Maximum rows, 1-500.", minimum=1, maximum=500, default=100)}),
          _out({**_LISTING, "note": _s("How to use a sample.")}, ("projects",)), t_list_samples, read_only=True),
 
-    Tool("pbrgen_status", "Check for PBRGenerator",
-         "Reports whether the sibling tool PBRGenerator (makes PBR texture sets from photos) is installed and "
-         "found, its version, the command used, the texture kinds and the defaults each kind implies. Same as "
-         "`askrgarden-cli pbrgen`. Call it before make_textures; when found is false the message says how to point "
-         "treegen at it (the editor setting or the TREEGEN_PBRGEN environment variable). Read-only.",
+    Tool("pbrgen_status", "Check for PBrokkR",
+         "Reports whether the sibling Forge app PBrokkR (PBRGenerator; makes PBR texture sets from photos) is "
+         "found, as the installed program or as a source checkout, its version, the command used, the texture kinds "
+         "and the defaults each kind implies. Same as `askrgarden-cli pbrgen`. Call it before make_textures; when "
+         "found is false the message says how to point treegen at it (the editor setting or the TREEGEN_PBRGEN "
+         "environment variable, either the program folder or the source folder). Read-only.",
          _obj({}),
-         _out({"found": _b("PBRGenerator is installed and answers."), "path": {"type": ["string", "null"],
-                                                                                "description": "Its folder."},
+         _out({"found": _b("PBrokkR is found and answers."), "path": {"type": ["string", "null"],
+                                                                       "description": "Its folder."},
+               "kind": {"type": ["string", "null"], "description": "installed (the program) or source (a checkout)."},
+               "source": {"type": ["string", "null"], "description": "Where the choice came from: setting, env, "
+                          "registry, path, installed or sibling."},
                "version": {"type": ["string", "null"], "description": "Version it reports."},
                "error": {"type": ["string", "null"], "description": "Why it was not found."},
                "kinds": _arr(_s("Kind."), "Texture kinds for make_textures."),
@@ -1643,10 +1650,10 @@ TOOLS: list[Tool] = [
          t_pbrgen_status, read_only=True),
 
     Tool("make_textures", "Make a PBR texture set from an image",
-         "Runs PBRGenerator on an image (a photo, or a height or normal map) and unpacks the resulting PBR set "
+         "Runs PBrokkR on an image (a photo, or a height or normal map) and unpacks the resulting PBR set "
          "into <project folder>/textures/<name>/ (or out/<name>/), like `askrgarden-cli make-textures`. Returns the "
          "manifest and the pbr_material params that bind the set (feed them to set_params on a pbr_material "
-         "node). Slow: seconds to minutes. Needs PBRGenerator (check pbrgen_status). Overwrites a set of the "
+         "node). Slow: seconds to minutes. Needs PBrokkR (check pbrgen_status). Overwrites a set of the "
          "same name.",
          _obj({"image": _s("Source image (png, jpg, tif...), inside an allowed folder."),
                "kind": _s("What the set is for; chooses material defaults.", enum=list(texpack.KINDS),
@@ -1934,6 +1941,32 @@ class Server:
     @staticmethod
     def _tool_error(message: str) -> dict:
         return {"content": [{"type": "text", "text": message}], "isError": True}
+
+
+def feature_manifest() -> list[dict]:
+    """The tools as features of the Forge app manifest (``askrgarden-cli manifest``, ``treegen/interop.py``)."""
+    return [{"name": t.name, "command": t.name, "group": "mcp", "title": {"en": t.title, "pt": t.title},
+             "summary": {"en": t.description, "pt": t.description}, "input_schema": t.input_schema,
+             "read_only": t.read_only} for t in TOOLS]
+
+
+def call_feature(ws: Workspace, name: str, args: dict) -> tuple[int, dict]:
+    """``askrgarden-cli call NAME --args JSON``: one tool through the same path as ``tools/call``. Answers
+    ``(0, result)`` or ``(1, {"error", "status"})``."""
+    if name not in TOOL_BY_NAME:
+        near = difflib.get_close_matches(name, list(TOOL_BY_NAME), n=3)
+        return 1, {"error": f"unknown feature {name!r}" + (f" (did you mean {', '.join(near)}?)" if near else ""),
+                   "status": 404}
+    res = Server(ws)._tools_call({"name": name, "arguments": args})
+    if res.get("isError"):
+        text = " ".join(c.get("text", "") for c in res.get("content", []) if c.get("type") == "text")
+        status = 404 if re.search(r"\bnot found\b", text) else 403 if "outside the allowed folders" in text else 400
+        return 1, {"error": text, "status": status}
+    data = res.get("structuredContent")
+    images = [c for c in res.get("content", []) if c.get("type") == "image"]
+    if images and isinstance(data, dict):
+        data = {**data, "images": [{"mimeType": c.get("mimeType"), "data": c.get("data")} for c in images]}
+    return 0, data if data is not None else {}
 
 
 def serve_stdio(ws: Workspace, stdin=None, stdout=None) -> int:

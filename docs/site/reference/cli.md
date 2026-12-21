@@ -23,12 +23,14 @@ The command is `askrgarden-cli` (`askrgarden-cli.exe` on Windows), the command-l
 | [`import`](#import) | inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip), or convert a SpeedTree file (.spm, .stt) |
 | [`spm-patch`](#spm-patch) | write an imported project's edits back into its SpeedTree .spm file |
 | [`pack-textures`](#pack-textures) | write a .pbrpack from a PBRGenerator manifest and the maps it lists |
-| [`pbrgen`](#pbrgen) | show where PBRGenerator (PBrokkR) is found and its version (exit 1: not found) |
-| [`make-textures`](#make-textures) | make a PBR texture set from an image with PBRGenerator |
+| [`pbrgen`](#pbrgen) | show where PBrokkR is found (installed program or source folder) and its version (exit 1: not found) |
+| [`make-textures`](#make-textures) | make a PBR texture set from an image with PBrokkR |
 | [`pack`](#pack) | zip a project and its files into .treegenz |
 | [`unpack`](#unpack) | unzip a .treegenz into a folder |
 | [`serve`](#serve) | run the local editor |
 | [`mcp`](#mcp) | run the MCP server on stdio (for AI agents; see knowledge/product/mcp-server.md) |
+| [`manifest`](#manifest) | print this app's manifest: name, version and features (Forge app contract) |
+| [`call`](#call) | run one feature (an MCP tool) with JSON arguments and print its JSON result (Forge app contract) |
 
 ## Global options {#global}
 
@@ -269,7 +271,7 @@ askrgarden-cli pack-textures bark_manifest.json --kind bark --tile-size 0.8
 
 ## `pbrgen` {#pbrgen}
 
-Show where PBRGenerator (PBrokkR) is found and its version (exit 1: not found).
+Show where PBrokkR is found (installed program or source folder) and its version (exit 1: not found).
 
 **Usage**
 
@@ -279,7 +281,7 @@ askrgarden-cli pbrgen [-h] [--pbrgen DIR]
 
 | Argument | Default | Choices | What it does |
 | --- | --- | --- | --- |
-| `--pbrgen` `DIR` | — | — | PBRGenerator folder (default: $TREEGEN_PBRGEN, else ../PBRGenerator) |
+| `--pbrgen` `DIR` | — | — | PBrokkR program folder or source folder (default: $TREEGEN_PBRGEN, else the installed PBrokkR or ../PBRGenerator) |
 
 **Examples**
 
@@ -290,7 +292,7 @@ askrgarden-cli pbrgen --pbrgen D:/tools/PBRGenerator
 
 ## `make-textures` {#make-textures}
 
-Make a PBR texture set from an image with PBRGenerator.
+Make a PBR texture set from an image with PBrokkR.
 
 **Usage**
 
@@ -306,13 +308,13 @@ askrgarden-cli make-textures [-h] [--kind {bark,leaf,ground,generic}] [--name NA
 | `--project` | — | — | project file: the set goes to &lt;its folder&gt;/textures/&lt;name&gt;/ (default: ./textures) |
 | `-o`, `--out` | — | — | textures folder (the set goes to OUT/&lt;name&gt;/); overrides --project's folder |
 | `--input-kind` | `photo` | `photo`, `height`, `normal` |  |
-| `--preset` | — | — | a PBRGenerator preset name |
+| `--preset` | — | — | a PBrokkR preset name |
 | `--size` | — | — | work at this square size in pixels |
 | `--tile-size` | — | — | physical size of one tile in meters |
 | `--seam-mode` | — | — | how the photo is made to tile (default: periodic for bark and ground) |
 | `--normal-strength` | — | — |  |
 | `--timeout` | `300.0` | — | seconds before the run is stopped |
-| `--pbrgen` `DIR` | — | — | PBRGenerator folder (default: $TREEGEN_PBRGEN, else ../PBRGenerator) |
+| `--pbrgen` `DIR` | — | — | PBrokkR program folder or source folder (default: $TREEGEN_PBRGEN, else the installed PBrokkR or ../PBRGenerator) |
 
 **Examples**
 
@@ -410,3 +412,33 @@ askrgarden-cli mcp [-h] [--root ROOT] [--library LIBRARY] [--allow DIR]
 ```sh
 askrgarden-cli mcp --root D:/Projects/MyGame --allow D:/Shared/Textures
 ```
+
+## `manifest` {#manifest}
+
+Print this app's manifest: name, version and features (Forge app contract).
+
+**Usage**
+
+```text
+askrgarden-cli manifest [-h]
+```
+
+| Argument | Default | Choices | What it does |
+| --- | --- | --- | --- |
+
+## `call` {#call}
+
+Run one feature (an MCP tool) with JSON arguments and print its JSON result (Forge app contract).
+
+**Usage**
+
+```text
+askrgarden-cli call [-h] [--args JSON] [--root ROOT] [--library LIBRARY] name
+```
+
+| Argument | Default | Choices | What it does |
+| --- | --- | --- | --- |
+| `name` (required) | — | — | feature name, as `manifest` lists them (for example pbrgen_status) |
+| `--args` `JSON` | `{}` | — | arguments as a JSON object, or @file.json |
+| `--root` | `.` | — | folder relative paths start at (default: the current one) |
+| `--library` | — | — | user library folder (default: the saved setting, else Documents/AskrGarden) |

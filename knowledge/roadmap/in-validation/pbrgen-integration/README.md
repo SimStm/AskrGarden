@@ -1,13 +1,13 @@
 ---
 type: Reference
 title: pbrgen-integration
-description: Make textures with PBrokkR (the PBRGenerator checkout) from the editor; implemented, waiting for a check with the real PBrokkR.
+description: Make textures with PBrokkR (installed or from source) from the editor; implemented and run with the installed PBrokkR from the CLI, the editor dialog still to check in a browser.
 tags: [roadmap, in-validation]
 ---
 
 # pbrgen-integration
 
-**Status:** in-validation · **Priority:** — · **Created:** 2026-12-03 · **Updated:** 2026-12-04 · **Depends on:** pbr-materials · **Origin:** Owner's future list / research, 2026-12-03
+**Status:** in-validation · **Priority:** — · **Created:** 2026-12-03 · **Updated:** 2026-12-20 · **Depends on:** pbr-materials · **Origin:** Owner's future list / research, 2026-12-03
 
 ## Goal
 
@@ -15,8 +15,9 @@ Call PBRGenerator (now PBrokkR) from the editor: "make bark from photo", then bi
 
 ## What exists today
 
-- `treegen/pbrgen.py`: locates the checkout (saved setting, `TREEGEN_PBRGEN`, sibling folder), runs its own
-  interpreter as a child process, imports the `.pbrpack` it writes with `treegen/texpack.py`.
+- `treegen/pbrgen.py`: locates PBrokkR, the installed program or a checkout (saved setting, `TREEGEN_PBRGEN`, Forge
+  apps registry, PATH, install folders, sibling folder; `treegen/interop.py`), runs it as a child process, imports the
+  `.pbrpack` it writes with `treegen/texpack.py`.
 - `treegen/server.py`: `GET /api/pbrgen`, `GET /api/pbrgen/options`, `POST /api/pbrgen/run`, the `pbrgen` setting and
   `POST /api/upload?kind=photo`.
 - `web/src/components/PbrgenDialog.tsx`: **Make with PBrokkR…** under the material's manifest field, plus the location
@@ -26,10 +27,11 @@ Call PBRGenerator (now PBrokkR) from the editor: "make bark from photo", then bi
 
 ## Still to check (why it is not done)
 
-- A run with the real PBrokkR from the editor (the editor was verified by type check and build only, not in a
+- A run with the real PBrokkR from the editor dialog (the editor was verified by type check and build only, not in a
   browser; the smoke test has no step for the dialog yet).
-- The `--pack` and `pbrgen params --json` contracts against the current PBrokkR.
-- Cross-repo change bundle with the same name in PBRGenerator, if PBrokkR changes for this.
+- Done 2026-12-20: `--pack`, `params --json` and the presets checked against the installed PBrokkR 1.0.2, and a bark
+  set made by `askrgarden-cli make-textures` with only the program folder (no checkout); cross-repo bundle
+  `knowledge/changes/2026-12-20/forge-app-contract/` in both repositories.
 
 ## Open questions
 
