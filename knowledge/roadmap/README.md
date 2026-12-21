@@ -30,7 +30,7 @@ order, one change bundle each. Items without priority are designed for later.
 | [`unity-wind-shader`](in-validation/unity-wind-shader/README.md) | in-validation | — | Unity vegetation shader (URP HLSL; Shader Graph for URP and HDRP) with wind component: compiles and renders in batch checks; grass mode and motion check open. |
 | [`unreal-materials`](in-validation/unreal-materials/README.md) | in-validation | — | Unreal 5 materials built by a Python script from Custom-node HLSL (wind, leaves, impostor): written, never run in Unreal. |
 | [`godot-shaders`](in-validation/godot-shaders/README.md) | in-validation | — | Godot 4 shaders, wind node and import helper for wind, leaves and impostors: written, never run in Godot. |
-| [`pbrgen-integration`](in-validation/pbrgen-integration/README.md) | in-validation | — | Make textures with PBrokkR (PBRGenerator) from the editor: implemented, not yet run with the real PBrokkR. |
+| [`pbrgen-integration`](in-validation/pbrgen-integration/README.md) | in-validation | — | Make textures with PBrokkR (installed or from source) from the editor: implemented, run with the installed PBrokkR from the CLI; the dialog still to check in a browser. |
 | [`lsystem-node`](done/lsystem-node/README.md) | done | — | L-system generator node: built as `lsystem` with built-in grammars and custom rules. |
 | [`spm-import`](done/spm-import/README.md) | done | — | Open SpeedTree `.spm`/`.stt` files: converted into an editable graph from the CLI, editor and MCP. |
 | [`growth-sim-node`](pending/growth-sim-node/README.md) | pending | — | Self-organizing growth node. |

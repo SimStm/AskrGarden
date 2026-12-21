@@ -75,7 +75,9 @@ Manual only (`workflow_dispatch`, input `bump`: patch / minor / major). Nothing 
    before the workflow existed, so the first workflow run bumps from it.)
 2. **build** on `windows-latest`, `ubuntu-latest`, `macos-latest` (arm64): `release.py apply <v>` writes the version
    into `treegen/__init__.py` (the About dialog, `--version`, exported files' `generator`, the MCP server info and the
-   feedback `appVersion` all read it) before the build; Node 24 builds `web/dist` and runs `npm test`; pytest
+   feedback `appVersion` all read it) and into the engine packages (`engine/unity/package.json` `version`, shown by
+   the Unity Package Manager, and `engine/godot/addons/askrgarden/plugin.cfg`) before the build; the release job commits
+   those files too (until 1.5.0 the Unity package stayed at 1.3.0 because only `__init__.py` was written); Node 24 builds `web/dist` and runs `npm test`; pytest
    (Windows and Linux, with `TREEGEN_SKIP_UI_SMOKE=1`: the browser smoke test runs on a developer machine before each
    commit); PyInstaller; smoke test (`--version` equals `AskrGarden <v>`, `new`, `validate`, a GLB + FBX `export`,
    `engine-package --list`); the installer (below), installed and checked on the runner; zip

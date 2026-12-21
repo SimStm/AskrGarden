@@ -78,3 +78,21 @@ Dois prompts prontos ajudam: `build_tree_from_description` e `tune_tree`. Veja a
 | Cursor | [Cursor](./cursor) |
 | Antigravity | [Antigravity](./antigravity) |
 | qualquer outro que fale MCP por stdio | [Qualquer cliente stdio](./generic) |
+
+## Sem cliente MCP: `manifest` e `call` {#forge-contract}
+
+Toda ferramenta também roda direto pela linha de comando, com JSON na entrada e na saída. Os outros apps do SIMSDEV
+Forge usam o AskrGarden assim (o *contrato dos apps do Forge*), e os seus scripts também podem:
+
+```powershell
+askrgarden-cli manifest                                    # nome, versão e cada ferramenta com seus argumentos
+askrgarden-cli call list_presets                           # roda uma ferramenta e mostra o resultado em JSON
+askrgarden-cli call new_project --args "{\"path\": \"C:/arvores/carvalho.treegen.json\", \"preset\": \"broadleaf\"}"
+askrgarden-cli call export_project --args @export.json     # os argumentos num arquivo
+```
+
+Os nomes e argumentos são os da [Referência das ferramentas](./tools). Uma ferramenta que falha mostra
+`{"error": "...", "status": 400}` e sai com código 1. Diferente do servidor MCP, o `call` não fica preso às pastas de
+trabalho: alcança qualquer caminho, como os outros comandos. Cada execução também deixa
+`%APPDATA%\SIMSDEV Forge\apps\askrgarden.json`, para os outros apps do Forge acharem o AskrGarden, instalado ou pelo
+código.

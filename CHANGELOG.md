@@ -7,7 +7,22 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-Nothing yet.
+OKF: [`knowledge/changes/2026-12-20/forge-app-contract`](knowledge/changes/2026-12-20/forge-app-contract/README.md)
+
+### Added
+
+- The Forge app contract: `askrgarden-cli manifest` (name, version and every MCP tool as a feature with its input
+  schema) and `askrgarden-cli call <tool> --args JSON` (JSON in and out), and every run registers AskrGarden in
+  `%APPDATA%/SIMSDEV Forge/apps/askrgarden.json` so the other Forge apps find it.
+
+### Fixed
+
+- **Make with PBrokkR…** works with the installed PBrokkR: the program folder (`pbrokkr-cli.exe`), `pbrokkr-cli`
+  itself or a source checkout are accepted in Preferences and in `TREEGEN_PBRGEN`, and with no setting PBrokkR is found
+  through the Forge apps registry, the PATH, the install folders (`%LOCALAPPDATA%/Programs/PBrokkR`,
+  `/Applications/PBrokkR.app`) or a sibling checkout.
+- The Unity package (`com.askrgarden.unity`) and the Godot plugin now carry the app's version (they showed 1.3.0 and
+  1.0.0); each release writes it.
 
 ## [1.5.0] - 2026-12-20
 

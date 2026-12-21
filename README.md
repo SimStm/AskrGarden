@@ -245,10 +245,12 @@ OpenGL normals) and written beside the model. Details:
 field is filled. `askrgarden-cli pack-textures <manifest>` makes one from an existing set; PBRGenerator will export them
 directly (planned there).
 
-**Make textures from the editor.** When PBrokkR (the PBRGenerator checkout) is on this machine, the PBR material
-node has **Make with PBrokkR…**: pick a photo, height map or normal map, and the set is generated and bound to the
-node. The location comes from Preferences > Files, the `TREEGEN_PBRGEN` variable or a sibling `PBRGenerator`
-folder. Details: [`knowledge/product/pbrokkr-integration.md`](knowledge/product/pbrokkr-integration.md).
+**Make textures from the editor.** When PBrokkR is on this machine (the installed program or the PBRGenerator
+checkout), the PBR material node has **Make with PBrokkR…**: pick a photo, height map or normal map, and the set is
+generated and bound to the node. PBrokkR is found by itself (every PBrokkR 1.1.1+ run registers where it is, then the
+PATH, the install folders and a sibling `PBRGenerator` folder); Preferences > Files or the `TREEGEN_PBRGEN` variable
+may name the program folder or the source folder instead. Details:
+[`knowledge/product/pbrokkr-integration.md`](knowledge/product/pbrokkr-integration.md).
 
 ## Engines: Unity, Godot, Unreal
 
@@ -324,6 +326,9 @@ cd docs/site; npm install --cache ../../.cache/npm; npm run docs:dev
 .\askrgarden-cli.cmd serve --open                                          # the editor (--port, --root, --app, --library, --exit-when-closed)
 .\askrgarden-cli.cmd engine-package unity D:\MyGame                        # install the Unity package (godot, unreal; --zip, --list)
 .\askrgarden-cli.cmd mcp --root D:\trees                                   # MCP server for AI agents (--library, --allow)
+.\askrgarden-cli.cmd pbrgen                                                # where PBrokkR is found (installed or source)
+.\askrgarden-cli.cmd manifest                                              # Forge app contract: every tool as a feature
+.\askrgarden-cli.cmd call list_presets --args "{}"                         # run one MCP tool, JSON in and out (@file.json)
 ```
 
 On macOS / Linux use `./askrgarden-cli.sh` the same way. The released `askrgarden-cli` takes the same commands.

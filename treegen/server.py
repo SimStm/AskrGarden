@@ -1827,6 +1827,9 @@ def make_server(host: str = "127.0.0.1", port: int = 8770, root: str = ".", libr
     if host not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit("askrgarden-cli serve binds to 127.0.0.1 only (local, single user)")
     state = State(root, library, config_dir)
+    from . import interop
+
+    interop.register_self(state.library)  # the other Forge apps find this one (treegen/interop.py)
     srv = ThreadingHTTPServer((host, port), make_handler(state))
     srv.state = state
     srv.daemon_threads = True

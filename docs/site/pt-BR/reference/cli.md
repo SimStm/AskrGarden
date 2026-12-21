@@ -23,12 +23,14 @@ O comando é o `askrgarden-cli` (`askrgarden-cli.exe` no Windows), o programa de
 | [`import`](#import) | inspeciona uma malha, um manifesto do PBRGenerator ou um pacote de texturas (.pbrpack, .zip), ou converte um arquivo do SpeedTree (.spm, .stt) |
 | [`spm-patch`](#spm-patch) | grava as edições de um projeto importado de volta no arquivo .spm do SpeedTree |
 | [`pack-textures`](#pack-textures) | grava um .pbrpack a partir de um manifesto do PBRGenerator e dos mapas que ele lista |
-| [`pbrgen`](#pbrgen) | mostra onde o PBRGenerator (PBrokkR) foi encontrado e a sua versão (saída 1: não encontrado) |
-| [`make-textures`](#make-textures) | cria um conjunto de texturas PBR a partir de uma imagem com o PBRGenerator |
+| [`pbrgen`](#pbrgen) | mostra onde o PBrokkR foi encontrado (programa instalado ou pasta do código) e a sua versão (saída 1: não encontrado) |
+| [`make-textures`](#make-textures) | cria um conjunto de texturas PBR a partir de uma imagem com o PBrokkR |
 | [`pack`](#pack) | compacta um projeto e os seus arquivos num .treegenz |
 | [`unpack`](#unpack) | descompacta um .treegenz numa pasta |
 | [`serve`](#serve) | abre o editor local |
 | [`mcp`](#mcp) | roda o servidor MCP pelo stdio (para agentes de IA) |
+| [`manifest`](#manifest) | mostra o manifesto deste app: nome, versão e features (contrato dos apps do Forge) |
+| [`call`](#call) | roda uma feature (uma tool do MCP) com argumentos em JSON e mostra o resultado em JSON (contrato dos apps do Forge) |
 
 ## Opções gerais {#global}
 
@@ -269,7 +271,7 @@ askrgarden-cli pack-textures bark_manifest.json --kind bark --tile-size 0.8
 
 ## `pbrgen` {#pbrgen}
 
-Mostra onde o PBRGenerator (PBrokkR) foi encontrado e a sua versão (saída 1: não encontrado).
+Mostra onde o PBrokkR foi encontrado (programa instalado ou pasta do código) e a sua versão (saída 1: não encontrado).
 
 **Uso**
 
@@ -279,7 +281,7 @@ askrgarden-cli pbrgen [-h] [--pbrgen DIR]
 
 | Argumento | Padrão | Opções | O que faz |
 | --- | --- | --- | --- |
-| `--pbrgen` `DIR` | — | — | pasta do PBRGenerator (padrão: $TREEGEN_PBRGEN, senão ../PBRGenerator) |
+| `--pbrgen` `DIR` | — | — | pasta do programa ou do código do PBrokkR (padrão: $TREEGEN_PBRGEN, senão o PBrokkR instalado ou ../PBRGenerator) |
 
 **Exemplos**
 
@@ -290,7 +292,7 @@ askrgarden-cli pbrgen --pbrgen D:/tools/PBRGenerator
 
 ## `make-textures` {#make-textures}
 
-Cria um conjunto de texturas PBR a partir de uma imagem com o PBRGenerator.
+Cria um conjunto de texturas PBR a partir de uma imagem com o PBrokkR.
 
 **Uso**
 
@@ -306,13 +308,13 @@ askrgarden-cli make-textures [-h] [--kind {bark,leaf,ground,generic}] [--name NA
 | `--project` | — | — | arquivo de projeto: o conjunto vai para &lt;pasta dele&gt;/textures/&lt;nome&gt;/ (padrão: ./textures) |
 | `-o`, `--out` | — | — | pasta de texturas (o conjunto vai para OUT/&lt;nome&gt;/); tem prioridade sobre a pasta de --project |
 | `--input-kind` | `photo` | `photo`, `height`, `normal` |  |
-| `--preset` | — | — | nome de um preset do PBRGenerator |
+| `--preset` | — | — | nome de um preset do PBrokkR |
 | `--size` | — | — | trabalha neste tamanho quadrado, em pixels |
 | `--tile-size` | — | — | tamanho físico de uma repetição da textura, em metros |
 | `--seam-mode` | — | — | como a foto vira uma textura que se repete (padrão: periodic para casca e chão) |
 | `--normal-strength` | — | — |  |
 | `--timeout` | `300.0` | — | segundos até a execução ser interrompida |
-| `--pbrgen` `DIR` | — | — | pasta do PBRGenerator (padrão: $TREEGEN_PBRGEN, senão ../PBRGenerator) |
+| `--pbrgen` `DIR` | — | — | pasta do programa ou do código do PBrokkR (padrão: $TREEGEN_PBRGEN, senão o PBrokkR instalado ou ../PBRGenerator) |
 
 **Exemplos**
 
@@ -410,3 +412,33 @@ askrgarden-cli mcp [-h] [--root ROOT] [--library LIBRARY] [--allow DIR]
 ```sh
 askrgarden-cli mcp --root D:/Projects/MyGame --allow D:/Shared/Textures
 ```
+
+## `manifest` {#manifest}
+
+Mostra o manifesto deste app: nome, versão e features (contrato dos apps do Forge).
+
+**Uso**
+
+```text
+askrgarden-cli manifest [-h]
+```
+
+| Argumento | Padrão | Opções | O que faz |
+| --- | --- | --- | --- |
+
+## `call` {#call}
+
+Roda uma feature (uma tool do MCP) com argumentos em JSON e mostra o resultado em JSON (contrato dos apps do Forge).
+
+**Uso**
+
+```text
+askrgarden-cli call [-h] [--args JSON] [--root ROOT] [--library LIBRARY] name
+```
+
+| Argumento | Padrão | Opções | O que faz |
+| --- | --- | --- | --- |
+| `name` (obrigatório) | — | — | nome da feature, como o `manifest` lista (por exemplo pbrgen_status) |
+| `--args` `JSON` | `{}` | — | argumentos como um objeto JSON, ou @arquivo.json |
+| `--root` | `.` | — | pasta de onde partem os caminhos relativos (padrão: a pasta atual) |
+| `--library` | — | — | pasta da biblioteca do usuário (padrão: a configuração salva, senão Documentos/AskrGarden) |

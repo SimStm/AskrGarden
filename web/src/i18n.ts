@@ -252,8 +252,8 @@ const STRINGS = {
   pbkDone: { pt: "Texturas geradas com o PBrokkR", en: "Textures made with PBrokkR" },
   pbkNotFound: { pt: "PBrokkR não encontrado.", en: "PBrokkR was not found." },
   pbkHowTo: {
-    pt: "Aponte para a pasta do PBrokkR (o repositório PBRGenerator com seu .venv), ou defina a variável de ambiente",
-    en: "Point to the PBrokkR folder (the PBRGenerator checkout with its .venv), or set the environment variable",
+    pt: "Instale o PBrokkR e abra-o uma vez, ou aponte para a pasta do programa (com pbrokkr-cli.exe) ou do código (PBRGenerator com seu .venv), ou defina a variável de ambiente",
+    en: "Install PBrokkR and open it once, or point to its program folder (with pbrokkr-cli.exe) or its source folder (PBRGenerator with its .venv), or set the environment variable",
   },
   pbkFolder: { pt: "Pasta do PBrokkR", en: "PBrokkR folder" },
   pbkAuto: { pt: "Detectar sozinho", en: "Detect by itself" },
@@ -263,8 +263,8 @@ const STRINGS = {
   pbkSlow: { pt: "Pode levar alguns minutos.", en: "This can take a few minutes." },
   pbkLocation: { pt: "Local do PBrokkR", en: "PBrokkR location" },
   pbkLocationHelp: {
-    pt: "Pasta do PBrokkR usada por “Gerar com PBrokkR…”. Vazio: detecta a variável TREEGEN_PBRGEN ou uma pasta vizinha.",
-    en: "PBrokkR folder used by “Make with PBrokkR…”. Empty: uses the TREEGEN_PBRGEN variable or a sibling folder.",
+    pt: "Pasta do PBrokkR usada por “Gerar com PBrokkR…”: a do programa instalado (com pbrokkr-cli.exe) ou a do código. Vazio: detecta sozinho (variável TREEGEN_PBRGEN, PBrokkR instalado ou pasta vizinha).",
+    en: "PBrokkR folder used by “Make with PBrokkR…”: the installed program (with pbrokkr-cli.exe) or the source folder. Empty: detects it (the TREEGEN_PBRGEN variable, the installed PBrokkR or a sibling folder).",
   },
   dropOnMaterialPack: { pt: "Solte o pacote sobre um material PBR.", en: "Drop the pack on a PBR material." },
   dropImage: { pt: "Solte uma imagem aqui", en: "Drop a picture here" },
