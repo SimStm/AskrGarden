@@ -7,7 +7,17 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-Nothing yet.
+OKF: [`knowledge/changes/2026-12-21/impostor-switch-size`](knowledge/changes/2026-12-21/impostor-switch-size/README.md)
+
+### Changed
+
+- The impostor takes over at 12 % of the screen height (it was 6 %), so large groups of trees cost far fewer triangles.
+  Switch sizes typed in the Tree output node stay as they are.
+
+### Fixed
+
+- An impostor asked for only in the export (`--impostor`, the export dialog, MCP) now moves the switch sizes too: the
+  last mesh used to stay until 2 %. A tree exported without its impostor keeps its last mesh until 2 %.
 
 ## [1.5.1] - 2026-12-21
 

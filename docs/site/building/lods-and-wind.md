@@ -34,7 +34,9 @@ Lower LODs are **not** made by decimating triangles. They are rebuilt from the *
 (Numbers from an export of `samples/broadleaf_textured.treegen.json`.)
 
 Each LOD is its own mesh named `<name>_LOD<n>`, which is the name Unity uses to build an LOD Group. A suggested
-switch size for each is written in the export manifest. Every mesh stays under 65,535 vertices per part.
+switch size for each is written in the export manifest. With an impostor, the last mesh gives way to it at
+12 % of the screen height; without one, the last mesh stays until 2 %. Raise the last value for a lighter scene, lower
+it to keep the mesh closer to the horizon. Every mesh stays under 65,535 vertices per part.
 
 Design the lean LOD first and add detail upward, so every LOD keeps the silhouette. Check each LOD in the preview
 with the LOD buttons.

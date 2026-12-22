@@ -55,6 +55,34 @@ def test_lod_chain_gets_cheaper_and_keeps_leaf_area(trees, preset):
             assert m.vertex_count <= 65535, m.name
 
 
+def test_the_impostor_takes_over_at_12_percent():
+    assert api.suggested_screen_sizes(3, False) == [0.5, 0.225, 0.02]  # nothing follows: stay on screen
+    for n in range(1, 7):
+        sizes = api.suggested_screen_sizes(n, True)
+        assert len(sizes) == n and sizes[-1] == 0.12, sizes
+        assert all(a > b for a, b in zip(sizes, sizes[1:])), sizes
+
+
+def test_switch_sizes_follow_what_is_exported():
+    on, off = {"impostor": {"enabled": True}}, {"impostor": {"enabled": False}}
+    for p in (on, off):
+        p.update(lods=[1.0, 0.5, 0.2], lod_screen_sizes=[])
+    assert api.switch_sizes(on)[-1] == api.switch_sizes(off, True)[-1] == 0.12  # asked for in the export
+    assert api.switch_sizes(off)[-1] == api.switch_sizes(on, False)[-1] == 0.02  # left out of the export
+    assert api.switch_sizes({**on, "lod_screen_sizes": [0.6, 0.3, 0.05]}) == [0.6, 0.3, 0.05]
+
+
+def test_an_impostor_asked_for_in_the_export_moves_the_last_switch(monkeypatch):
+    class Card:
+        def metadata(self):
+            return {"screen_size": 0.005}
+
+    monkeypatch.setattr("treegen.impostor.bake_impostor", lambda *a, **k: Card())
+    for flag, last in ((None, 0.02), (True, 0.12), (False, 0.02)):
+        r = api.build(sample("bush"), cache=None, impostor=flag)
+        assert r.lods[-1].screen_size == r.metadata["lods"][-1]["screen_size"] == last
+
+
 def test_wind_data_of_a_stem_is_the_same_in_every_lod(trees):
     for preset, r in trees.items():
         ref = {}
