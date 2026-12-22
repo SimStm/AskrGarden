@@ -35,7 +35,9 @@ Os LODs mais baixos **não** são feitos reduzindo triângulos. Eles são refeit
 (Números de uma exportação de `samples/broadleaf_textured.treegen.json`.)
 
 Cada LOD é uma malha própria chamada `<name>_LOD<n>`, o nome que a Unity usa para montar um LOD Group. Um tamanho de
-troca sugerido para cada um é gravado no manifesto de exportação. Toda malha fica abaixo de 65.535 vértices por parte.
+troca sugerido para cada um é gravado no manifesto de exportação. Com impostor, a última malha dá lugar a ele em
+12 % da altura da tela; sem impostor, a última malha fica até 2 %. Aumente o último valor para uma cena mais leve ou
+diminua para manter a malha até mais longe. Toda malha fica abaixo de 65.535 vértices por parte.
 
 Projete primeiro o LOD enxuto e vá adicionando detalhe para cima, para que todo LOD mantenha a silhueta. Confira cada
 LOD no preview com os botões de LOD.

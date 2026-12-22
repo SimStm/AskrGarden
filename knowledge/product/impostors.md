@@ -86,7 +86,8 @@ Research: `knowledge/research/realtime-rendering.md` (Brucks' method, Fortnite n
    - pivot (the tree base);
    - atlas files and their channels;
    - the packed strip bounds and silhouette radii;
-   - the suggested switch screen size.
+   - the suggested switch screen size (where the card itself ends; the last mesh ends at 12 % when a card follows it,
+     `api.switch_sizes`).
 
 Determinism: same document → same atlas bytes (fixed sampling, no random jitter without the graph seed).
 

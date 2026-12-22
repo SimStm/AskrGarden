@@ -883,6 +883,9 @@ def t_build_project(ws: Workspace, a: dict) -> Out:
     except (ValueError, OSError) as e:
         raise ToolError(f"build failed: {e}")
     md = r.metadata
+    # The card is not baked here unless asked, but the sizes are those export_project will write.
+    for lod, size in zip(md["lods"], api.switch_sizes(r.settings, True if a.get("impostor") else None)):
+        lod["screen_size"] = size
     data = {"path": ws.rel(p), "name": md["name"], "species": md["species"], "height_m": md["height_m"],
             "crown_radius_m": md["crown_radius_m"], "trunk_base_radius_m": md["trunk_base_radius_m"],
             "bounds": md["bounds"], "units": "meters", "up_axis": "+Y",

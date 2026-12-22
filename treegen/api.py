@@ -152,12 +152,24 @@ def _find_skeleton(doc: dict, results: dict) -> Skeleton:
 
 
 def suggested_screen_sizes(n: int, impostor: bool) -> list[float]:
-    """Screen height fraction where each LOD stops being used (Unity LOD Group style)."""
+    """Screen height fraction where each LOD stops being used (Unity LOD Group style). The impostor takes over at 12%:
+    about 130 pixels on a 1080p screen, half of what one of its default frames holds."""
+    if impostor:
+        ratio = max(0.45, 0.24 ** (1 / max(n - 1, 1)))  # long chains stay above the 12%
+        return [round(0.5 * ratio ** k, 4) for k in range(n - 1)] + [0.12]
     sizes = [round(0.5 * (0.45 ** k), 4) for k in range(n)]
-    sizes[-1] = 0.06 if impostor else 0.02
+    sizes[-1] = 0.02
     if n > 1:
         sizes[-1] = min(sizes[-1], sizes[-2] * 0.6)
     return sizes
+
+
+def switch_sizes(params: dict, impostor: bool | None = None) -> list[float]:
+    """Switch size of every LOD of a tree_output node: its own list, or the suggested one. ``impostor``: whether the
+    card follows the last mesh (None = as the node says)."""
+    if impostor is None:
+        impostor = bool({**IMPOSTOR_DEFAULT, **(params.get("impostor") or {})}["enabled"])
+    return params["lod_screen_sizes"] or suggested_screen_sizes(len(params["lods"] or [1.0]), impostor)
 
 
 def _crown_ao(meshes: list[Mesh], centre: np.ndarray, radii: np.ndarray) -> None:
@@ -214,7 +226,8 @@ def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: 
     imp_cfg.update(params.get("impostor") or {})
     fractions = [float(x) for x in (params["lods"] or [1.0])]
     want = list(range(len(fractions))) if lods is None else [i for i in lods if 0 <= i < len(fractions)]
-    screen = params["lod_screen_sizes"] or suggested_screen_sizes(len(fractions), bool(imp_cfg["enabled"]))
+    # A partial build (editor preview, per-LOD stats) never bakes; its sizes are those of the full export.
+    screen = switch_sizes(params, impostor if lods is None else None)
     name = params["name"] or "tree"
     warnings: list[dict] = []
     built: list[Lod] = []
