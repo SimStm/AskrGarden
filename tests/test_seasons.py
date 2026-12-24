@@ -79,5 +79,5 @@ def test_cli_writes_one_folder_per_season(tmp_path):
     path = tmp_path / "tree.askrgarden"
     path.write_text(json.dumps(doc), encoding="utf-8")
     assert cli.main(["export", str(path), "-f", "glb", "-o", str(tmp_path / "out"), "--season", "all"]) == 0
-    size = {s: (tmp_path / "out" / s / f"{doc['name']}.glb").stat().st_size for s in seasons.SEASONS}
+    size = {s: (tmp_path / "out" / s / "broadleaf.glb").stat().st_size for s in seasons.SEASONS}
     assert size["winter"] < size["autumn"] < size["summer"]
