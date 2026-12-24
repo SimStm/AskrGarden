@@ -86,7 +86,6 @@ Confidence: LOW (abstracts and search snippets only).
 
 - GDC 2014 "Landscape Creation and Rendering in REDengine 3" (Marcin Gollent) described automating terrain and vegetation editing; vegetation coverage generated procedurally offline and in real time, LOD management. https://gdcvault.com/play/1020197/Landscape-Creation-and-Rendering-in
 - A community copy of the slides exists on Scribd but was not fetched. https://www.scribd.com/document/369764097/Gollent-Marcin-Landscape-Creation-And
-- A press snippet says Witcher 3 used SpeedTree for forests (art producer quote); not read in detail.
 
 ## 7. Other items found but not read
 

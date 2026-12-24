@@ -1,6 +1,6 @@
 # Project file format
 
-A project is **one JSON document** named `<name>.treegen.json`. It holds the whole graph, the materials and the
+A project is **one JSON document** named `<name>.askrgarden`. It holds the whole graph, the materials and the
 export defaults. Textures stay outside, referenced by relative paths. You can read it, diff it in Git and edit it in
 any text editor; `askrgarden-cli validate` checks it.
 
@@ -71,8 +71,8 @@ newer than the program is refused with a clear message.
 ## Checking a file {#validate}
 
 ```powershell
-.\askrgarden-cli.cmd validate my.treegen.json          # errors with the node id and the field
-.\askrgarden-cli.cmd validate my.treegen.json --json   # the same, as JSON for tools
+.\askrgarden-cli.cmd validate my.askrgarden          # errors with the node id and the field
+.\askrgarden-cli.cmd validate my.askrgarden --json   # the same, as JSON for tools
 .\askrgarden-cli.cmd nodes --json                      # the node catalog with a JSON Schema per node
 ```
 

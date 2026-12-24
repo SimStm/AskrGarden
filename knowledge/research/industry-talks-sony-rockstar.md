@@ -14,7 +14,7 @@ Scope: concepts only, paraphrased. Nothing here is asset or code to copy. Confid
 Source deck (87 pages, read in full): https://media.gdcvault.com/gdc2018/presentations/gilbert_sanders_between_tech_and.pdf
 
 **Authoring pipeline**
-- Assets are built from a "speed model" in Maya/SpeedTree/Photoshop, then a high-detail version, then baked into UV space; LOD chains of components are built in Maya; whole assets are assembled from components in SpeedTree, exported to Maya, with Houdini used for asset setup/export. Everything runtime is in-house (Decima). https://media.gdcvault.com/gdc2018/presentations/gilbert_sanders_between_tech_and.pdf
+- Assets are built from a "speed model" in Maya and Photoshop, then a high-detail version, then baked into UV space; LOD chains of components are built in Maya; whole assets are assembled from components, exported to Maya, with Houdini used for asset setup/export. Everything runtime is in-house (Decima). https://media.gdcvault.com/gdc2018/presentations/gilbert_sanders_between_tech_and.pdf
 - Artists edit node-based shaders with the engine running inside Maya, so they see the game renderer while authoring. Same source.
 - Targets 30 fps at 1080p / 4K (PS4 / Pro); deferred shading. Same source.
 

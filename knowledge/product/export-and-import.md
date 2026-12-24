@@ -17,8 +17,8 @@ Research: `knowledge/research/file-formats-and-fbx.md`.
 | FBX (binary 7.4) | yes | yes (meshes, UVs, normals, materials) | own writer and reader, stdlib + numpy |
 | OBJ + MTL | yes | yes | own, text |
 | USD (`.usda`) | yes | no (later) | own text writer, no `usd-core` |
-| `.treegen.json` / `.treegenz` | yes | yes | `treegen/project.py` (`file-format.md`) |
-| SpeedTree `.spm` / `.stt` | yes: patch of the original or a new synthesized project (`spm-export.md`) | yes, converted to `.treegen.json` (`spm-import.md`) | `treegen/spm.py`, `treegen/spm_write.py` |
+| `.askrgarden` / `.treegenz` | yes | yes | `treegen/project.py` (`file-format.md`) |
+| `.spm` / `.stt` (SpeedTree, import) | yes: patch of the original or a new synthesized project (`spm-export.md`) | yes, converted to `.askrgarden` (`spm-import.md`) | `treegen/spm.py`, `treegen/spm_write.py` |
 
 Every export also writes `<name>_export.json`: the files written, the LODs, the material slots and texture files,
 units and axes, and the meaning of each engine vertex channel (`engine-data.md`).
@@ -65,7 +65,11 @@ How we make sure it works:
 
 **Fallback:** if Unity rejects something our writer cannot fix quickly, `askrgarden-cli export --fbx-via blender` runs
 Blender headless on the GLB (`blender -b --python`), only when Blender is installed. Installing it needs the owner's
-yes.
+yes. Run with Blender 5.3.1 on 2026-12-23: three LODs under one empty, scale 1, the three UV sets and the vertex colours.
+
+**Blender 5.3.1 opens** GLB, FBX, OBJ and USD (2026-12-23): same size, up is up, textures on, bones in GLB and FBX. In
+GLB the wind data tints the tree (`engine-data.md`); in OBJ Blender opens the normal map as sRGB, which darkens the bark:
+set that image to *Non-Color*.
 
 **FBX import** uses our own reader (binary 7.x; ASCII FBX is refused with a message to re-save as binary). In the
 editor, an FBX dropped on a `mesh_input` node is sent to the server and read by the core, so the result is the
@@ -82,12 +86,14 @@ same as from the CLI.
 - Phong materials (the type every importer maps), with textures linked by property: `DiffuseColor` (base colour,
   alpha = opacity when cut out), `NormalMap` (OpenGL), `SpecularFactor` (roughness file), `ReflectionFactor`
   (metallic file), `TransparentColor` (base colour with alpha, cut-out leaves). Texture files sit beside the FBX
-  and are referenced by relative name.
+  and are referenced by relative name. Occlusion and translucency maps have no FBX slot: they are written beside it too and
+  listed in the sidecar, where the engine packages read them.
 - A baked impostor adds one more model, the card, named `<name>_LOD<N>` (N = number of mesh LODs, so it is the last
   LOD Group level; Unity only groups names that END in `_LOD<n>`, so the GLB name `<name>_LOD<N>_Impostor` is not
   used here). Layers: normals, UV set 0 (atlas cell (0, 0)), UV set 1 `treegen_card_uv` (card-local), no wind data.
   One material `<name>_impostor` with the BaseColor atlas linked as `DiffuseColor` and `TransparentColor` (cut-out).
   With `--fbx-via blender` the card is left out (warning); the atlases and metadata are still written.
+- With `tree_output.bones` on: limb nodes, one skin per LOD and a bind pose (`bones.md`).
 - Global settings: Y up, front +Z, right-handed, `UnitScaleFactor` 100 (1 unit = 1 m).
 - The reader parses 7.x binary (32- and 64-bit records), applies `UnitScaleFactor`, triangulates polygons, reads
   normals and UV set 0 in every mapping mode, and takes only LOD0 of a treegen file.
@@ -95,7 +101,8 @@ same as from the CLI.
 ## OBJ + MTL
 
 A fallback for tools that read nothing else. One `.obj` per LOD (`<name>.obj` is LOD0, then `<name>_LOD<n>.obj`)
-sharing `<name>.mtl`. Writes `Kd`, `d`, `Pr`, `Pm`, `map_Kd` (alpha = opacity for leaves), `map_d` (grey opacity),
+sharing `<name>.mtl`. Writes `Kd`, `d`, `Pr`, `Pm`, `map_Kd` (alpha = opacity for leaves), `map_d` (opacity, in grey and in
+alpha: Blender reads the alpha; the base colour itself when it carries the alpha),
 `norm` + `map_Bump`, `map_Pr`, `map_Pm`, `disp`, `map_Ka` (AO). UV v is flipped (OBJ v grows upwards). No engine
 vertex data. A baked impostor adds `<name>_LOD<N>_Impostor.obj` (one object, material `<name>_impostor` in the same
 `.mtl` with `map_Kd` = the BaseColor atlas; UV0 only, OBJ has no second set).

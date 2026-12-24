@@ -81,7 +81,7 @@ PBrokkR is found, first hit wins, in:
 
 | Order | Where | Example |
 | --- | --- | --- |
-| 1 | the folder saved in **Preferences > Files > PBrokkR location** | `C:\Users\you\AppData\Local\Programs\PBrokkR` |
+| 1 | the folder saved in **Preferences > Forge apps** | `C:\Users\you\AppData\Local\Programs\PBrokkR` |
 | 2 | the `TREEGEN_PBRGEN` environment variable | the same kinds of folder as above |
 | 3 | the note every PBrokkR run leaves (Forge apps registry) | `%APPDATA%\SIMSDEV Forge\apps\pbrokkr.json` |
 | 4 | `pbrokkr-cli` on the PATH | ticked by default in PBrokkR's installer |
@@ -99,7 +99,7 @@ A wrong saved folder is reported as an error; AskrGarden never silently uses ano
 
 ```powershell
 .\askrgarden-cli.cmd pbrgen                                            # where PBrokkR was found, and its version
-.\askrgarden-cli.cmd make-textures photos\oak_bark.jpg --kind bark --project my.treegen.json
+.\askrgarden-cli.cmd make-textures photos\oak_bark.jpg --kind bark --project my.askrgarden
 ```
 
 The new set goes to `<project folder>/textures/<name>/`. See [`make-textures`](../reference/cli#make-textures) for
@@ -123,7 +123,7 @@ manifest and the material's textures are set in one step that **Undo** reverts, 
 the message and the log stay in the dialog.
 
 When PBrokkR is not found, the dialog says why and lets you pick its folder (the program folder or the source
-folder) or **Detect by itself**. The same location is in **Preferences > Files > PBrokkR location**.
+folder) or **Detect by itself**. The same location is in **Preferences > Forge apps**.
 
 Limits: the input is an image, not a text description; one run at a time; no cancel button (the dialog stays open
 while it runs); a run stops after 300 seconds.

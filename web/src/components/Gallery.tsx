@@ -28,6 +28,7 @@ import {
   Search,
   TreePine,
 } from "lucide-react";
+import { PROJECT_EXT, projectStem } from "../projectFile";
 import { ContextMenu, DropdownMenu } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { api, type Gallery as GalleryData, type GalleryProject } from "../api";
@@ -94,10 +95,11 @@ const s = (lang: Lang, k: keyof typeof S) => S[k][lang];
 const ALL = "*";
 const RECENT = "@recent";
 const EXAMPLES = "@examples";
-const EXT = ".treegen.json";
 
 type Props = {
   open: boolean;
+  /** start in the folder of the app's examples */
+  examples?: boolean;
   tab: "projects" | "templates";
   lang: Lang;
   current: string | null;
@@ -109,7 +111,7 @@ type Props = {
 };
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const baseName = (file: string) => (file.endsWith(EXT) ? file.slice(0, -EXT.length) : file);
+const baseName = projectStem;
 const joinPath = (folder: string, file: string) => (folder ? `${folder}/${file}` : file);
 const inFolder = (p: GalleryProject, f: string) => p.folder === f || p.folder.startsWith(f + "/");
 // the library's kind folders (trees, bushes, grass) get a translated name; any other folder shows as it is named
@@ -126,8 +128,8 @@ const folderLabel = (lang: Lang, f: string) => {
 
 function fileFrom(input: string): string | null {
   const clean = input.trim().replace(/\s+/g, "_").replace(/[^A-Za-z0-9._-]/g, "");
-  const stem = clean.endsWith(EXT) ? clean.slice(0, -EXT.length) : clean;
-  return stem ? stem + EXT : null;
+  const stem = projectStem(clean);
+  return stem ? stem + PROJECT_EXT : null;
 }
 
 type FolderNode = { name: string; path: string; children: FolderNode[] };
@@ -325,7 +327,7 @@ function SideRow({ id, drop, active, depth = 0, icon, label, count, toggle, onCl
 
 // ---- the dialog -----------------------------------------------------------------------------------------------------
 
-export default function Gallery({ open, tab: tabProp, lang, current, onClose, onOpen, onNew, onBrowse }: Props) {
+export default function Gallery({ open, tab: tabProp, examples: startAtExamples, lang, current, onClose, onOpen, onNew, onBrowse }: Props) {
   const prefs = usePrefs();
   const { view, sort, size } = prefs.gallery;
   const [tab, setTab] = useState(tabProp);
@@ -351,6 +353,7 @@ export default function Gallery({ open, tab: tabProp, lang, current, onClose, on
     try {
       const [g, p] = await Promise.all([api.gallery(), api.presets()]);
       setData(g);
+      if (!g.examples.length) setFolder((f) => (f === EXAMPLES ? ALL : f)); // the examples are part of the library itself
       setPresets({ presets: p.presets, categories: p.categories });
     } catch (e) {
       setError(errMsg(e));
@@ -362,11 +365,12 @@ export default function Gallery({ open, tab: tabProp, lang, current, onClose, on
   useEffect(() => {
     if (open) {
       setTab(tabProp);
+      if (startAtExamples) setFolder(EXAMPLES);
       void load();
     } else {
       setQuery("");
     }
-  }, [open, tabProp, load]);
+  }, [open, tabProp, startAtExamples, load]);
 
   const projects = data?.projects ?? [];
   const examples = useMemo(() => data?.examples ?? [], [data]);

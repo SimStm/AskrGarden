@@ -48,9 +48,10 @@ against it by reading each file back with independent loaders.
 - A root object `<name>` with one model per LOD, `<name>_LOD<n>`: the names Unity turns into an LOD Group.
 - Bark and leaves are two materials of one mesh per LOD (two submeshes in Unity).
 - Materials link base colour (with alpha for cut-out leaves), normal, roughness and metallic files; the textures sit
-  beside the FBX.
-- `--fbx-via blender` makes the FBX with Blender instead, when Blender is installed. It is written but **untested**
-  (Blender is not installed on the development machine).
+  beside the FBX. The occlusion and translucency maps go there too, for the [Unity](../engines/unity-package) and Unreal
+  packages.
+- `--fbx-via blender` makes the FBX with Blender instead, when Blender is installed. Checked with
+  Blender 5.3; bones and the impostor card are left out.
 
 ## OBJ {#obj}
 
@@ -64,7 +65,7 @@ A text `.usda` per LOD with `UsdPreviewSurface` materials and the wind data as p
 
 ## What is not exported {#not-exported}
 
-- **Bones** for skinned wind (roadmap `bone-export`).
+- **Animation clips** and physics joints. The skeleton itself can be: see [Bones](./bones).
 - A tree as a base mesh plus instanced leaf clusters (roadmap `assembly-export`).
 
 ## Importing meshes {#import}
@@ -76,3 +77,6 @@ graph.
 ```powershell
 .\askrgarden-cli.cmd import some_mesh.fbx     # what a mesh holds
 ```
+
+A SpeedTree file (`.spm`, `.stt`) is different: it becomes an editable tree. See [Bring in a SpeedTree
+file](../tutorials/3-import-spm).

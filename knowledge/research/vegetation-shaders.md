@@ -75,7 +75,7 @@ the vertex fetch and the lighting) and must be checked with a profiler.
 | Travelling gusts | [Horizon][hzd] global wind field sampled at the object centre; [Godot][godot-glob] "turbulence texture" of local wind direction; [Ghost of Tsushima wind talk][got-wind]: vector + noise + vorticles | object origin only | about 10 ALU (two sines), per instance |
 
 Sources for the layer split: the hierarchy of global sway, branch and leaf, with frequencies falling in that order, is
-the SpeedTree rule already cited in `realtime-rendering.md` section 1.2. The Horizon slides were read in full this pass
+the rule already cited in `realtime-rendering.md` section 1.2. The Horizon slides were read in full this pass
 [V] (they upgrade the "unverified summary" of `realtime-rendering.md` 1.4): one global wind force field computed by a
 compute shader in about 150 microseconds, local around the player; trees have three motion levels (bend from object
 height, branch from distance to the trunk, leaf from distance to the branch) and sample the field at the object
@@ -87,7 +87,7 @@ camera-based tilt, ground hugging and a distance scale that also pushes vertices
 - **Unity.** `UnityEngine.WindZone` ([API][u-wz-api]) is a component with `mode` (Directional or Spherical), `radius`
   (Spherical only), `windMain`, `windTurbulence`, `windPulseMagnitude` and `windPulseFrequency` [V]. There is no
   direction property; the direction is the zone's transform (forward) [U: not stated on the pages I read]. The class
-  page says it "only works with trees created by the tree creator or imported from SpeedTree Modeler", and the manual
+  page says it "only works with trees created by the tree creator", and the manual
   says wind zones do not apply to terrain grass ([manual][u-wz-manual]) [V]. Semantics ([terrain wind
   reference][u-wz-ref]) [V]: Directional affects the whole scene, Spherical only its radius with falloff; Main is the
   speed and its sign the direction; Turbulence is noise on the speed; Pulse Magnitude multiplies Main and Pulse
@@ -100,7 +100,7 @@ camera-based tilt, ground hugging and a distance scale that also pushes vertices
   "should be the last WPO node") and `Wind(WindActor Vector4, WindSpeed)` returning a normalised vector and a strength
   ([WPO functions][ue-wpo]) [V]. The Wind Actor input is still labelled "in development"; the Pivot Painter 4.27 page
   says the old Wind Actor route can be replaced by Material Parameter Collections driven by a Blueprint ([PP 4.27
-  excerpt][ue-pp427]) [V excerpt]. A community tutorial drives the Wind Directional Source for Megascans or SpeedTree
+  excerpt][ue-pp427]) [V excerpt]. A community tutorial drives the Wind Directional Source for Megascans
   materials ([tutorial][ue-wind-bp]); which built-in nodes read it is [U]. Plan: an MPC, fed by Blueprint or Python.
 - **Godot.** No built-in wind. The engine's own examples of global shader uniforms are exactly this use: wind strength
   and direction, a player position that bends grass, and a world-aligned turbulence texture ([article][godot-glob]) [V].
@@ -274,7 +274,7 @@ union-of-frames card in the GLB needs no data and is the fallback.
 
 **"Strip count" control (owner's question).** A material cannot remove triangles; collapsing neighbouring rows to
 zero height removes only degenerate triangles, saving vertex work that is negligible for 16 triangles, and fewer, larger
-strips means *more* empty pixels shaded ([impostors roadmap item][roadmap-imp]; reasoning [D]). **Verdict: do not
+strips means *more* empty pixels shaded (impostors roadmap item; reasoning [D]). **Verdict: do not
 build the slider in v1.** If wanted later, it is one material float that selects the row grouping in the vertex stage.
 For a truly cheaper far impostor, export a second 2-triangle card and put both in the LOD Group.
 
@@ -342,11 +342,10 @@ All under `URP/ShaderLibrary/` unless noted.
 - `LODCrossFade.hlsl`, `MotionVectorsCommon.hlsl`, `ObjectMotionVectors.hlsl`, `MetaInput.hlsl`.
 - Lit's own pass files as structure references (`URP/Shaders/`): `LitInput.hlsl`, `LitForwardPass.hlsl`,
   `ShadowCasterPass.hlsl`, `DepthOnlyPass.hlsl`, `LitDepthNormalsPass.hlsl`. The fully hand-written reference with
-  vertex wind, `AlphaToMask On`, cross-fade and instancing is `URP/Shaders/Nature/SpeedTree8.shader` with
-  `SpeedTree8Passes.hlsl` (read for structure only).
+  vertex wind, `AlphaToMask On`, cross-fade and instancing is URP's own nature shader (read for structure only).
 - Version trap: `ObjectMotionVectors.hlsl` lives in `ShaderLibrary/` in 17.6 and in `Shaders/Utils/` on master; the
   `*.deprecated.hlsl` files (`Shadows`, `ShaderVariablesFunctions`, `ForwardPlusKeyword`) exist, do not use their names.
-- Sources: [Core.hlsl][g-core], [Lit.shader][g-lit], [SpeedTree8][g-st8], [DOTS][g-dots].
+- Sources: [Core.hlsl][g-core], [Lit.shader][g-lit], [DOTS][g-dots].
 
 #### B1.3 Pragmas, keywords and Forward+
 
@@ -401,7 +400,7 @@ properties set with `Shader.SetGlobal*` (wind, interaction) are outside `UnityPe
   the body checks a constant inside.
 - `unity_LODFade`: x is the fade in 0..1, y is x quantised to 16 levels ([shader variables][u-shadervars]). The LOD
   Group needs **Fade Mode = Cross Fade**; **Animate Cross-fading** (default) uses `LODGroup.crossFadeAnimationDuration`
-  (one duration for all LODs); otherwise each LOD's **Fade Transition Width** ([doc][u-lodgroup]). SpeedTree8 also
+  (one duration for all LODs); otherwise each LOD's **Fade Transition Width** ([doc][u-lodgroup]). URP's nature shader also
   reads `LOD_FADE_PERCENTAGE` in the vertex stage (geometry fade); optional.
 - With GPU Resident Drawer the fade falls back to static distance-based; for BRG draws the value is an 8-bit
   `LoadDOTSInstancedData_LODFade` ([2022.3 DOTS page][u-dots]); the shader code is unchanged.
@@ -441,7 +440,7 @@ properties set with `Shader.SetGlobal*` (wind, interaction) are outside `UnityPe
 - The pass draws an object when the active SubShader has a `MotionVectors` pass and the renderer's Motion Vectors mode
   is not "Camera Motion Only"; a stationary object is drawn only if the pass is **enabled on the material**
   (`material.SetShaderPassEnabled`; URP's `BaseShaderGUI` does it for its shaders; the default for a hand-written
-  shader without a custom GUI is [U]; SpeedTree8 gates it on wind on/off).
+  shader without a custom GUI is [U]; URP's nature shader gates it on wind on/off).
 - `ObjectMotionVectors.hlsl` takes the old position from `positionOld : TEXCOORD4` only when
   `unity_MotionVectorsParams.x == 1`, otherwise from the current position; the previous clip position is
   `_PrevViewProjMatrix * unity_MatrixPreviousM * prevPos`, the current one `_NonJitteredViewProjMatrix *
@@ -459,8 +458,8 @@ properties set with `Shader.SetGlobal*` (wind, interaction) are outside `UnityPe
 
 - ShaderLab `AlphaToMask On` (or `AlphaToMask[_AlphaToMask]`); intended for MSAA, unpredictable without it, vegetation
   named as the use ([doc][u-a2m]). Lit has the property `_AlphaToMask` and the line `AlphaToMask[_AlphaToMask]`;
-  `BaseShaderGUI` sets it to 1 when Surface = Opaque and Alpha Clipping is on; SpeedTree8 hard-codes `AlphaToMask On`
-  ([Lit.shader][g-lit], [SpeedTree8][g-st8]).
+  `BaseShaderGUI` sets it to 1 when Surface = Opaque and Alpha Clipping is on; URP's nature shader hard-codes `AlphaToMask On`
+  ([Lit.shader][g-lit]).
 - It is not "just `AlphaToMask On`". The global `_AlphaToMaskAvailable` is set by `DrawObjectsPass` to 1 only with
   MSAA samples above 1 and an opaque pass, read through `IsAlphaToMaskAvailable()`. `AlphaDiscard(alpha, cutoff,
   offset=0)` and `AlphaClip` (in `ShaderVariablesFunctions.hlsl`, [source][g-svf]) do the work under `_ALPHATEST_ON`:
@@ -613,7 +612,7 @@ pos = P + Rodrigues(normalize(cross(Y, Wb)), thb) * (pos - P)
 ```
 Defaults: `_BranchAmp` about 12 degrees at `wl` = 1 (range 0 to 25), `_BranchFreq` 0.6 Hz (0.3 to 1.2). The `b*b`
 response is our choice (GPU Gems uses `(x+1)^2` on height, Horizon a soft-clamp ramp: the same family). Frequency
-rising with level follows the SpeedTree rule global < branch < leaf (`realtime-rendering.md` 1.2).
+rising with level follows the rule global < branch < leaf (`realtime-rendering.md` 1.2).
 
 **Layer 3, main sway** (rigid rotation about the base, applied last so it carries the whole chain):
 ```
@@ -838,11 +837,11 @@ G = Godot 4. Verdict: **1** = first version, **L** = later, **N** = no.
 
 - `knowledge/research/realtime-rendering.md` 1.4: Horizon's vegetation talk is now readable and verified (slides at
   [GDC Vault][hzd]); the "unverified summary" label no longer applies.
-- `knowledge/roadmap/pending/godot-shaders`: the importer does not break the wind data; `TEXCOORD_2` arrives as
+- `godot-shaders`: the importer does not break the wind data; `TEXCOORD_2` arrives as
   `CUSTOM0.xy`; the vertex-colour albedo multiplication applies only to importer-made `StandardMaterial3D`; wind
   uniforms need Project Settings > Shader Globals entries.
-- `knowledge/roadmap/pending/unreal-materials`: the Wind Actor route is stale; plan an MPC fed by Blueprint or Python.
-- `knowledge/roadmap/in-validation/unity-impostor-shader`: the strip-bounds texture is already produced
+- `unreal-materials`: the Wind Actor route is stale; plan an MPC fed by Blueprint or Python.
+- `unity-impostor-shader`: the strip-bounds texture is already produced
   (`<name>_Impostor_Strips.png`); the strips slider is not worth building; GPU Resident Drawer lists Deferred+ as well
   as Forward+ in 6000.6.
 
@@ -930,7 +929,6 @@ Godot: sRGB claim for `COLOR`, scene-level extras, `CUSTOM0` in the Compatibilit
 [amplify]: https://wiki.amplify.pt/index.php?title=Unity_Products:Amplify_Impostors/Manual "Amplify Impostors manual"
 [pixyz]: https://docs.unity3d.com/Packages/com.unity.pixyz.unity-sdk@8.0/manual/features/impostors.html "Unity Pixyz SDK, Impostors"
 [u-xfade-inst]: https://discussions.unity.com/t/crossfading-lods-for-instanced-models-not-working/1496826 "Unity discussions, crossfading LODs for instanced models not working"
-[roadmap-imp]: knowledge/roadmap/in-validation/unity-impostor-shader/README.md "Roadmap item unity-impostor-shader (repository file)"
 [u-wz-api]: https://docs.unity3d.com/ScriptReference/WindZone.html "Unity scripting API, WindZone"
 [u-wz-manual]: https://docs.unity3d.com/6000.0/Documentation/Manual/class-WindZone.html "Unity manual, Wind Zone"
 [u-wz-ref]: https://docs.unity3d.com/6000.0/Documentation/Manual/terrain-wind-reference.html "Unity manual, Wind Zone reference (terrain)"
@@ -983,5 +981,4 @@ Godot: sRGB claim for `COLOR`, scene-level extras, `CUSTOM0` in the Compatibilit
 [g-dots]: https://github.com/Unity-Technologies/Graphics/blob/6000.6/staging/Packages/com.unity.render-pipelines.universal/ShaderLibrary/UniversalDOTSInstancing.hlsl "Unity Graphics, URP UniversalDOTSInstancing.hlsl (6000.6/staging)"
 [g-motion]: https://github.com/Unity-Technologies/Graphics/blob/6000.6/staging/Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl "Unity Graphics, URP ObjectMotionVectors.hlsl (6000.6/staging)"
 [g-sgmv]: https://github.com/Unity-Technologies/Graphics/blob/6000.6/staging/Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/MotionVectorPass.hlsl "Unity Graphics, URP Shader Graph MotionVectorPass.hlsl (6000.6/staging)"
-[g-st8]: https://github.com/Unity-Technologies/Graphics/blob/6000.6/staging/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8.shader "Unity Graphics, URP SpeedTree8.shader (6000.6/staging)"
 [g-d3d11]: https://github.com/Unity-Technologies/Graphics/blob/master/Packages/com.unity.render-pipelines.core/ShaderLibrary/API/D3D11.hlsl "Unity Graphics, core ShaderLibrary/API/D3D11.hlsl (master)"

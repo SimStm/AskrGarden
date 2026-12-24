@@ -1,0 +1,35 @@
+# Editar galhos um a um
+
+Os nodes fazem a árvore crescer. Quando um galho está no lugar errado, mude só ele: o resto continua como estava, e a
+árvore continua procedural.
+
+## As três ferramentas {#tools}
+
+![Um galho escolhido com a ferramenta Galho, com os pontos amarelos](/images/editor/branch-tool.png)
+
+Elas ficam à esquerda na barra sobre a vista 3D.
+
+| Ferramenta | O que faz |
+| --- | --- |
+| **Regras** | o mouse só gira a vista |
+| **Galho** | clique em um galho para escolher; arraste os pontos amarelos para curvar; `Del` esconde o galho e tudo o que cresce nele |
+| **Desenhar** | aperte sobre a casca e puxe: um galho novo cresce pela linha que você desenha |
+
+## Os números de um galho {#numbers}
+
+Com um galho escolhido, **Propriedades** ganha uma aba para ele: **Lugar no galho pai** (0 = base, 1 = ponta), **Girar em
+volta**, **Inclinar**, **Comprimento** e **Grossura** (vezes o que as regras deram). Cada número mudado pode voltar à regra
+sozinho.
+
+**Edições à mão** mostra quantas existem na árvore, e **Desfazer todas** remove todas.
+
+## O que acontece quando as regras mudam {#rules}
+
+- Folhas e ramos que crescem depois acompanham o galho editado.
+- Uma edição pertence a um galho de um node. Mudar outro node não a perde.
+- Se as regras não geram mais aquele galho (menos galhos, por exemplo), a edição espera. Ela volta a valer se o galho
+  voltar.
+- Outra semente dá outra árvore: as edições ficam nos galhos de mesmo número, que podem estar em outro lugar.
+
+As edições funcionam nos nodes **Tronco**, **Galhos**, **Colonização do espaço** e **Sistema-L**. Elas são salvas no projeto, e
+a linha de comando e o servidor MCP também as usam.

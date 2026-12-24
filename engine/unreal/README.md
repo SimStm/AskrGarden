@@ -14,7 +14,7 @@ engine/unreal/
 
 ## Install and run
 
-1. Export the tree: `askrgarden-cli export oak.treegen.json -f fbx -o out/oak --impostor` (FBX is the checked route: Unity
+1. Export the tree: `askrgarden-cli export oak.askrgarden -f fbx -o out/oak --impostor` (FBX is the checked route: Unity
    imports it with LODs; the card becomes the last `_LOD<n>`). Keep `oak_export.json`, the textures and the
    `oak_Impostor_*.png` files together.
 2. Enable **Python Editor Script Plugin** (Edit > Plugins), restart if asked.

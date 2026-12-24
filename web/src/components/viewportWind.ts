@@ -2,8 +2,10 @@
 // (knowledge/product/engine-data.md): COLOR_0 = flutter weight r / phase g / bend weight b / AO a,
 // TEXCOORD_1.xy + TEXCOORD_2.x = pivot of the vertex's stem (object space), TEXCOORD_2.y = hierarchy level.
 // It is a trimmed copy of engine/unity/Shaders/AskrWind.hlsl in object space (the tree stands at the origin):
-// three layers, the same defaults (3 deg sway, 12 deg branch bend, 3 cm flutter) and the same smooth triangle waves.
+// three layers and the same smooth triangle waves.
+// How far and how fast each layer moves comes from the tree itself (`tree_output`, group "wind": windProfile below).
 import * as THREE from "three";
+import { DEFAULT_WIND, type WindProfile } from "./windModel";
 
 /** Uniforms shared by every tree material, so one write per frame moves the whole tree. */
 export interface WindUniforms {
@@ -12,21 +14,38 @@ export interface WindUniforms {
   uWindDir: { value: THREE.Vector2 };
   /** 0..1 */
   uWindStrength: { value: number };
+  /** 0 = steady wind, 1 = the wind drops to nothing between gusts */
+  uWindGust: { value: number };
+  /** whole tree: radians at the top, swings/s; branches: radians at the tip, swings/s (at strength 1) */
+  uWindBody: { value: THREE.Vector4 };
+  /** leaves: metres along the normal, movements/s, metres sideways; branches: independence 0..1 */
+  uWindLeaf: { value: THREE.Vector4 };
   /** 1 = animated, 0 = rest pose (wind off, or a debug channel is shown) */
   uWindOn: { value: number };
   /** tree height in metres (whole-tree sway grows with height) */
   uTreeHeight: { value: number };
 }
 
+export function setWindProfile(u: WindUniforms, p: WindProfile) {
+  const rad = THREE.MathUtils.degToRad;
+  u.uWindBody.value.set(rad(p.wind_sway), p.wind_sway_speed, rad(p.wind_branch), p.wind_branch_speed);
+  u.uWindLeaf.value.set(p.wind_flutter, p.wind_flutter_speed, p.wind_twist, p.wind_independence);
+}
+
 export function makeWindUniforms(): WindUniforms {
   const dir = THREE.MathUtils.degToRad(30);
-  return {
+  const u: WindUniforms = {
     uTime: { value: 0 },
     uWindDir: { value: new THREE.Vector2(Math.sin(dir), Math.cos(dir)) },
     uWindStrength: { value: 0.35 },
+    uWindGust: { value: 0.5 },
+    uWindBody: { value: new THREE.Vector4() },
+    uWindLeaf: { value: new THREE.Vector4() },
     uWindOn: { value: 1 },
     uTreeHeight: { value: 5 },
   };
+  setWindProfile(u, DEFAULT_WIND);
+  return u;
 }
 
 /**
@@ -37,6 +56,9 @@ export const WIND_GLSL = /* glsl */ `
 uniform float uTime;
 uniform vec2 uWindDir;
 uniform float uWindStrength;
+uniform float uWindGust;
+uniform vec4 uWindBody;
+uniform vec4 uWindLeaf;
 uniform float uWindOn;
 uniform float uTreeHeight;
 
@@ -57,57 +79,36 @@ void askrWind(inout vec3 pos, inout vec3 nrm) {
   vec3 side = vec3(-dir.z, 0.0, dir.x);
   // a gust that travels with the wind; the tree stands at the origin, so it only changes with time
   float gust = 0.5 + 0.5 * (0.6 * sin(-uTime * 0.94) + 0.4 * sin(-uTime * 1.12 + 1.3));
-  float local = uWindStrength * mix(1.0, 2.0 * gust, 0.5);
+  float local = uWindStrength * mix(1.0, 2.0 * gust, uWindGust);
 
   // 1. detail flutter: small and fast, along the normal, each leaf with its own phase (color.r weight, color.g phase)
-  float flutterAmp = 0.03 / (1.0 + 2.0 * uWindStrength);
-  float fa = askrTriangle(uTime * 2.5 * 1.975 + color.g) * 2.0 - 1.0;
-  float fc = askrTriangle(uTime * 2.5 * 0.793 + color.g * 1.7) * 2.0 - 1.0;
-  pos += (color.r * flutterAmp * local) * (fa * nrm + 0.5 * fc * up);
+  float knee = 1.0 / (1.0 + 2.0 * uWindStrength);
+  float fa = askrTriangle(uTime * uWindLeaf.y * 1.975 + color.g) * 2.0 - 1.0;
+  float fc = askrTriangle(uTime * uWindLeaf.y * 0.793 + color.g * 1.7) * 2.0 - 1.0;
+  float leaf = color.r * knee * local;
+  vec3 flat3 = cross(nrm, up);
+  float flatLen = length(flat3);
+  flat3 = flatLen > 1e-3 ? flat3 / flatLen : side; // sideways within the plane of the leaf
+  pos += leaf * (uWindLeaf.x * (fa * nrm + 0.5 * fc * up) + uWindLeaf.z * fc * flat3);
 
   // 2. branch bend: a rigid rotation about the stem's pivot (uv1.xy, uv2.x), each stem a little off the wind
   vec3 pivot = vec3(uv1.x, uv1.y, uv2.x);
   float level = uv2.y;
-  vec3 branchDir = normalize(mix(dir, side, 0.35 * sin(6.2831853 * color.g)));
-  float w2 = 0.6 + 0.4 * askrTriangle(uTime * 0.6 * (1.0 + 0.8 * level) + color.g);
-  float branchAngle = 0.20944 * local * color.b * color.b * w2; // 12 degrees at a stem tip, strength 1
+  vec3 branchDir = normalize(mix(dir, side, uWindLeaf.w * sin(6.2831853 * color.g)));
+  float w2 = 0.6 + 0.4 * askrTriangle(uTime * uWindBody.w * (1.0 + 0.8 * level) + color.g);
+  float branchAngle = uWindBody.z * local * color.b * color.b * w2;
   vec3 branchAxis = normalize(cross(up, branchDir));
   pos = pivot + askrRotate(pos - pivot, branchAxis, branchAngle);
   nrm = askrRotate(nrm, branchAxis, branchAngle);
 
   // 3. main sway: a rotation about the base that grows with height
   float h = clamp(pos.y / max(uTreeHeight, 0.01), 0.0, 1.0);
-  float swayAngle = 0.05236 * local * h * (0.75 + 0.25 * sin(6.2831853 * 0.25 * uTime)); // 3 degrees at the top
+  float swayAngle = uWindBody.x * local * h * (0.75 + 0.25 * sin(6.2831853 * uWindBody.y * uTime));
   vec3 swayAxis = normalize(cross(up, dir));
   pos = askrRotate(pos, swayAxis, swayAngle);
   nrm = askrRotate(nrm, swayAxis, swayAngle);
 }
 `;
-
-/**
- * Make a shaded tree material bend with the wind. COLOR_0 is wind data, not colour, so the attributes are declared
- * here (vertexColors is off) and bound by three from the geometry's color / uv1 / uv2. A tree exported without wind
- * data has none of them: the attributes then read as zero and only the gentle whole-tree sway is left.
- */
-export function patchWindMaterial(mat: THREE.MeshStandardMaterial, wind: WindUniforms): void {
-  mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, wind); // the same uniform objects as every other tree material
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        `#include <common>\nattribute vec4 color;\nattribute vec2 uv1;\nattribute vec2 uv2;\n${WIND_GLSL}`,
-      )
-      .replace(
-        "void main() {",
-        `void main() {\n\tvec3 askrWindPos = position;\n\tvec3 askrWindNrm = normal;\n\taskrWind(askrWindPos, askrWindNrm);`,
-      )
-      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n\tobjectNormal = askrWindNrm;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\n\ttransformed = askrWindPos;");
-  };
-  // every tree material shares the same injected code, so one cache key lets them share the compiled program
-  mat.customProgramCacheKey = () => "askr-wind";
-  mat.needsUpdate = true;
-}
 
 /** Vertex shader of the channel-debug material: same wind, so the debug view moves with the shaded one. */
 export const DEBUG_WIND_VERTEX = /* glsl */ `
@@ -115,6 +116,7 @@ attribute vec2 uv1;
 attribute vec2 uv2;
 varying vec4 vColor;
 varying vec2 vUv;
+varying vec3 vNrm;
 ${WIND_GLSL}
 void main() {
   vColor = color;
@@ -122,5 +124,6 @@ void main() {
   vec3 askrWindPos = position;
   vec3 askrWindNrm = normal;
   askrWind(askrWindPos, askrWindNrm);
+  vNrm = askrWindNrm;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(askrWindPos, 1.0);
 }`;

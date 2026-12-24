@@ -8,7 +8,7 @@ de jogos leem.
 ![O editor com uma árvore, seu grafo e suas propriedades](/images/editor.png)
 
 AskrGarden é o nome do produto; a linha de comando dele é o `askrgarden-cli` (`askrgarden-cli export`). Os
-arquivos de projeto mantêm o nome curto **treegen**: `oak.treegen.json`.
+arquivos de projeto mantêm o nome curto **treegen**: `oak.askrgarden`.
 
 ## O que você recebe {#what-you-get}
 
@@ -24,7 +24,7 @@ arquivos de projeto mantêm o nome curto **treegen**: `oak.treegen.json`.
 ## Como funciona, em uma imagem {#how-it-works}
 
 ```text
-  oak.treegen.json  ──►  treegen core (Python)  ──►  GLB · glTF · FBX · OBJ · USD
+  oak.askrgarden  ──►  treegen core (Python)  ──►  GLB · glTF · FBX · OBJ · USD
   (the graph)             builds the skeleton,         + textures, LODs, wind data,
                           the meshes, the LODs         impostor, _export.json
         ▲                         ▲
@@ -51,6 +51,7 @@ resultado. Por isso uma exportação do editor e o `askrgarden-cli export` no me
 | --- | --- |
 | Instalar e abrir o editor | [Instalar e executar](./install) |
 | Montar uma árvore a partir de um modelo, passo a passo | [Sua primeira árvore](./first-tree) |
+| Seguir um exemplo completo | [Tutoriais](../tutorials/1-autumn-oak) |
 | Conhecer os painéis do editor | [Tour pelo editor](./editor-tour) |
 | Entender nodes, ligações e valores variáveis | [Como o grafo funciona](../building/graph) |
 | Levar a árvore para Unity, Unreal ou Godot | [Formatos comparados](../export/) e [Engines](../engines/unity) |

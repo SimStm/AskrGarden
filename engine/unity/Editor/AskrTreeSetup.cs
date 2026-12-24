@@ -25,6 +25,13 @@ namespace AskrGarden.Editor
         const string GraphKey = "AskrGarden.UseShaderGraph";
         static readonly Regex LodName = new Regex(@"_LOD(\d+)", RegexOptions.Compiled);
         static readonly string[] ModelExtensions = { ".fbx", ".glb", ".gltf" };
+        // Material property -> key of wind.profile in <name>_export.json.
+        static readonly (string property, string field)[] WindProfile =
+        {
+            ("_SwayAmp", "sway_deg"), ("_SwayFreq", "sway_hz"), ("_BranchAmp", "branch_deg"), ("_BranchFreq", "branch_hz"),
+            ("_BranchIndependence", "branch_independence"), ("_FlutterAmp", "flutter_m"), ("_FlutterFreq", "flutter_hz"),
+            ("_LeafTwist", "twist_m"),
+        };
 
         public static bool AutoSetup
         {
@@ -109,7 +116,7 @@ namespace AskrGarden.Editor
             Selection.activeGameObject = go;
         }
 
-        static IEnumerable<string> SelectedExports()
+        internal static IEnumerable<string> SelectedExports()
         {
             var found = new HashSet<string>();
             foreach (string guid in Selection.assetGUIDs)
@@ -199,9 +206,10 @@ namespace AskrGarden.Editor
             try
             {
                 var levels = new SortedDictionary<int, List<Renderer>>();
-                foreach (MeshRenderer renderer in instance.GetComponentsInChildren<MeshRenderer>(true))
+                foreach (Renderer renderer in instance.GetComponentsInChildren<Renderer>(true))
                 {
-                    bool isCard = impostorMaterial != null && IsCard(renderer.transform, cardName);
+                    if (!(renderer is MeshRenderer || renderer is SkinnedMeshRenderer)) continue; // skinned: exported with bones
+                    bool isCard = impostorMaterial != null && renderer is MeshRenderer && IsCard(renderer.transform, cardName);
                     if (isCard)
                     {
                         renderer.sharedMaterials = new[] { impostorMaterial };
@@ -314,7 +322,7 @@ namespace AskrGarden.Editor
         }
 
         // Unity's importers mirror X to go from the tree's right-handed space to Unity's left-handed one.
-        static Vector3 TreeToObject(double[] v) =>
+        internal static Vector3 TreeToObject(double[] v) =>
             v.Length >= 3 ? new Vector3(-(float)v[0], (float)v[1], (float)v[2]) : Vector3.zero;
 
         // ---- materials ----------------------------------------------------------------------------------------------
@@ -407,7 +415,23 @@ namespace AskrGarden.Editor
             Toggle(material, "_OrmMapOn", "_ASKR_ORM", ormPath != null);
             if (ormPath != null) material.SetTexture("_OrmMap", DataTexture(ormPath, true, FilterMode.Trilinear, TextureWrapMode.Repeat, false));
 
-            Toggle(material, "_Wind", "_ASKR_WIND", AskrJson.Get(root, "wind") != null);
+            // The colour that comes out on the far side of a lit leaf (exports from before 2026-12-22 have no such file
+            // beside an FBX: the shader then tints the leaf's own colour).
+            if (material.HasProperty("_TranslucencyMap"))
+            {
+                bool hasThrough = files.TryGetValue("translucency", out string throughPath);
+                Toggle(material, "_TranslucencyMapOn", "_ASKR_THROUGH", hasThrough);
+                if (hasThrough) material.SetTexture("_TranslucencyMap", ColourTexture(throughPath, false, 0f));
+            }
+
+            object wind = AskrJson.Get(root, "wind");
+            Toggle(material, "_Wind", "_ASKR_WIND", wind != null);
+            // How far and how fast this tree moves (exports from before 2026-12-22 have no profile: keep the defaults).
+            object profile = AskrJson.Get(wind, "profile");
+            if (profile != null)
+                foreach ((string property, string field) in WindProfile)
+                    if (material.HasProperty(property))
+                        material.SetFloat(property, (float)AskrJson.Num(profile, field, material.GetFloat(property)));
             PipelineOptions(material, cutout, doubleSided);
             EditorUtility.SetDirty(material);
             return material;

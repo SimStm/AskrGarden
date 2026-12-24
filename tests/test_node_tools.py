@@ -39,7 +39,7 @@ def exported(tmp_path_factory):
 def gltf_files(tmp_path_factory):
     d = tmp_path_factory.mktemp("gl")
     files = api.export(sample(), ["glb", "gltf"], str(d))["files"]
-    textured = project.load(os.path.join(ROOT, "samples", "broadleaf_textured.treegen.json"))
+    textured = project.load(os.path.join(ROOT, "samples", "broadleaf_textured.askrgarden"))
     files += api.export(textured, ["glb", "gltf"], str(d / "tex"), base_dir=os.path.join(ROOT, "samples"))["files"]
     imp = sample()
     next(n for n in imp["graph"]["nodes"] if n["type"] == "tree_output")["params"]["impostor"] = {

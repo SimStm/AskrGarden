@@ -27,7 +27,7 @@ Derived from `generation-algorithms.md` and `realtime-rendering.md` (2026-12-03)
 
 **Vertex data for wind (Unity first)**
 - COLOR: r edge stiffness, g random phase, b branch flexibility, a baked AO (Crysis-style, proven).
-- UV2: branch pivot (object space); UV3: hierarchy level and normalized base height (SpeedTree/Pivot Painter-style hierarchy: global sway, one branch level, leaf ripple).
+- UV2: branch pivot (object space); UV3: hierarchy level and normalized base height (Pivot Painter-style hierarchy: global sway, one branch level, leaf ripple).
 - Ship a reference URP shader implementing main bending + triangle-wave detail bending + two-sided foliage + cheap translucency (`-N.L` times thickness).
 - Leaf normals: transferred from a crown proxy (sphere/ellipsoid blend), computed in Python core.
 

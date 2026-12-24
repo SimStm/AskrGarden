@@ -1,15 +1,15 @@
 ---
 type: Concept
-title: Native file format (.treegen.json)
+title: Native file format (.askrgarden)
 description: The project file is one JSON document with a schema version, external textures by relative path, and an optional zip bundle for sharing.
 tags: [product, file-format, json, schema]
 ---
 
-# Native file format — `.treegen.json`
+# Native file format — `.askrgarden`
 
 ## Decision
 
-**One JSON document** per tree, named `<name>.treegen.json`. Optional **bundle** `<name>.treegenz` (a zip of the
+**One JSON document** per tree, named `<name>.askrgarden`. Optional **bundle** `<name>.treegenz` (a zip of the
 document plus its textures) only for sharing. Not JSONL, and the zip is never the working format.
 
 Why (research: `knowledge/research/file-formats-and-fbx.md`, section E):
@@ -20,10 +20,14 @@ Why (research: `knowledge/research/file-formats-and-fbx.md`, section E):
 | Git diffs | line diffs, small with stable key order | fine for logs, not for a nested graph | binary blob |
 | Textures | external, by relative path | same | embedded |
 | AI agents and MCP | read and write it whole, validate with JSON Schema | must reassemble records | must unzip |
-| Editors | any text editor, JSON tooling (`.json` suffix) | partial | none |
+| Editors | any text editor and JSON tool (told that it is JSON) | partial | none |
 
 JSONL fits streams and logs; a node graph is one nested object whose parts reference each other, so it belongs in
-one document. The double suffix keeps `.json` tooling working and still says what the file is.
+one document. 
+**Extension.** `.askrgarden` since 2026-12-22 (`project.EXT`), like YmirLand's `.ymirland`: Windows ties the double click and
+the Explorer thumbnail to the last extension, and `.json` belongs to every JSON file. `.treegen.json` (`project.OLD_EXT`) is the
+same document: every reader accepts it and saving keeps the name. Use `project.is_project_file` and `project.stem`, never a
+literal. The content did not change, so `schema_version` stays 1.
 
 ## Shape (schema_version 1)
 
@@ -63,6 +67,12 @@ one document. The double suffix keeps `.json` tooling working and still says wha
 
 Rules:
 
+- **`preview`** (optional) is a picture of the tree for galleries and file managers: `{"of": <content key>, "view": <PNG,
+  256 px, transparent, base64>}`, 10 to 100 KB, written right after `generator` so a reader finds it at the start of the file. `of` is
+  a hash of everything except `preview`, `editor` and `generator` (`project.content_key`): a different key means the tree
+  changed since. `project.load` leaves `preview` out, so documents in memory, API and MCP answers and builds never carry
+  it; `project.save` keeps the one in the file. The editor's server draws it after a save; the CLI and MCP do not draw.
+  Older versions ignore it on load and drop it on save.
 - `format` and `schema_version` are required. `schema_version` is an integer; it goes up only when an old reader
   would misread a new file.
 - **Node ids** are stable strings chosen when the node is created (`trunk`, `branches_2`…); they seed the node's
@@ -89,12 +99,12 @@ Rules:
 
 - `treegen/schema/project.schema.json` (draft 2020-12) validates the document shell.
 - `askrgarden-cli nodes --json` / `GET /api/nodes` emits the node catalog with a JSON Schema per node's params, generated
-  from the node registry. `askrgarden-cli validate file.treegen.json` checks both: shell and every node's params and edges.
+  from the node registry. `askrgarden-cli validate file.askrgarden` checks both: shell and every node's params and edges.
 - These schemas are the contract for AI agents and the future MCP server.
 
 ## Bundle — `.treegenz`
 
-A zip with `project.treegen.json` at the root plus every referenced file under its relative path, and
+A zip with `project.treegen.json` at the root (the old name, so earlier versions open it) plus every referenced file under its relative path, and
 `bundle.json` (`{"format": "treegen-bundle", "bundle_version": 1}`). `askrgarden-cli pack` / `askrgarden-cli unpack`. Opening a
 bundle in the editor unpacks it into a folder first.
 

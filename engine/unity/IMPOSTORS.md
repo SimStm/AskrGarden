@@ -26,7 +26,7 @@ Para ativar mips, use grade e resolução por vista em potências de dois, pelo 
 Escolha FBX e marque **Include impostor**. Pela linha de comando, rode na pasta do seu projeto de árvore.
 
 ~~~sh
-askrgarden-cli export mangrove.treegen.json -f fbx -o out/mangrove --impostor
+askrgarden-cli export mangrove.askrgarden -f fbx -o out/mangrove --impostor
 ~~~
 
 Abra mangrove_export.json e procure o objeto impostor. No exemplo, grid=8, frame_px=256, normal_px=128, padding_px=8 e max_mip=3. Se os últimos campos faltarem, confira a versão do executável. Se forem zero, reveja a configuração. Nunca edite o JSON para forçar mips em um atlas antigo.

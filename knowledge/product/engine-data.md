@@ -36,6 +36,25 @@ with wind data looks tinted there. For a plain viewer or a render export, turn `
 engine the tree's shader reads the channels as data. The editor preview ignores vertex colours and has a debug view
 of each channel (`web-editor.md`).
 
+## Wind profile
+
+The vertex data says **where** each vertex bends. The profile says **by how much and how fast**, at wind strength 1, and it
+belongs to the tree: `tree_output` params of the group `wind`, written as `wind.profile` into `extras.treegen` and
+`<name>_export.json`.
+
+| Key | Param | Default |
+| --- | --- | --- |
+| `sway_deg`, `sway_hz` | `wind_sway`, `wind_sway_speed` | 3°, 0.25 Hz |
+| `branch_deg`, `branch_hz` | `wind_branch`, `wind_branch_speed` | 12°, 0.6 Hz |
+| `branch_independence` | `wind_independence` | 0.35: how far each branch leaves the wind direction |
+| `flutter_m`, `flutter_hz` | `wind_flutter`, `wind_flutter_speed` | 0.03 m, 2.5 Hz |
+| `twist_m` | `wind_twist` | 0 m: leaves swinging sideways in their own plane |
+
+The Unity importer, the Godot helper and the Unreal script copy these into the materials; the editor preview uses the
+same numbers. An export without a profile gets the defaults, which are the values the shaders always had. Changing the
+profile does not change the mesh, the impostor or the pictures. The **scene** wind (direction, strength, gusts) is not part of
+the tree: it is the engine's, and in the editor a setting of the preview.
+
 ## LOD chain
 
 `tree_output.lods` is a list of detail fractions, for example `[1.0, 0.5, 0.2]`:
@@ -67,7 +86,11 @@ Research: `knowledge/research/industry-talks-sony-rockstar.md`, `industry-talks-
 ## Placement metadata
 
 `<name>_export.json` also carries what a scatter tool needs: `species` tag, `height_m`, crown radius, trunk base
-radius, and **collision capsules** (trunk plus main boughs), so instances do not overlap and physics has a proxy.
+radius, and **collision capsules** (trunk plus main boughs, or the list in `collision_saved` of the output node, as an imported file has it), so instances do not overlap and physics has a proxy.
+
+## Bones
+
+Optional, off by default, for physics and animation: `bones.md`.
 
 ## Unity
 

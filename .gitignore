@@ -33,3 +33,11 @@ docs/site/.vitepress/cache/
 /investigation.cany/
 /pinned/
 /usage.json
+
+# Explorer preview built by packaging/preview/build.cmd
+/build/
+
+# Notes that stay on this computer
+/private/
+/reference/
+/knowledge/roadmap/

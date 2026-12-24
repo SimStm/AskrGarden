@@ -52,6 +52,8 @@ class Material:
     atlas: tuple = ((0.0, 0.0, 1.0, 1.0),)  # leaf atlas regions (u0, v0, u1, v1), v down as in glTF
     translucency_factor: float = 0.0
     source_manifest: str | None = None
+    cutouts: tuple = ()  # one treegen.cutout.Cutout or None per atlas region
+    keep: float = 1.0  # part of the leaves left in the season being built
     wrap: str = ""  # sampler wrap hint for writers: repeat | clamp | "" (auto: clamp for cutouts, repeat otherwise)
 
     def key(self) -> str:

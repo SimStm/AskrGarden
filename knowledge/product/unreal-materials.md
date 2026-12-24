@@ -34,7 +34,7 @@ script again with `--sidecar <name>_export.json --source fbx`.
 - **Wind globals** in `MPC_AskrWind` (metres): `WindDir` (vector, ground plane xy), `WindStrength`, `GustScale`,
   `GustSpeed`, `GustAmount`, `FadeStart`, `FadeEnd`: the same set as the Unity and Godot globals. Per-material layer
   parameters and defaults are B4's (`SwayAmp` 3, `SwayFreq` 0.25, `BranchAmp` 12, `BranchFreq` 0.6, `FlutterAmp` 0.03,
-  `FlutterFreq` 2.5, `TreeHeight`).
+  `FlutterFreq` 2.5, `BranchIndependence` 0.35, `LeafTwist` 0, `TreeHeight`); the script reads the export's `wind.profile`.
 - **Vertex data**: `COLOR_0` as vertex colour (r flutter, g phase, b bend, a AO), `TexCoord[1]` = pivot x, y,
   `TexCoord[2]` = pivot z and level. UV channels are not converted by the importer, so the materials carry `AxisX/Y/Z`
   (Unreal local direction of the tree's axes) and `UnitScale` (100 after a cm import). The defaults are guesses.

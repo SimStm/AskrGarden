@@ -1,6 +1,6 @@
 // Small shared UI pieces (Radix primitives + our CSS): tooltips, icon buttons, info popovers, dialogs, toasts.
-import { Info as InfoIcon, Loader2, X } from "lucide-react";
-import { Dialog, Popover, Switch, Tooltip } from "radix-ui";
+import { AlertTriangle, CheckCircle2, Info as InfoIcon, Loader2, X, XCircle } from "lucide-react";
+import { Dialog, Popover, Switch, Tabs as RTabs, Tooltip } from "radix-ui";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 // ---- tooltip + icon button ------------------------------------------------------------------------------------------
@@ -253,24 +253,51 @@ export function AskHost() {
 }
 
 // ---- toasts ---------------------------------------------------------------------------------------------------------
+// toast(text, kind, { title, detail, action }): a card at the bottom right. Kinds: info (blue), ok (green), warn (amber),
+// error (red). `text` is the message; `title` defaults to the kind's word; `detail` is a second line in a monospaced
+// box (a path, a file); `action` adds one button (e.g. "Open folder"). Errors stay longer. At most 4 at once.
 
-type Toast = { id: number; text: string; kind: "info" | "ok" | "error" };
+export type ToastKind = "info" | "ok" | "warn" | "error";
+export interface ToastOptions {
+  title?: string;
+  detail?: string;
+  action?: { label: string; run: () => void };
+  /** milliseconds on screen (default: info/ok 5 s, warn 7 s, error 10 s) */
+  duration?: number;
+}
+type Toast = ToastOptions & { id: number; text: string; kind: ToastKind; duration: number };
+const DURATION: Record<ToastKind, number> = { info: 5000, ok: 5000, warn: 7000, error: 10000 };
+const KIND_TITLE: Record<ToastKind, Record<"pt" | "en", string>> = {
+  info: { pt: "Informação", en: "Information" },
+  ok: { pt: "Pronto", en: "Done" },
+  warn: { pt: "Atenção", en: "Warning" },
+  error: { pt: "Erro", en: "Error" },
+};
 let toasts: Toast[] = [];
 const toastListeners = new Set<() => void>();
 let toastId = 0;
+const notify = () => toastListeners.forEach((l) => l());
 
-export function toast(text: string, kind: Toast["kind"] = "info"): void {
-  const id = ++toastId;
-  toasts = [...toasts.slice(-3), { id, text, kind }];
-  toastListeners.forEach((l) => l());
-  window.setTimeout(
-    () => {
-      toasts = toasts.filter((t) => t.id !== id);
-      toastListeners.forEach((l) => l());
-    },
-    kind === "error" ? 6000 : 3500,
-  );
+export function dismissToast(id: number): void {
+  toasts = toasts.filter((t) => t.id !== id);
+  notify();
 }
+
+export function toast(text: string, kind: ToastKind = "info", opts: ToastOptions = {}): number {
+  const id = ++toastId;
+  const duration = opts.duration ?? DURATION[kind];
+  toasts = [...toasts.slice(-3), { ...opts, id, text, kind, duration }];
+  notify();
+  window.setTimeout(() => dismissToast(id), duration);
+  return id;
+}
+
+const TOAST_ICON: Record<ToastKind, ReactNode> = {
+  info: <InfoIcon size={18} />,
+  ok: <CheckCircle2 size={18} />,
+  warn: <AlertTriangle size={18} />,
+  error: <XCircle size={18} />,
+};
 
 export function Toaster() {
   const list = useSyncExternalStore(
@@ -280,13 +307,71 @@ export function Toaster() {
     },
     () => toasts,
   );
+  const lang = document.documentElement.lang.startsWith("pt") ? "pt" : "en";
   return (
-    <div className="toasts" role="status" aria-live="polite">
+    <div className="toasts" role="region" aria-live="polite" aria-label="notifications">
       {list.map((t) => (
-        <div key={t.id} className={`toast ${t.kind}`}>
-          {t.text}
+        <div key={t.id} className={`toast ${t.kind}`} role={t.kind === "error" ? "alert" : "status"} data-toast={t.kind}>
+          <span className="toast-icon">{TOAST_ICON[t.kind]}</span>
+          <div className="toast-body">
+            <strong className="toast-title">{t.title ?? KIND_TITLE[t.kind][lang]}</strong>
+            <span className="toast-text">{t.text}</span>
+            {t.detail && (
+              <code className="toast-detail" title={t.detail}>
+                {t.detail}
+              </code>
+            )}
+            {t.action && (
+              <button
+                type="button"
+                className="toast-action"
+                onClick={() => {
+                  t.action?.run();
+                  dismissToast(t.id);
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
+          </div>
+          <button type="button" className="toast-close" aria-label="close" onClick={() => dismissToast(t.id)}>
+            <X size={14} />
+          </button>
+          <span className="toast-timer" style={{ animationDuration: `${t.duration}ms` }} />
         </div>
       ))}
     </div>
+  );
+}
+
+/** Tabs at the top of a dialog or panel (Radix Tabs: arrow keys move between tabs). Every tab's content stays
+ * mounted only while shown. `name` becomes data-tabs, each tab gets data-tab-id for tests. */
+export function Tabs<T extends string>({
+  name,
+  value,
+  onChange,
+  tabs,
+}: {
+  name: string;
+  value: T;
+  onChange: (v: T) => void;
+  tabs: { id: T; label: string; icon?: ReactNode; content: ReactNode }[];
+}) {
+  return (
+    <RTabs.Root className="tabs" value={value} onValueChange={(v) => onChange(v as T)} data-tabs={name}>
+      <RTabs.List className="tabs-list" aria-label={name}>
+        {tabs.map((tab) => (
+          <RTabs.Trigger key={tab.id} value={tab.id} className="tabs-trigger" data-tab-id={tab.id}>
+            {tab.icon}
+            <span>{tab.label}</span>
+          </RTabs.Trigger>
+        ))}
+      </RTabs.List>
+      {tabs.map((tab) => (
+        <RTabs.Content key={tab.id} value={tab.id} className="tabs-content">
+          {tab.content}
+        </RTabs.Content>
+      ))}
+    </RTabs.Root>
   );
 }

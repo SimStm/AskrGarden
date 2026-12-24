@@ -51,8 +51,8 @@ were; MCP set-ups and scripts that call them keep working. `--version` prints `A
 
 Excluded: `bpy`, `tkinter`, `pytest`, Pillow and other heavy modules the core never imports. Icons:
 `packaging/askrgarden.ico` (Windows) and `askrgarden.icns` (macOS), made by `scripts/make_brand_assets.py`. Nothing is
-written in the program folder: the library and the settings live elsewhere. The folder is about 92 MB on Windows
-(most of it the examples' textures and numpy).
+written in the program folder: the library and the settings live elsewhere. The folder is about 115 MB on Windows
+(most of it the examples' textures, numpy and `wgpu`, which draws impostors with the graphics card).
 
 Verified on Windows (2026-12-04): a broadleaf GLB + FBX export from the frozen `askrgarden-cli` is byte-identical to
 the source run; the frozen server finds the examples in `_internal/samples`, serves the editor, and stops 15 s after
@@ -105,6 +105,14 @@ The workflow checks each installer before release: Windows installs silently (`/
 runner's temp folder, runs the installed `askrgarden-cli --version`, uninstalls and checks the folder is gone; macOS
 mounts the `.dmg` and runs `--version`, `new` and a GLB `export` from the app inside it. Linux keeps the zip only.
 
+## The file type and its picture in Explorer
+
+The installer's `associate` task (ticked by default) ties `.askrgarden` to `askrgarden.exe "%1"` (`gui_main` takes a project
+file; a second start opens it in the running editor) and registers `askrgarden_preview.dll`. The DLL
+(`packaging/preview/`, C++, built by `build.cmd`) is an `IThumbnailProvider` on a stream: it reads the first megabyte,
+takes `preview.view` and returns the PNG with its transparency. It reads no other file and draws nothing. Test:
+`tests/test_preview_handler.py` calls it without registering it; the release workflow installs, checks and uninstalls.
+
 ## The command line on the PATH
 
 | Download | How | Checked by the workflow |
@@ -125,6 +133,6 @@ installer script, the spec and the workflow agree on names and the fixed `AppId`
 
 ## Open points
 
-Code signing (SmartScreen / Gatekeeper warnings), file association, a Linux
+Code signing (SmartScreen / Gatekeeper warnings), file association on macOS and Linux, a Linux
 package, auto-update, and opening the Linux and macOS builds on a desktop are not done: roadmap item
 `recheck-in-future/desktop-app`.

@@ -8,7 +8,7 @@ tags: [product, presets, species, library, textures]
 # Species library
 
 `treegen/species.py` describes 41 species as graphs of the existing nodes (no species-specific code in any node).
-Sizes come from `knowledge/research/tree-species.md`. Each species is also a preset, so `askrgarden-cli new -p <id>`, the
+Sizes come from `knowledge/research/tree-species.md`. Each species is also a preset, so `askrgarden-cli new --preset <id>`, the
 editor gallery and `api.new_project(<id>)` all work with it.
 
 ## Pieces
@@ -20,12 +20,13 @@ editor gallery and `api.new_project(<id>)` all work with it.
 | Documents | `species_document(species_id, name=None, textures_dir=None)` | a full, valid project; `tree_output.species` = the id |
 | Categories | `SPECIES_CATEGORIES`, `CATEGORY_LABELS` | broadleaf, conifer, palm, swamp, shrub, exotic, each labelled in en/pt |
 | Presets | `treegen/presets.py` | `BASE_PRESETS` (the five original presets) + every species = `PRESETS`; `PRESET_CATEGORIES` maps all of them (broadleaf, colonized, birch → broadleaf; conifer → conifer; bush → shrub) |
-| Library files | `samples/library/<category>/<id>.treegen.json` | written by `scripts/make_library.py` with textures bound; deterministic bytes |
-| Library textures | `samples/library/textures/<family>/` | made by `scripts/make_library_textures.py` (bark PBRGenerator-style manifests, one-leaf or one-sprig RGBA cards + normals) |
+| Library files | `samples/library/<category>/<id>.askrgarden` | written by `scripts/make_library.py` with textures bound; deterministic bytes |
+| Library textures | `samples/library/textures/<family>/` | bark (PBRGenerator-style manifests) and single leaves `leaf_*` made by `scripts/make_library_textures.py`; twigs `twig_*`, `strand_*` and `frond_*` composed from those leaves by `scripts/make_leaf_twigs.py` |
+| Leaf outlines | `treegen/leaf_outlines.py` | written by `scripts/make_leaf_cutouts.py`: the cut mesh of every leaf picture |
 
 `species.py` imports the preset helpers inside `species_document`; `presets.py` imports `species` at its bottom, so
-neither import order is circular. `scripts/make_samples.py` writes only `BASE_PRESETS` to `samples/`; the species
-go to `samples/library/` only.
+neither import order is circular. `scripts/make_samples.py` writes only the base presets to `samples/`, dressed with
+library bark and twigs (`DRESS`); its fern and grass tuft are graphs of their own. The species go to `samples/library/` only.
 
 Seeds are fixed per species (1101–1118 broadleaf, 1201–1208 conifer, 1301–1303 palm, 1401–1403 swamp, 1501–1506
 shrub, 1601–1603 exotic), so the same id always gives the same bytes.
@@ -38,18 +39,24 @@ colours, converted from sRGB to linear). With `textures_dir` (relative to the pr
 
 ```python
 bark_mat:  pbrgen_manifest = f"{td}/{bark}/{bark}_manifest.json"
-           base_color_factor = [1, 1, 1, 1], roughness_factor = 1.0
+           base_color_factor = BARK_TINT.get(id, [1, 1, 1, 1]), roughness_factor = 1.0
 leaf_mat:  base_color = {"path": f"{td}/{leaf}/{leaf}_basecolor.png", "color_space": "srgb", "channel": "rgba"}
            normal = {"path": f"{td}/{leaf}/{leaf}_normal.png", "color_space": "linear", "channel": "rgb",
                      "normal_convention": "opengl"}
            base_color_factor = LEAF_TINT.get(id, [1, 1, 1, 1]), alpha_mode = "mask", alpha_cutoff = 0.5,
-           atlas = [[0, 0, 1, 1]]
+           atlas = TWIG_ATLAS (four cells) for twig_/strand_/frond_, else [[0, 0, 1, 1]]
+leaves:    atlas_variants = [1, 1, 1, 1] for the four-cell pictures
 ```
 
-A leaf texture holds one leaf, frond, blossom spray or needle sprig, with its base at the bottom centre. Leaf cards
-are square, and `size` is the card height. Conifer, boxwood and palm textures are whole sprigs, so those species use
-fewer, larger cards. `LEAF_TINT` multiplies textures that are too pale for the species (`dragon_tree` and
-`joshua_tree` share the grey-blue sword leaf; `norway_spruce` and `bald_cypress` make their sprig greener). The royal
+Nearly every species uses a **twig picture**: 1024 × 1024, four cells, each with a different twig (stalk plus many
+leaves) whose base is at the bottom centre of its cell. The normals turn with each leaf. A card stands for ten to twenty
+leaves, so crowns look full with fewer triangles than one card per leaf. `strand_willow` is a hanging whip and
+`frond_palm` a piece of frond that joins the next one: its stem runs from edge to edge. Banana, dragon tree and Joshua tree
+keep a single-leaf picture. Leaf cards are square, and `size` is the card height.
+
+`BARK_TINT` gives each species its own bark colour, because the bark pictures are shared. `LEAF_TINT` greens the
+grey-blue sword leaf of `dragon_tree` and `joshua_tree`. Trunks get a root flare with ridges and a little relief
+(`FOOT`); kapok, strangler fig and bald cypress set stronger ones (buttresses). The royal
 palm crownshaft keeps a flat green colour material. `dead_snag` has no leaves node and no leaf material.
 
 ## LODs
@@ -61,8 +68,8 @@ palm crownshaft keeps a flat green colour material. `dead_snag` has no leaves no
   araucaria; 0.4 for yellow ipe; 0.5 for topiaries) so no leaf cluster floats in the air.
 - Conifer bark uses `length_resolution` 1.5 rings per meter. That keeps LOD0 near 12–30k triangles and leaves the
   budget to large cross cards.
-- LOD0 stays under 150k triangles for every species. The heaviest are weeping willow (~100k), mango (~88k) and beech
-  (~82k).
+- LOD0 stays under 150k triangles for every species. The heaviest are the bamboo clump (~100k), English oak (~90k) and
+  eucalyptus (~73k); LOD2 is under 8k except in the topiaries.
 
 ## Species
 
@@ -120,9 +127,7 @@ determinism. `TREEGEN_FULL_SPECIES=1` builds every species.
 
 ## Known compromises
 
-- **Araucaria** reads as a tufted crown on a bare pole rather than a strongly flat-topped candelabra bowl. The
-  branches cannot be forced to end at one common height.
-- **Kapok buttresses** are a tall conical flare. Plank-like fins need a non-round trunk cross-section.
+- **Kapok buttresses** are ridges of the root flare, softer than real planks.
 - **Royal palm crownshaft** is a second, coincident stem with a hand-made taper curve, not part of the trunk.
 - **Bald cypress knees** and **mangrove prop roots** are approximations:
   - The knees are stub trunks placed in a ring.
@@ -134,13 +139,10 @@ determinism. `TREEGEN_FULL_SPECIES=1` builds every species.
   - 17–43k triangles at LOD0.
   - Builds of several seconds, because the leaves node loops in Python per card.
 - **Bamboo** is limited by `trunk.count` (max 12), so the clump is 12 stubs carrying 3 culms each.
-- **Weeping willow** is about 12% shorter than researched (19.4 m vs 22 m). It is also the heaviest LOD0 (~100k
-  triangles, over 65,535 vertices).
 - **Colours-only documents** (no `textures_dir`) show plain square cards, as the original presets do.
 
 Node params that would remove these compromises (not implemented):
 
 - `trunk` with a negative `spread_angle` (inward lean), for prop roots.
 - `trunk.count` above 12.
-- A trunk cross-section profile (fins).
 - A non-square leaf card aspect without an atlas.

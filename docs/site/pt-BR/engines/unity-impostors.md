@@ -58,7 +58,7 @@ Qualquer outra configuração continua exportando, sem margem e sem mipmaps, com
 Na janela de exportação escolha **FBX** com **Incluir impostor**, ou rode:
 
 ```sh
-askrgarden-cli export mangrove.treegen.json -f fbx -o out/mangrove --impostor
+askrgarden-cli export mangrove.askrgarden -f fbx -o out/mangrove --impostor
 ```
 
 Abra `mangrove_export.json` e procure o objeto `impostor`. Com os valores acima:

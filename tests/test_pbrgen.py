@@ -204,8 +204,8 @@ def test_run_success_binds_like_a_pack_and_builds(tmp_path, fake):
     doc = api.new_project("broadleaf")
     node = next(n for n in doc["graph"]["nodes"] if n["id"] == "bark_mat")
     node["params"].update(pbrgen_manifest=res["manifest"], **res["params"])
-    project.save(doc, base / "t.treegen.json")
-    built = api.build(project.load(base / "t.treegen.json"), base_dir=str(base), lods=[0])
+    project.save(doc, base / "t.askrgarden")
+    built = api.build(project.load(base / "t.askrgarden"), base_dir=str(base), lods=[0])
     mat = built.materials["Old_Oak"]
     assert mat.tile_size_m == 0.8 and set(mat.textures) >= {"base_color", "normal", "roughness", "occlusion", "height"}
     assert not [w for w in built.warnings if "not found" in w["message"]]
@@ -307,9 +307,9 @@ def test_routes_status_settings_and_options(web, tmp_path):
 def test_route_run_saved_project_unsaved_and_errors(web, tmp_path):
     port, work, st = web
     shot = photo(tmp_path, "bark photo.png").read_bytes()
-    code, up = call(port, "POST", "/api/upload?name=bark%20photo.png&project=samples/t.treegen.json&kind=photo", raw=shot)
+    code, up = call(port, "POST", "/api/upload?name=bark%20photo.png&project=samples/t.askrgarden&kind=photo", raw=shot)
     assert code == 200 and up["path"] == "textures/source/bark_photo.png"
-    body = {"project": "samples/t.treegen.json", "source": up["path"], "kind": "bark", "name": "bark1",
+    body = {"project": "samples/t.askrgarden", "source": up["path"], "kind": "bark", "name": "bark1",
             "options": {"tile_size_m": 0.6}}
     code, res = call(port, "POST", "/api/pbrgen/run", body)
     assert code == 200, res
@@ -333,7 +333,7 @@ def test_route_run_saved_project_unsaved_and_errors(web, tmp_path):
     code, err = call(port, "POST", "/api/pbrgen/run", {"source": str(work / "fail.png")})
     assert code == 502 and "cannot process" in err["error"] and "args:" in err["log"]
     assert not st.pbrgen_lock.locked()
-    code, err = call(port, "POST", "/api/pbrgen/run", {"source": "x.png", "project": "../../evil.treegen.json"})
+    code, err = call(port, "POST", "/api/pbrgen/run", {"source": "x.png", "project": "../../evil.askrgarden"})
     assert code == 403
     code, err = call(port, "POST", "/api/upload?name=x.exe&kind=photo", raw=shot)
     assert code == 400
@@ -375,7 +375,7 @@ def test_route_refuses_two_runs_at_once_and_reports_progress(web, tmp_path, fake
 def test_cli_status_and_make_textures(tmp_path, fake, capsys):
     assert cli.main(["pbrgen"]) == 0
     assert json.loads(capsys.readouterr().out)["version"] == "9.9.9"
-    proj = tmp_path / "p" / "t.treegen.json"
+    proj = tmp_path / "p" / "t.askrgarden"
     proj.parent.mkdir()
     img = photo(tmp_path)
     assert cli.main(["make-textures", str(img), "--kind", "bark", "--name", "cli_bark", "--project", str(proj),

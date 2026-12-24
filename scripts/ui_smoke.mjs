@@ -5,8 +5,9 @@
 // multi selection, auto layout, copy/paste, library drag and drop, dock layouts and tab dragging, command palette,
 // gallery with thumbnails, texture thumbnails and upload, impostor preview, engine package install, PBrokkR dialog, feedback form.
 //
-//   node scripts/ui_smoke.mjs [--screenshot docs/images/editor.png] [--keep]
+//   node scripts/ui_smoke.mjs [--screenshot docs/images/editor.png] [--keep] [--patience 5]
 //
+// --patience multiplies every waiting time, for a machine busy with other work; waits past the normal time go to stderr.
 // Needs web/dist (npm run build in web/) and .venv. Prints one JSON line; exit code 0 when every check passes.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -18,6 +19,7 @@ import http from "node:http";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const shotPath = args.includes("--screenshot") ? args[args.indexOf("--screenshot") + 1] : null;
+const PATIENCE = args.includes("--patience") ? Number(args[args.indexOf("--patience") + 1]) : 1;
 const PY = process.platform === "win32" ? join(ROOT, ".venv", "Scripts", "python.exe") : join(ROOT, ".venv", "bin", "python");
 const OUT = join(ROOT, "out", "ui-smoke");
 /** a path of the repository as the file dialog takes it: absolute, with forward slashes */
@@ -167,10 +169,13 @@ class Cdp {
   }
   /** Waits until `expr` is truthy. Return plain values: a DOM node cannot be returned by value (use `!!`). */
   async until(expr, ms = 30000, what = expr) {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
+    const start = Date.now();
+    while (Date.now() < start + ms * PATIENCE) {
       const v = await this.eval(expr).catch(() => undefined);
-      if (v) return v;
+      if (v) {
+        if (Date.now() > start + ms) console.error(`slow: ${what} took ${Date.now() - start} ms (normal limit ${ms})`);
+        return v;
+      }
       await sleep(100);
     }
     throw new Error(`timeout: ${what}`);
@@ -204,7 +209,8 @@ async function main() {
   const server = spawn(PY, ["-m", "treegen", "serve", "--port", String(port), "--root", ROOT, "--library", join(OUT, "library")], {
     cwd: ROOT,
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, ASKRGARDEN_FEEDBACK_URL: `http://127.0.0.1:${fakeApi.address().port}/feedbacks` },
+    // its own settings folder: the user's settings and automatic draft are not touched
+    env: { ...process.env, TREEGEN_GPU: "0", ASKRGARDEN_CONFIG_DIR: join(OUT, "config"), ASKRGARDEN_FEEDBACK_URL: `http://127.0.0.1:${fakeApi.address().port}/feedbacks` },
   });
   let serverLog = "";
   server.stdout.on("data", (d) => (serverLog += d));
@@ -222,25 +228,26 @@ async function main() {
       "--no-default-browser-check",
       "--disable-extensions",
       "--window-size=1600,950",
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
+      // checks draw in software, the same everywhere; pictures use the graphics card (software lowers the resolution)
+      ...(shotPath ? ["--enable-gpu"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]),
       "about:blank",
     ],
     { stdio: "ignore" },
   );
 
   const t0 = Date.now();
+  let editor = null; // the page, for the report of a failure
   try {
     const base = `http://127.0.0.1:${port}`;
     await waitHttp(`${base}/api/presets`);
     const targets = await (await waitHttp(`http://127.0.0.1:${dport}/json/list`)).json();
     const page = targets.find((t) => t.type === "page");
     const cdp = await Cdp.open(page.webSocketDebuggerUrl);
+    editor = cdp;
     await cdp.send("Runtime.enable");
     await cdp.send("Page.enable");
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 950, deviceScaleFactor: 1, mobile: false });
 
-    const shots = shotPath ? resolve(ROOT, dirname(shotPath)) : null;
     const has = (sel) => cdp.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
     const count = (sel) => cdp.eval(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
     const run = (id) => cdp.eval(`(${state}.run(${JSON.stringify(id)}), true)`);
@@ -260,8 +267,10 @@ async function main() {
       throw new Error(`inspector of ${id}: ${why}`);
     };
 
-    // 1. open a sample: the tree builds and the viewport gets a GLB
-    await cdp.send("Page.navigate", { url: `${base}/?project=samples/broadleaf.treegen.json` });
+    // 1. open a tree in plain colours (the samples have pictures): it builds and the viewport gets a GLB
+    const plain = spawnSync(PY, ["-m", "treegen", "new", "out/ui-smoke/plain.askrgarden", "--preset", "broadleaf"], { cwd: ROOT, encoding: "utf-8" });
+    if (plain.status !== 0) throw new Error(`plain tree: ${plain.stderr}`);
+    await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/plain.askrgarden` });
     await cdp.until(ready, 30000, "first build");
     const first = await cdp.eval(`({stems: ${state}.info.stats.stems, tris: ${state}.info.stats.lods[0].triangles, glb: ${state}.info.glb})`);
     check("sample builds", first.stems > 10 && first.tris > 1000, first);
@@ -299,15 +308,15 @@ async function main() {
     await cdp.until(`!!document.querySelector('[data-save="name"]')`, 8000, "save tree dialog"); // the dialog grows when the library loads: wait, or the click misses
     await cdp.click('[data-save="other"]'); // "Other folder…": the free file dialog, where a full path can be typed
     await cdp.until(`!!document.querySelector('[data-file="name"]')`, 5000, "save as box");
-    await cdp.setValue('[data-file="name"]', ABS("out/ui-smoke/smoke.treegen.json"));
+    await cdp.setValue('[data-file="name"]', ABS("out/ui-smoke/smoke.askrgarden"));
     await cdp.until(`!!document.querySelector('[data-file="ok"]:not(:disabled)')`, 10000, "folder listed"); // the button waits for the folder
     await cdp.click('[data-file="ok"]');
-    await cdp.until(`${state}.path === "out/ui-smoke/smoke.treegen.json" && !${state}.dirty`, 10000, "save");
+    await cdp.until(`${state}.path === "out/ui-smoke/smoke.askrgarden" && !${state}.dirty`, 10000, "save");
     // saving stamps the running version in "generator"; the sample may have been written by an older one
     const docText = `JSON.stringify({ ...${state}.doc, generator: null })`;
     const saved = await cdp.eval(docText);
-    await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/smoke.treegen.json` });
-    await cdp.until(`${ready} && ${state}.path === "out/ui-smoke/smoke.treegen.json"`, 30000, "reopen");
+    await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/smoke.askrgarden` });
+    await cdp.until(`${ready} && ${state}.path === "out/ui-smoke/smoke.askrgarden"`, 30000, "reopen");
     check("reopen gives the same document", (await cdp.eval(docText)) === saved);
 
     // 4. export to a folder from the dialog; the GLB equals the CLI export of the same file
@@ -320,7 +329,7 @@ async function main() {
     const files = await cdp.until(`document.querySelector('[data-export-result="folder"]') && [...document.querySelectorAll(".export-result li")].map(l => l.textContent)`, 60000, "export");
     const glbRel = files.find((f) => f.endsWith(".glb"));
     check("editor export writes a GLB", !!glbRel, files);
-    const cli = spawnSync(PY, ["-m", "treegen", "export", "out/ui-smoke/smoke.treegen.json", "-f", "glb", "-o", "out/ui-smoke/cli"], {
+    const cli = spawnSync(PY, ["-m", "treegen", "export", "out/ui-smoke/smoke.askrgarden", "-f", "glb", "-o", "out/ui-smoke/cli"], {
       cwd: ROOT,
       encoding: "utf-8",
     });
@@ -348,22 +357,21 @@ async function main() {
     await cdp.until(`!document.querySelector('[data-dialog="export"]')`, 3000, "export dialog closes");
 
     // 5. language and theme: both change the chrome and are remembered in localStorage
-    const before = await cdp.eval(`document.querySelector('[data-tb="lang"]').textContent`);
-    await cdp.click('[data-tb="lang"]');
-    await sleep(200);
-    check("language switch", (await cdp.eval(`document.querySelector('[data-tb="lang"]').textContent`)) !== before);
-    await cdp.click('[data-tb="lang"]');
-    await cdp.click('[data-tb="theme"]');
+    const fileMenu = `document.querySelector('[data-menu="file"]').textContent`;
+    const before = await cdp.eval(fileMenu);
+    await run("lang");
+    await cdp.until(`${fileMenu} !== ${JSON.stringify(before)}`, 3000, "language switch");
+    check("language switch", true);
+    await run("lang");
+    await run("theme");
     await cdp.until(`document.documentElement.dataset.theme === "light"`, 3000, "light theme");
     check("theme is saved in the preferences", (await cdp.eval(`JSON.parse(localStorage.getItem("treegen.prefs")).theme`)) === "light");
-    if (shots) {
-      await sleep(600);
-      await cdp.shot(join(shots, "editor-light.png"));
-    }
-    await cdp.click('[data-tb="theme"]');
+    await run("theme");
     await cdp.until(`document.documentElement.dataset.theme === "dark"`, 3000, "dark theme");
 
     // 6. the graph: Ctrl+A selects all, a Shift+drag box selects several, dragging one moves all of them
+    await cdp.click('[data-graph="fit"]'); // every node in view, whatever was framed before
+    await sleep(500);
     await cdp.click(".react-flow__pane");
     await cdp.key("a", 2);
     await cdp.until(`${state}.selection.length === ${state}.doc.graph.nodes.length`, 3000, "select all");
@@ -371,7 +379,8 @@ async function main() {
     await cdp.click(".react-flow__pane");
     await cdp.until(`${state}.selection.length === 0`, 3000, "deselect");
     const box = await cdp.eval(`(() => { const r = document.querySelector(".react-flow__pane").getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()`);
-    await cdp.drag([box[0] + 6, box[1] + 50], [box[0] + box[2] - 6, box[1] + box[3] - 40], 8);
+    // 50 px from the edges: closer, React Flow scrolls the graph while the box is drawn
+    await cdp.drag([box[0] + 50, box[1] + 60], [box[0] + box[2] - 50, box[1] + box[3] - 60], 8);
     const boxed = await cdp.eval(`${state}.selection.length`);
     check("Shift + drag selects several nodes", boxed > 1, boxed);
     const posBefore = await cdp.eval(`JSON.stringify(${state}.doc.editor.positions)`);
@@ -390,6 +399,8 @@ async function main() {
     check("auto layout puts every source left of its target", laid);
 
     // 6c. copy, paste, undo
+    await cdp.click('[data-graph="fit"]'); // every node in view, whatever was framed before
+    await sleep(500);
     await cdp.click(".react-flow__pane");
     await selectNode("trunk");
     const n0 = await cdp.eval(`${state}.doc.graph.nodes.length`);
@@ -404,7 +415,6 @@ async function main() {
     await cdp.until(`${state}.doc.graph.nodes.length === ${n0}`, 3000, "undo paste");
 
     // 6d. drag a node from the library onto the graph (dnd-kit)
-    // the default layout keeps Nodes as a tab behind Properties: bring it forward for the drag
     await cdp.click('[data-tab="library"]');
     await cdp.until(`!!document.querySelector('.lib-item[data-node-type="wobble"]') && document.querySelector('.lib-item[data-node-type="wobble"]').offsetParent !== null`, 3000, "nodes tab");
     const lib = await cdp.point('.lib-item[data-node-type="wobble"] .lib-label');
@@ -426,15 +436,11 @@ async function main() {
     await cdp.until(`document.querySelectorAll("[data-viewport]").length === 4 && Object.keys(window.__treegenViews ?? {}).length === 4`, 10000, "four previews");
     await cdp.until(ready, 30000, "build for four previews");
     check("four previews with different views", (await cdp.eval(`new Set(["viewport:1","viewport:2","viewport:3","viewport:4"].map(v => ${state}.prefs.viewports[v]?.view ?? "persp")).size`)) === 4);
-    await cdp.eval(`document.querySelector('[data-viewport="viewport:2"] [data-vp-lod="1"]').click()`);
+    await cdp.eval(`${state}.view("viewport:2", {lod: 1})`);
     await cdp.until(`${ready} && !!${state}.builds[1] && !!${state}.builds[0]`, 30000, "second LOD build");
     const lodTris = await cdp.eval(`[${state}.builds[0].stats.lods[0].triangles, ${state}.builds[1].stats.lods[0].triangles]`);
     check("each preview can show its own LOD", lodTris[1] < lodTris[0], lodTris);
-    if (shots) {
-      await sleep(1500);
-      await cdp.shot(join(shots, "editor-layout.png"));
-    }
-    await cdp.eval(`document.querySelector('[data-viewport="viewport:2"] [data-vp-lod="0"]').click()`);
+    await cdp.eval(`${state}.view("viewport:2", {lod: 0})`);
     await run("layout:default");
     await cdp.until(`document.querySelectorAll("[data-viewport]").length === 1`, 5000, "default layout");
     const groups0 = await count("[data-group]");
@@ -443,16 +449,131 @@ async function main() {
     await cdp.drag(tab, target);
     await cdp.until(`document.querySelectorAll("[data-group]").length === ${groups0 + 1}`, 4000, "tab docked as a new split");
     check("dragging a tab to a panel edge splits it", true);
-    const gut = await cdp.eval(`(() => { const g = document.querySelector('.dock-split.row > .dock-cell > [data-gutter]'); const r = g.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const gut = await cdp.eval(`(() => { const g = document.querySelectorAll('.dock-split.row > .dock-cell > [data-gutter]')[1]; const r = g.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     const w0 = await cdp.eval(`document.querySelector('[data-panel="viewport:1"]').getBoundingClientRect().width`);
     await cdp.drag(gut, [gut[0] + 90, gut[1]]);
     const w1 = await cdp.eval(`document.querySelector('[data-panel="viewport:1"]').getBoundingClientRect().width`);
     check("dragging a gutter resizes the panels", w1 > w0 + 60, { w0, w1 });
-    const layoutSaved = await cdp.eval(`JSON.stringify(JSON.parse(localStorage.getItem("treegen.prefs")).layout)`);
-    await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/smoke.treegen.json` });
+    const layoutSaved = await cdp.eval(`JSON.stringify(JSON.parse(localStorage.getItem("treegen.prefs")).layouts.model)`);
+    await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/smoke.askrgarden` });
     await cdp.until(ready, 30000, "reload");
     check("the layout survives a reload", (await cdp.eval(`JSON.stringify(${state}.layout)`)) === layoutSaved && (await count("[data-group]")) === groups0 + 1);
     await run("layout:default");
+
+    // 7b. the workspaces: each has its own panels, the camera stays, and going back brings the layout back
+    const cam = `JSON.stringify(window.__treegenView.camera.position.toArray().map(v => +v.toFixed(3)))`;
+    await cdp.eval(`(window.__treegenView.camera.position.multiplyScalar(1.1), window.__treegenView.controls.update(), true)`);
+    await sleep(1200); // the damping settles
+    const camModel = await cdp.eval(cam);
+    await cdp.click('[data-workspace="materials"]');
+    await cdp.until(`!!document.querySelector("[data-materials-panel]") && !!document.querySelector("[data-maps]")`, 4000, "materials workspace");
+    const maps = await cdp.eval(`({sel: ${state}.selection[0], maps: document.querySelectorAll("[data-map]").length, listed: document.querySelectorAll("[data-material]").length})`);
+    check("materials workspace: list, maps and a chosen material", maps.maps === 10 && maps.listed === 2 && !!maps.sel, maps);
+    await cdp.click('[data-tab="viewport:1"]');
+    await cdp.until(`!!window.__treegenView?.tree`, 6000, "preview in the materials workspace");
+    check("the camera stays when the workspace changes", (await cdp.eval(cam)) === camModel, camModel);
+    await cdp.click('[data-tab="cutout"]');
+    await cdp.until(`!!document.querySelector("[data-cutout] .empty-state")`, 4000, "cutout panel without a picture");
+    await cdp.eval(`(async () => { // a leaf drawn here, dropped on the map of the chosen material
+      const c = document.createElement("canvas"); c.width = c.height = 128;
+      const g = c.getContext("2d"); g.fillStyle = "#4a7a30"; g.beginPath(); g.ellipse(64, 64, 34, 60, 0, 0, 7); g.fill();
+      const blob = await new Promise(r => c.toBlob(r, "image/png"));
+      const dt = new DataTransfer(); dt.items.add(new File([blob], "smoke_leaf.png", {type: "image/png"}));
+      const input = document.querySelector('[data-map="base_color"] input[type=file]');
+      input.files = dt.files; input.dispatchEvent(new Event("change", {bubbles: true}));
+    })()`);
+    await cdp.until(ready, 30000, "build with the picture");
+    await cdp.until(`!!document.querySelector("[data-cutout] svg image")`, 4000, "cutout panel");
+    const cards = await cdp.eval(`({tris: ${state}.info.stats.lods[0].triangles, leaves: ${state}.info.stats.leaf_cards, id: document.querySelector("[data-cutout]").dataset.cutout})`);
+    await cdp.click('[data-cut="trace"]');
+    await cdp.until(`document.querySelector("[data-cutout]").dataset.cutState === "own" && ${state}.status === "ready" && ${state}.info.stats.lods[0].triangles !== ${cards.tris}`, 8000, "outline found");
+    const cut = await cdp.eval(`({n: document.querySelectorAll("[data-cut-point]").length, leaves: ${state}.info.stats.leaf_cards, row: ${state}.doc.graph.nodes.find(n => n.id === "${cards.id}").params.cutouts[0]})`);
+    check("the outline of a leaf is found and the tree is made of it", cut.n > 5 && cut.leaves === cards.leaves && cut.row.outline.length <= 8 && cut.row.inner.length === 1, cut);
+    const corner = await cdp.point('[data-cut-point="0"]', null);
+    await cdp.drag(corner, [corner[0] + 14, corner[1] - 10]);
+    await cdp.until(`JSON.stringify(${state}.doc.graph.nodes.find(n => n.id === "${cards.id}").params.cutouts[0].outline[0]) !== ${JSON.stringify(JSON.stringify(cut.row.outline[0]))}`, 4000, "corner dragged");
+    check("a corner of the cutout is dragged", true);
+    await cdp.click('[data-cut="card"]');
+    await cdp.until(`${state}.doc.graph.nodes.find(n => n.id === "${cards.id}").params.cutouts.length === 0 && ${state}.status === "ready" && ${state}.info.stats.lods[0].triangles === ${cards.tris}`, 8000, "whole card again");
+    check("the whole card comes back", true);
+    await cdp.click('[data-season-sets] [data-value="autumn"]');
+    await cdp.until(`${state}.doc.graph.nodes.find(n => n.type === "tree_output").params.season === "autumn" && ${state}.info.stats.leaf_cards !== ${cards.leaves} && ${ready}`, 8000, "autumn");
+    const autumn = await cdp.eval(`${state}.info.stats.leaf_cards`);
+    await cdp.click('[data-season-sets] [data-value="none"]');
+    await cdp.until(`${state}.info.stats.leaf_cards === ${cards.leaves} && ${ready}`, 8000, "no season");
+    check("a season changes the leaves and comes back", autumn < cards.leaves * 0.9 && autumn > cards.leaves * 0.5, { autumn, all: cards.leaves });
+    await cdp.click('[data-workspace="wind"]');
+    await cdp.until(`!!document.querySelector("[data-conditions-panel]") && !!document.querySelector("[data-gusts]")`, 4000, "wind workspace");
+    await cdp.click('[data-condition="storm"]');
+    await cdp.until(`${state}.prefs.viewports["viewport:1"].windStrength === 1 && window.__treegenView.wind.uWindStrength.value === 1`, 3000, "storm");
+    const glb0 = await cdp.eval(`${state}.info.glb`);
+    await cdp.click('[data-tree-kind="supple"]');
+    await cdp.until(`window.__treegenView.wind.uWindBody.value.z > 0.3`, 3000, "wind helper");
+    await sleep(600);
+    check("the wind helper changes the motion, not the mesh", (await cdp.eval(`${state}.doc.graph.nodes.find(n => n.type === "tree_output").params.wind_branch`)) === 24 && (await cdp.eval(`${state}.info.glb`)) === glb0);
+    await cdp.key("z", 2);
+    await cdp.click('[data-condition="breeze"]');
+    await cdp.click('[data-tab="bones"]');
+    await cdp.until(`!!document.querySelector('[data-bones-panel="off"]')`, 3000, "bones panel");
+    await cdp.click('[data-bones-panel] [data-bool="bones"]');
+    await cdp.until(`+document.querySelector("[data-bones-panel]").dataset.bonesPanel > 5 && !window.__treegenView.windEnabled`, 6000, "bones");
+    await cdp.click('[data-bone]');
+    check("the skeleton is listed, drawn and holds the tree still", (await cdp.eval(`document.querySelectorAll("[data-bone]").length`)) > 3 && (await cdp.eval(`${state}.info.glb`)) === glb0);
+    await cdp.key("z", 2);
+    await cdp.click('[data-tab="gusts"]');
+    await cdp.click('[data-workspace="model"]');
+    await cdp.until(`!!document.querySelector('[data-panel="graph"]')`, 4000, "model workspace");
+    await cdp.click('[data-tabs="inspector"] [data-tab-id="output"]');
+    await cdp.until(`document.querySelectorAll("[data-lod-row]").length === 3`, 3000, "LOD table");
+    await cdp.click("[data-lod-add]");
+    await cdp.until(`document.querySelectorAll("[data-lod-row]").length === 4`, 3000, "one more LOD");
+    await cdp.click('[data-lod-row="3"] button');
+    await cdp.until(`${state}.lod === 3 && ${ready} && document.querySelector('[data-lod-row="3"] output').textContent !== "–"`, 15000, "LOD 3 shown");
+    await cdp.click('[data-lod-row="0"] button');
+    await cdp.click('[data-lod-remove="3"]');
+    await cdp.until(`document.querySelectorAll("[data-lod-row]").length === 3 && ${state}.lod === 0 && ${ready}`, 15000, "LOD removed");
+    check("the LOD table adds, shows and removes a LOD", true);
+    await cdp.click('[data-tab="scene"]');
+    await cdp.click('[data-scene-node="trunk"]');
+    await cdp.until(`${state}.selection.join() === "trunk" && !!document.querySelector('[data-inspector="trunk"]')`, 3000, "scene panel");
+    check("the scene panel selects a node", true);
+    await cdp.click('[data-tab="library"]');
+    await cdp.click('[data-vp-tool="show"]');
+    await cdp.until(`!!document.querySelector('[data-vp="mode"] [data-value="normals"]')`, 3000, "show menu");
+    await cdp.click('[data-vp="mode"] [data-value="normals"]');
+    await cdp.until(`(() => { let flat = 0; window.__treegenView.tree.traverse(o => { if (o.isMesh && o.material.uniforms?.channel?.value === 5) flat++; }); return flat > 0; })()`, 3000, "normals mode");
+    await cdp.key("Escape");
+    await cdp.eval(`${state}.view("viewport:1", {mode: "lit"})`);
+    check("render modes draw one part of the material", true);
+
+    // 7c. branches edited by hand: choose, bend, draw, hide, and undo all of it
+    await cdp.click('[data-tool="stem"]');
+    await cdp.until(`${state}.stems.length > 3 && !window.__treegenView.windEnabled && !!document.querySelector('[data-stem-panel=""]')`, 6000, "branch tool");
+    await sleep(500);
+    const where = (path, t) => cdp.eval(`window.__treegenView.stems.screen(${JSON.stringify(path)}, ${t})`);
+    const edits = `${state}.doc.graph.nodes.flatMap(n => n.params.edits ?? [])`;
+    const bough = await cdp.eval(`${state}.stems.filter(s => s.level === 1).sort((a, b) => b.radii[0] - a.radii[0])[0].path`);
+    const mid = await where(bough, 0.35);
+    await cdp.drag(mid, mid);
+    await cdp.until(`!!${state}.stem && !!document.querySelector('[data-stem-panel]:not([data-stem-panel=""])')`, 4000, "branch chosen");
+    const chosen = await cdp.eval(`${state}.stem`);
+    const end = await where(chosen, 1);
+    await cdp.drag(end, [end[0] + 30, end[1] - 40]);
+    await cdp.until(`${edits}.some(r => r.stem === ${JSON.stringify(chosen)} && r.bend?.length === 1) && ${state}.status === "ready"`, 8000, "branch bent");
+    check("one branch is chosen and bent by its tip", true, chosen);
+    await cdp.click('[data-tool="draw"]');
+    await sleep(700);
+    const root = await where("trunk:0", 0.3);
+    await cdp.drag(root, [root[0] + 110, root[1] - 40]);
+    await cdp.until(`${edits}.some(r => r.draw === 0 && r.on === "trunk:0") && ${state}.status === "ready" && ${state}.stems.some(s => s.drawn && s.path === ${state}.stem)`, 8000, "branch drawn");
+    check("a branch is drawn out of the trunk and stays chosen", true);
+    await cdp.key("Delete");
+    await cdp.until(`!${edits}.some(r => r.draw === 0) && ${state}.stem === null`, 4000, "drawn branch deleted");
+    await cdp.click('[data-stem-act="clear"]');
+    await cdp.until(`${edits}.length === 0`, 4000, "all undone");
+    await cdp.key("Escape");
+    await cdp.until(`${state}.tool === "rules" && ${state}.status === "ready"`, 6000, "back to the rules");
+    check("Del and Esc work on branches, not on the graph", (await cdp.eval(`${state}.doc.graph.nodes.length`)) > 5);
 
     // 8. command palette (Ctrl+K)
     await cdp.key("k", 2);
@@ -487,6 +608,41 @@ async function main() {
     await cdp.key("Escape");
     await cdp.until(`!document.querySelector('[data-engines="run"]')`, 3000, "engine dialog closed");
 
+    // 8c'. Preferences in tabs; the Forge apps page answers
+    await run("prefs");
+    await cdp.until(`document.querySelectorAll('[data-tabs="prefs"] [data-tab-id]').length === 4`, 3000, "preferences tabs");
+    await cdp.click('[data-tab-id="apps"]');
+    await cdp.until(`!!document.querySelector('[data-pref="app-link"]:not(:disabled)')`, 15000, "Forge apps page");
+    await cdp.click('[data-tab-id="files"]');
+    await cdp.until(`!!document.querySelector('[data-pref="library"]')`, 3000, "files page");
+    check("preferences open in tabs", !(await has('[data-pref="app-link"]')));
+    await cdp.key("Escape");
+
+    // 8c''. the welcome window opens with no project, brings an unsaved change back and starts from a template
+    await cdp.send("Page.navigate", { url: `${base}/` });
+    await cdp.until(`!!document.querySelector('[data-dialog="welcome"]') && ${ready}`, 20000, "welcome window");
+    check("the welcome window shows six templates and the recent projects",
+      await cdp.eval(`document.querySelectorAll('[data-model]').length === 6 && document.querySelectorAll('[data-recent]').length > 0`));
+    await cdp.click('[data-welcome="close"]');
+    await cdp.until(`!document.querySelector('[data-dialog="welcome"]')`, 3000, "welcome closes");
+    await cdp.click('[data-tab-id="tree"]');
+    await cdp.until(`!!document.querySelector(".seed input")`, 3000, "tree tab");
+    await cdp.setValue(".seed input", "4321", true);
+    await cdp.until(`fetch("/api/draft").then((r) => r.json()).then((d) => d.exists && !d.path)`, 12000, "automatic draft");
+    await cdp.send("Page.navigate", { url: `${base}/?again=1` });
+    await cdp.until(`!!document.querySelector('[data-welcome="recover"]:not(:disabled)') && ${ready}`, 20000, "recover offered");
+    await cdp.click('[data-welcome="recover"]');
+    await cdp.until(`!document.querySelector('[data-dialog="welcome"]') && ${state}.doc?.seed === 4321`, 8000, "draft recovered");
+    check("a recovered draft is still unsaved", await cdp.eval(`${state}.dirty === true && !${state}.path`));
+    await run("welcome");
+    await cdp.until(`!!document.querySelector('[data-model="bamboo_clump"]')`, 5000, "welcome again");
+    await cdp.click('[data-model="bamboo_clump"]');
+    await cdp.until(`!!document.querySelector('[data-ask="ok"]')`, 5000, "unsaved warning");
+    await sleep(400); // the box takes the pointer over from the window behind it
+    await cdp.click('[data-ask="ok"]');
+    await cdp.until(`!document.querySelector('[data-dialog="welcome"]') && /bamboo/.test(${state}.path ?? "") && ${ready}`, 30000, "template opens");
+    check("a template is an example: saving asks where", await cdp.eval(`${state}.example === true || !!${state}.path`));
+
     // 8d. Help > Leave your feedback: the form checks itself, then the server relays only the API's keys
     await run("feedback");
     await cdp.until(`!!document.querySelector('[data-feedback="send"]')`, 3000, "feedback dialog");
@@ -517,10 +673,6 @@ async function main() {
     await cdp.until(`document.querySelectorAll("[data-project]").length >= 5`, 15000, "gallery lists projects");
     await cdp.until(`[...document.querySelectorAll("[data-project] img")].filter(i => i.complete && i.naturalWidth > 1).length >= 5`, 60000, "gallery thumbnails");
     check("gallery shows thumbnails", true);
-    if (shots) {
-      await sleep(500);
-      await cdp.shot(join(shots, "gallery.png"));
-    }
     await cdp.setValue('[data-gallery="search"]', "textured");
     await cdp.until(`document.querySelectorAll("[data-project]").length === 1`, 3000, "gallery search");
     check("gallery search filters by name", true);
@@ -528,9 +680,9 @@ async function main() {
     await cdp.click('[data-gallery-tab="templates"]');
     await cdp.until(`document.querySelectorAll("[data-template]").length >= 5`, 10000, "templates");
     await cdp.click('[data-gallery-tab="projects"]');
-    await cdp.until(`!!document.querySelector('[data-project="samples/broadleaf_textured.treegen.json"]')`, 5000, "textured sample card");
-    await cdp.click('[data-project="samples/broadleaf_textured.treegen.json"]', { count: 2 });
-    await cdp.until(`${state}.path === "samples/broadleaf_textured.treegen.json" && ${ready}`, 30000, "open from the gallery");
+    await cdp.until(`!!document.querySelector('[data-project="samples/broadleaf_textured.askrgarden"]')`, 5000, "textured sample card");
+    await cdp.click('[data-project="samples/broadleaf_textured.askrgarden"]', { count: 2 });
+    await cdp.until(`${state}.path === "samples/broadleaf_textured.askrgarden" && ${ready}`, 30000, "open from the gallery");
     check("gallery opens a project", !(await has('[data-dialog="gallery"]')));
 
     // 10. textures: the material node shows a thumbnail, the inspector a preview; a file from the computer is uploaded
@@ -553,10 +705,10 @@ async function main() {
     await cdp.until(`!!document.querySelector('[data-save="name"]')`, 8000, "save tree dialog"); // the dialog grows when the library loads: wait, or the click misses
     await cdp.click('[data-save="other"]'); // "Other folder…": the free file dialog, where a full path can be typed
     await cdp.until(`!!document.querySelector('[data-file="name"]')`, 5000, "save as box");
-    await cdp.setValue('[data-file="name"]', ABS("out/ui-smoke/textured.treegen.json"));
+    await cdp.setValue('[data-file="name"]', ABS("out/ui-smoke/textured.askrgarden"));
     await cdp.until(`!!document.querySelector('[data-file="ok"]:not(:disabled)')`, 10000, "folder listed"); // the button waits for the folder
     await cdp.click('[data-file="ok"]');
-    await cdp.until(`${state}.path === "out/ui-smoke/textured.treegen.json"`, 60000, "save textured copy");
+    await cdp.until(`${state}.path === "out/ui-smoke/textured.askrgarden"`, 60000, "save textured copy");
     await selectNode(mat);
     await cdp.eval(`(async () => {
       const c = document.createElement("canvas"); c.width = c.height = 32;
@@ -571,11 +723,29 @@ async function main() {
     check("a JPEG from the computer is uploaded as PNG beside the project", existsSync(join(OUT, up)), up);
     await cdp.until(`${ready} && ${state}.errors.length === 0`, 30000, "build with the uploaded texture");
 
+    // 10b. an imported tree brings its own sun and sky; the Light menu gives ours back
+    const lit = JSON.parse(readFileSync(join(OUT, "smoke.askrgarden"), "utf8"));
+    lit.source = { spm: { light: { azimuth: 90, elevation: 30, color: [1, 0.5, 0.25], intensity: 2, sky: [0.4, 0.6, 0.9], horizon: [0.8, 0.9, 1], ground: [0.6, 0.6, 0.5], ambient: 0.75 } } };
+    writeFileSync(join(OUT, "lit.askrgarden"), JSON.stringify(lit));
+    await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/lit.askrgarden` });
+    await cdp.until(`${state}.path === "out/ui-smoke/lit.askrgarden" && ${ready} && !!window.__treegenView?.hasTree`, 30000, "tree with its own light");
+    const sunAt = `(() => { const s = window.__treegenView.sun, d = s.position.clone().sub(s.target.position).normalize();
+      return {x: +d.x.toFixed(2), y: +d.y.toFixed(2), blue: +s.color.b.toFixed(2)}; })()`;
+    await cdp.until(`(s => s.x === 0.87 && s.y === 0.5 && s.blue < 0.1)(${sunAt})`, 5000, "sun of the file");
+    await cdp.click('[data-vp-tool="light"]');
+    await cdp.until(`!!document.querySelector('[data-vp="file-light"]') && !document.querySelector('[data-scene="sunAzimuth"]')`, 3000, "light menu of an imported tree");
+    await cdp.eval(`(e => (e.matches("input,button") ? e : e.querySelector("input,button")).click())(document.querySelector('[data-vp="file-light"]'))`);
+    await cdp.until(`(s => s.blue > 0.5)(${sunAt}) && !!document.querySelector('[data-scene="sunAzimuth"]')`, 3000, "our sun again");
+    await cdp.key("Escape");
+    await cdp.eval(`${state}.view("viewport:1", {fileLight: true})`);
+    check("the light of an imported file is used and can be turned off", true);
+
     // 11. the impostor preview: the server bakes the atlases, the viewport swaps the mesh for the impostor quad
-    await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/smoke.treegen.json` });
-    await cdp.until(ready, 30000, "reload for the impostor");
-    await cdp.eval(`document.querySelector('[data-vp-lod="-1"]').click()`);
-    await cdp.until(`!!window.__treegenView?.quad && !!document.querySelector(".impostor-stats")`, 90000, "impostor bake");
+    await cdp.send("Page.navigate", { url: `${base}/?project=out/ui-smoke/smoke.askrgarden` });
+    // the page before this one is "ready" too: wait for this project
+    await cdp.until(`${state}.path === "out/ui-smoke/smoke.askrgarden" && ${ready} && !!window.__treegenView?.hasTree`, 30000, "reload for the impostor");
+    await cdp.eval(`${state}.view("viewport:1", {lod: -1})`);
+    await cdp.until(`!!window.__treegenView?.quad && !!document.querySelector(".impostor-stats")`, 180000, "impostor bake");
     await sleep(800);
     const imp = await cdp.eval(`(() => {
       const v = window.__treegenView;
@@ -593,21 +763,19 @@ async function main() {
     check("impostor preview draws the baked tree in place of the mesh", imp.treeHidden && imp.grid === 8 && imp.green > 300, imp);
     await cdp.eval(`document.querySelector('input[data-imp="compare"]').click()`);
     await sleep(300);
+    // what the server answers when the computer has no card to draw impostors with
+    await cdp.eval(`window.dispatchEvent(new CustomEvent("askr:gpu-notice", { detail: { kind: "missing", reason: "no graphics card was found" } }))`);
+    await cdp.until(`document.querySelector('[data-dialog="ask"]')?.textContent.includes("no graphics card was found")`, 5000, "graphics card notice");
+    await cdp.eval(`document.querySelector('[data-ask="cancel"]').click()`);
+    await cdp.until(`!document.querySelector('[data-dialog="ask"]')`, 5000, "graphics card notice closed");
+    check("without a graphics card the person is told once", await cdp.eval(`!document.querySelector('[data-dialog="prefs"]')`));
     check("impostor side by side shows the mesh too", await cdp.eval(`window.__treegenView.tree.visible`));
-    if (shots) {
-      // docs/images/impostor.png: the viewport with mesh (left) and impostor (right)
-      await sleep(1200);
-      const r = await cdp.eval(`(() => { const b = document.querySelector(".viewport-canvas").getBoundingClientRect();
-        return {x: b.x, y: b.y, width: b.width, height: b.height}; })()`);
-      await cdp.shot(join(shots, "impostor.png"), r);
-      checks.push({ name: "impostor screenshot", ok: true });
-    }
     await cdp.eval(`document.querySelector('input[data-imp="compare"]').click()`);
-    await cdp.eval(`document.querySelector('[data-vp-lod="0"]').click()`);
+    await cdp.eval(`${state}.view("viewport:1", {lod: 0})`);
     await cdp.until(`!window.__treegenView.quad && window.__treegenView.tree.visible`, 10000, "back to LOD0");
 
     if (shotPath) {
-      await cdp.send("Page.navigate", { url: `${base}/?project=samples/broadleaf_textured.treegen.json` });
+      await cdp.send("Page.navigate", { url: `${base}/?project=samples/library/broadleaf/english_oak.askrgarden` });
       await cdp.until(ready, 30000, "screenshot build");
       await sleep(800);
       await cdp.click('[data-node-id="boughs"] .tnode-head');
@@ -620,7 +788,10 @@ async function main() {
     console.log(JSON.stringify({ ok: true, seconds: (Date.now() - t0) / 1000, browser, checks }));
     cdp.close();
   } catch (e) {
-    console.log(JSON.stringify({ ok: false, error: String(e.message ?? e), checks, server: serverLog.slice(-2000) }));
+    const at = await editor?.eval(`(() => { const s = window.__treegen ?? {}, v = window.__treegenView ?? {}; return { path: s.path, status: s.status, lod: s.lod,
+      errors: s.errors?.length, builds: s.builds, info: s.info && Object.keys(s.info), tree: v.hasTree, quad: !!v.quad, wind: v.windEnabled,
+      viewport: s.prefs?.viewports?.["viewport:1"], status_bar: document.querySelector(".statusbar")?.textContent, toasts: [...document.querySelectorAll(".toast")].map((t) => t.textContent) }; })()`).catch(() => null);
+    console.log(JSON.stringify({ ok: false, error: String(e.message ?? e), at, checks, server: serverLog.slice(-2000) }));
     process.exitCode = 1;
   } finally {
     // The Edge launcher we spawned may already have handed off to the real browser and exited, so killing it

@@ -1,7 +1,7 @@
 # Limitations and roadmap
 
-AskrGarden is at its first version (December 2026). This page lists what it cannot do yet and what is planned. Each
-item names its roadmap entry in the repository (`knowledge/roadmap/`).
+This page lists what it cannot do yet and what is planned. The
+name in brackets is the short name of the planned work.
 
 ## Known limitations {#limitations}
 
@@ -9,27 +9,29 @@ item names its roadmap entry in the repository (`knowledge/roadmap/`).
 
 - **Engine packages are not fully validated.** The Unity package is checked by automated compile and render runs on
   Unity 6000.6 / URP 17.6, not yet in a real project; its HDRP target is only compiled, and the GLB route and the
-  wind motion are unchecked (`unity-impostor-shader`, `unity-wind-shader`). The Godot add-on and the Unreal scripts
-  have never been run in those engines (`godot-shaders`, `unreal-materials`). No grass mode in the vegetation shader
+  wind motion are unchecked (`unity-impostor-shader`, `unity-wind-shader`). The Godot add-on is
+  checked in Godot 4.8 with Forward+ only (`godot-shaders`); the Unreal scripts have never been run (`unreal-materials`). No grass mode in the vegetation shader
   yet. See [Engine shaders](./engines/shaders).
 - **The impostor card in FBX, OBJ and USD** is checked in Unity through FBX only (`impostor-other-formats`).
 - The impostor is exported only when it is switched on (node, dialog or `--impostor`).
-- No AskrGarden export has been checked in Unreal or Godot.
+- No AskrGarden export has been checked in Unreal.
 
 ### Tree shapes {#shapes}
 
-- A stem cannot fork into several equal limbs yet (`stem-fork`); wide crowns use several branch levels instead.
-- A branch cannot be reshaped by dragging it in the 3D preview (`stem-hand-edit`); shape comes from the nodes.
-- No L-system or growth-simulation nodes yet (`lsystem-node`, `growth-sim-node`).
-- Some species are approximations: araucaria, kapok buttresses, mangrove and fig roots, the cloud topiary. The weeping
-  willow is heavy (about 100k triangles) and topiaries take several seconds to build.
+- No growth-simulation node yet (`growth-sim-node`). [Age](./building/modifiers#age) shows a finished tree when it was younger.
+- A few random details of an [imported SpeedTree file](./tutorials/3-import-spm) differ from the original.
+- Some species are approximations: kapok buttresses, mangrove and fig roots, the cloud topiary. The bamboo
+  clump and the oak are heavy (90k to 100k triangles) and topiaries take several seconds to build.
 
 ### Export {#export}
 
-- No bones export (`bone-export`), seasons (`seasons`), variant batches (`variants-batch`), ray-tracing proxies
+- [Bones](./export/bones) come without animation or physics joints, and were checked in Unity only.
+- A season is its own export; nothing blends from one to the next ([Seasons](./building/seasons)).
+- No variant batches (`variants-batch`), ray-tracing proxies
   (`rt-and-shadow-proxies`) or instanced assembly export (`assembly-export`).
 - Single atlas: mip levels above about 2 mix neighbouring regions; the impostor stays a separate texture.
-- `--fbx-via blender` is written but untested.
+- `--fbx-via blender` leaves out the bones and the impostor card.
+- Blender opens the normal map of an OBJ as sRGB and the bark looks dark: set the image to *Non-Color*.
 
 ### Programs {#programs}
 

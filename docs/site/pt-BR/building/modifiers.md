@@ -9,6 +9,7 @@ antes do próximo node Galhos curva só os caules feitos até ali.
 | [Podar](../reference/nodes#prune) | remove caules: finos demais, profundos demais, ao acaso ou fora de um volume | desbastar uma copa, topiaria |
 | [Regra do raio](../reference/nodes#radius_rule) | refaz os raios das pontas até a raiz (pipe model) e adiciona alargamento da raiz | espessura natural depois de todos os níveis de galhos |
 | [Ondular](../reference/nodes#wobble) | ruído com semente ao longo dos caules | galhos menos regulares |
+| [Idade](../reference/nodes#age) | mostra a mesma árvore quando era mais nova | mudas, fases de crescimento |
 
 ## Curvar {#bend}
 
@@ -54,3 +55,20 @@ Remover um caule remove também os filhos dele.
 | **Caules** | `select` | quais caules ondulam |
 
 O node Tronco tem a própria ondulação; este node adiciona ondulação a qualquer nível.
+
+## Idade {#age}
+
+![A mesma árvore com idade 0,2, 0,4, 0,7 e 1](/images/renders/age.png)
+
+Coloque depois do último node Galhos e antes das folhas. Arraste **Idade** para ver a árvore crescer.
+
+| Campo | Chave | O que faz |
+| --- | --- | --- |
+| **Idade** | `age` | de 0 (acabou de brotar) a 1 (como os outros nodes a fizeram) |
+| **Altura primeiro** | `height_first` | parte da vida que um caule leva até o comprimento final; depois só engrossa |
+| **Grossura** | `thickness` | quão tarde os caules engrossam; acima de 1, a árvore nova é mais esguia |
+| **Copa sobe** | `crown_rises` | 0: os galhos nascem onde vão ficar; 1: existem desde o começo e sobem com o tronco |
+
+Madeira nova é fina: cada trecho engrossa a partir do momento em que nasce, e os galhos mantêm a forma de uma idade para a
+outra. Para fases de crescimento em um jogo, exporte a árvore uma vez por idade. As folhas são colocadas de novo nos galhos de cada
+idade, então não guardam o lugar.

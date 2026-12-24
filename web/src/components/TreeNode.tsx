@@ -10,8 +10,8 @@ export type NodePreview = {
   color?: string;
   /** URL of a texture thumbnail */
   image?: string;
-  /** small facts shown as chips */
-  chips?: string[];
+  /** the line that tells it from another node of its type (nodeFacts.ts) */
+  fact?: string;
   /** points of a curve param, drawn as a sparkline */
   curve?: [number, number][];
 };
@@ -54,7 +54,10 @@ function Sparkline({ pts }: { pts: [number, number][] }) {
 
 function TreeNodeView({ id, data, selected }: NodeProps<TreeFlowNode>) {
   const { spec, lang, error, warning, preview, live, busy, actions } = data;
-  const rows = Math.max(spec.inputs.length, spec.outputs.length, 1);
+  // one port on a side needs no name (its colour and its tooltip say the type): it sits beside the title
+  const named = spec.inputs.length > 1 || spec.outputs.length > 1;
+  const rows = named ? Math.max(spec.inputs.length, spec.outputs.length) : 0;
+  const at = (i: number) => (named ? i * ROW + ROW / 2 : 0);
   return (
     <div
       className={`tnode cat-${spec.category}${selected ? " selected" : ""}${error ? " has-error" : warning ? " has-warn" : ""}${live ? "" : " idle"}${busy && live ? " busy" : ""}`}
@@ -77,15 +80,24 @@ function TreeNodeView({ id, data, selected }: NodeProps<TreeFlowNode>) {
         </button>
       </NodeToolbar>
       <div className="tnode-head">
-        <span className="tnode-title">
-          <NodeIcon type={spec.type} size={14} />
-          {tr(lang, spec.label)}
+        {preview.image ? (
+          <img className="tnode-thumb" src={preview.image} alt="" loading="lazy" draggable={false} data-node-thumb />
+        ) : preview.color ? (
+          <span className="tnode-thumb" style={{ background: preview.color }} />
+        ) : (
+          <NodeIcon type={spec.type} size={17} />
+        )}
+        <span className="tnode-text">
+          <span className="tnode-title">{tr(lang, spec.label)}</span>
+          <span className="tnode-id" title={id}>
+            {preview.fact || id}
+          </span>
         </span>
-        <span className="tnode-id">{id}</span>
+        {preview.curve && <Sparkline pts={preview.curve} />}
       </div>
-      <div className="tnode-ports" style={{ height: rows * ROW }}>
+      <div className={`tnode-ports${named ? "" : " bare"}`} style={{ height: rows * ROW }}>
         {spec.inputs.map((p, i) => (
-          <div key={"i" + p.name} className="tnode-port in" style={{ top: i * ROW }} title={tr(lang, p.help)}>
+          <div key={"i" + p.name} className="tnode-port in" style={{ top: at(i) }} title={`${p.name}: ${tr(lang, p.help)}`}>
             <Handle
               type="target"
               position={Position.Left}
@@ -93,36 +105,21 @@ function TreeNodeView({ id, data, selected }: NodeProps<TreeFlowNode>) {
               className={`port port-${p.type}${p.multi ? " multi" : ""}`}
               style={{ background: TYPE_COLORS[p.type] }}
             />
-            <span>
-              {p.name}
-              {p.optional ? "?" : ""}
-            </span>
+            {named && (
+              <span>
+                {p.name.replace(/_/g, " ")}
+                {p.optional ? "?" : ""}
+              </span>
+            )}
           </div>
         ))}
         {spec.outputs.map((p, i) => (
-          <div key={"o" + p.name} className="tnode-port out" style={{ top: i * ROW }} title={tr(lang, p.help)}>
-            <span>{p.name}</span>
-            <Handle
-              type="source"
-              position={Position.Right}
-              id={p.name}
-              className={`port port-${p.type}`}
-              style={{ background: TYPE_COLORS[p.type] }}
-            />
+          <div key={"o" + p.name} className="tnode-port out" style={{ top: at(i) }} title={`${p.name}: ${tr(lang, p.help)}`}>
+            {spec.outputs.length > 1 && <span>{p.name.replace(/_/g, " ")}</span>}
+            <Handle type="source" position={Position.Right} id={p.name} className={`port port-${p.type}`} style={{ background: TYPE_COLORS[p.type] }} />
           </div>
         ))}
       </div>
-      {(preview.image || preview.color || preview.chips?.length || preview.curve) && (
-        <div className="tnode-preview">
-          {preview.image && <img src={preview.image} alt="" loading="lazy" draggable={false} data-node-thumb />}
-          {!preview.image && preview.color && <span className="tnode-swatch" style={{ background: preview.color }} />}
-          {preview.image && preview.color && <span className="tnode-swatch small" style={{ background: preview.color }} />}
-          <span className="tnode-chips">
-            {preview.chips?.map((c) => <span key={c}>{c}</span>)}
-            {preview.curve && <Sparkline pts={preview.curve} />}
-          </span>
-        </div>
-      )}
       {error && <div className="tnode-error">{error}</div>}
       {!error && warning && <div className="tnode-warn">{warning}</div>}
     </div>

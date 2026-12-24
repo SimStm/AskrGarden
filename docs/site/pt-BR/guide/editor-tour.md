@@ -2,19 +2,41 @@
 
 O editor funciona como um programa desktop dentro do navegador: barra de menus, painéis que você organiza, atalhos
 e diálogos. `askrgarden-cli serve --app` o abre em uma janela própria. Ele está disponível em **português** e em
-**inglês** (o botão de idioma na barra de título).
+**inglês** (menu **Exibir** ou **Preferências**).
 
 ![O editor, tema escuro](/images/editor.png)
 
+## Boas-vindas {#welcome}
+
+![A janela de boas-vindas](/images/editor/welcome.png)
+
+A janela abre com o app: uma árvore nova, abrir um projeto, importar ou continuar de onde parou; árvores prontas para
+começar; e seus projetos recentes. Desligue na própria janela ou nas **Preferências**; o menu Arquivo a abre de novo.
+
+O AskrGarden guarda um rascunho automático da árvore que você está editando. Depois de um travamento ou de uma janela
+fechada, **Recuperar rascunho** a traz de volta.
+
 ## Barra de título {#title-bar}
 
-Da esquerda para a direita: o ícone do AskrGarden, os menus (**Arquivo**, **Editar**, **Exibir**, **Grafo**,
-**Ajuda**), desfazer / refazer, abrir / salvar, o nome e o caminho do projeto (com uma marca quando há mudanças não
-salvas), a **Semente** com seu botão de sortear de novo, a paleta de comandos, o tema, o idioma e **Exportar**. Uma
-barra fina sob a barra de título corre enquanto a árvore está sendo gerada, o impostor sendo gerado, ou o projeto
-sendo salvo ou exportado.
+Da esquerda para a direita: o ícone do AskrGarden, os menus (**Arquivo**, **Editar**, **Exibir**, **Ajuda**), os
+[ambientes](#workspaces), desfazer / refazer / salvar, o nome da árvore e se ela está salva, a paleta de comandos, as
+preferências e **Exportar**. Uma barra fina sob a barra de título corre enquanto a árvore ou o impostor está sendo
+gerado, ou o projeto sendo salvo ou exportado.
 
 Em uma janela estreita os rótulos somem por etapas; cada um continua como dica ao passar o mouse e nos menus.
+
+## Ambientes {#workspaces}
+
+O seletor na barra de título (ou as teclas `1`, `2`, `3`) muda o que fica em volta da vista 3D. A árvore e a câmera
+continuam.
+
+| Ambiente | Para |
+| --- | --- |
+| **Modelar** | os nodes, a **Cena** (o que cresce em quê), o grafo e as propriedades |
+| **Materiais** | os materiais, seus **Mapas**, o [recorte da folha](../building/leaves#cutout) e as [estações](../building/seasons) |
+| **Vento** | as **Condições** do vento, as **Rajadas** no tempo, os números de vento da árvore e seu [esqueleto](../export/bones) |
+
+Cada um guarda sua própria organização de painéis.
 
 ## Os painéis {#panels}
 
@@ -49,7 +71,10 @@ tipo de node tem seu próprio ícone, também no menu de botão direito do grafo
 
 ## Propriedades {#properties}
 
-Os campos do node selecionado, em grupos recolhíveis (Principal, Avançado, Texturas, LODs, Engine, Impostor…) com uma
+Três abas: **Node** (o node selecionado), **Árvore** (nome, **Semente**, dados da árvore) e **Saída** (LODs, engine,
+impostor). O ambiente Vento soma a aba **Vento**.
+
+Os campos ficam em grupos recolhíveis (Principal, Avançado, Texturas, LODs, Engine, Impostor…) com uma
 caixa de filtro. Ao lado de cada campo:
 
 ![Propriedades de um node Galhos, com o cartão de informação de Ângulo aberto](/images/editor/inspector.png)
@@ -69,13 +94,19 @@ Gire com o botão esquerdo do mouse e use a roda para zoom. O **gizmo de eixos**
 junto com a câmera: clique em X, Y ou Z para olhar daquele lado, clique no centro para perspectiva, arraste para
 girar.
 
-A barra de ferramentas tem só ícones; passe o mouse para ver o nome.
+A barra sobre a vista:
 
-| Linha | Botões |
+| Botão | O que contém |
 | --- | --- |
-| LOD | `0`, `1`, `2`… um por LOD, depois **Impostor** |
-| Sombreamento | **Sombreado**, depois `R`, `G`, `B`, `A`: um canal de vento em cinza ([LODs e dados de vento](../building/lods-and-wind#channels)) |
-| Chaves | aramado, esqueleto (colorido por nível), grade (1 m), sombras, girar sozinho, fundo (escuro, claro, céu, estúdio), enquadrar a árvore, salvar imagem (PNG) |
+| **Regras**, **Galho**, **Desenhar** | [editar galhos um a um](../building/hand-editing) |
+| **Luz** | direção, altura e força do sol, sombras, fundo; em uma árvore importada, **Luz do arquivo importado** |
+| **Vento** | ligado ou não, força, rajadas, direção |
+| **Estação** | [da primavera ao inverno](../building/seasons) |
+| **Mostrar** | a superfície (**Iluminado**, **Só cor**, **Normais**, **Oclusão**, **UV**, **Partes**), um [canal de vento](../building/lods-and-wind#channels), aramado, esqueleto, grade, escala, girar sozinho |
+| **LOD** | um por LOD, depois **Impostor** |
+| **Foto**, **Enquadrar** | salvar uma imagem (PNG); ajustar a árvore à vista |
+
+Em uma vista estreita os nomes somem e continuam como dica.
 
 Com o impostor na tela, aparecem mais chaves: **Misturar 3 vistas**, **Paralaxe**, **Ver vistas**, **Lado a lado**,
 **Depurar** e **Gerar impostor de novo** ([Impostores](../building/impostors#preview)).
@@ -109,15 +140,16 @@ recente. `F1` lista todos os atalhos.
 | `L` | organizar |
 | `R` | sortear a semente de novo |
 | `+` / `-` | zoom |
+| `1`, `2`, `3` | ambiente: Modelar, Materiais, Vento |
 | `F1` | atalhos de teclado |
 
 ## Preferências {#preferences}
 
 `Ctrl+,` abre as **Preferências**: idioma; tema (escuro, claro, do sistema), cor de destaque e espaçamento; salvar
-sozinho depois de cada mudança; avisar antes de descartar mudanças; a espera antes de regenerar; opções do grafo
+sozinho depois de cada mudança; avisar antes de descartar mudanças; a espera antes de regenerar; quantos núcleos, ou a placa de vídeo, desenham os impostores; opções do grafo
 (alinhar à grade, minimapa, miniaturas e valores nos nodes, ligações animadas, estilo das ligações, fundo); a
-explicação embaixo de cada campo; a chave técnica de cada parâmetro; e, em **Arquivos**, a pasta padrão das suas
-árvores. As preferências ficam guardadas no navegador; a pasta padrão fica guardada na sua conta de usuário.
+explicação embaixo de cada campo; a chave técnica de cada parâmetro; em **Arquivos**, a pasta padrão das suas
+árvores; e, em **Apps do Forge**, os outros apps do Forge achados neste computador, como o PBrokkR. As preferências ficam guardadas no navegador; a pasta padrão fica guardada na sua conta de usuário.
 
 ![O diálogo Preferências](/images/editor/preferences.png)
 

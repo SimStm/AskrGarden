@@ -19,6 +19,18 @@ const SLOT_UNIFORMS := {
 	"tint_mask": "tint_mask_tex",
 }
 
+# key of wind.profile in <name>_export.json -> shader uniform: how far and how fast this tree moves
+const WIND_UNIFORMS := {
+	"sway_deg": "sway_amp",
+	"sway_hz": "sway_freq",
+	"branch_deg": "branch_amp",
+	"branch_hz": "branch_freq",
+	"branch_independence": "branch_independence",
+	"flutter_m": "flutter_amp",
+	"flutter_hz": "flutter_freq",
+	"twist_m": "leaf_twist",
+}
+
 
 static func build(root: Node, sidecar_path: String, addon_dir: String) -> PackedStringArray:
 	var msgs := PackedStringArray()
@@ -87,14 +99,14 @@ static func build(root: Node, sidecar_path: String, addon_dir: String) -> Packed
 		if lod >= 0:
 			_set_ranges(n, lod, screens, height, msgs)
 			if kind == "shadow":
-				_set(n, "cast_shadow", SHADOWS_ONLY)
+				_put(n, "cast_shadow", SHADOWS_ONLY)
 			elif kind == "mesh" and lods_with_proxy.has(lod):
-				_set(n, "cast_shadow", SHADOWS_OFF)
+				_put(n, "cast_shadow", SHADOWS_OFF)
 		if kind == "impostor" and not imp.is_empty():
 			var r := float(imp.get("radius", 1.0))
 			var c := _vec3(imp.get("centre", [0, 0, 0]))
-			_set(n, "extra_cull_margin", r) # the vertex shader moves the card: keep it from being culled
-			_set(n, "custom_aabb", AABB(c - Vector3.ONE * r * 1.3, Vector3.ONE * r * 2.6))
+			_put(n, "extra_cull_margin", r) # the vertex shader moves the card: keep it from being culled
+			_put(n, "custom_aabb", AABB(c - Vector3.ONE * r * 1.3, Vector3.ONE * r * 2.6))
 	msgs.append("AskrGarden: processed %d mesh nodes of %s." % [nodes.size(), String(side.get("name", ""))])
 	return msgs
 
@@ -120,7 +132,7 @@ static func _set_material(n: Node, i: int, mat: Material) -> void:
 		n.set_surface_override_material(i, mat)
 
 
-static func _set(n: Object, prop: String, value) -> void:
+static func _put(n: Object, prop: String, value) -> void:
 	if prop in n:
 		n.set(prop, value)
 
@@ -146,11 +158,13 @@ static func _set_ranges(n: Node, lod: int, screens: Array, height: float, msgs: 
 		return
 	var begin := 0.0 if lod == 0 else _distance(height, screens[lod - 1])
 	var end := _distance(height, screens[lod]) # 0 = never switch off
-	_set(n, "visibility_range_begin", begin)
-	_set(n, "visibility_range_end", end)
-	_set(n, "visibility_range_begin_margin", begin * 0.08)
-	_set(n, "visibility_range_end_margin", end * 0.08)
-	_set(n, "visibility_range_fade_mode", 0) # DISABLED: a hard switch with hysteresis; Godot has no dithered cross-fade
+	_put(n, "visibility_range_begin", begin)
+	_put(n, "visibility_range_end", end)
+	# DISABLED: a hard switch; Godot has no dithered cross-fade. No margins: with them a tree that enters the scene inside
+	# a margin shows neither level until the camera moves out of it.
+	_put(n, "visibility_range_begin_margin", 0.0)
+	_put(n, "visibility_range_end_margin", 0.0)
+	_put(n, "visibility_range_fade_mode", 0)
 	if not ("visibility_range_begin" in n):
 		msgs.append("AskrGarden: %s has no visibility range properties here; run askr_fix_scene.gd on the finished scene." % n.name)
 
@@ -192,6 +206,11 @@ static func _make_material(kind: String, mname: String, orig: Material, shaders:
 		if k == mname or mname.ends_with(String(k)):
 			info = mats[k]
 	mat.set_shader_parameter("tree_height", height)
+	var wind = side.get("wind") # null when the export has no wind data
+	var profile: Dictionary = wind.get("profile", {}) if wind is Dictionary else {} # none before 2026-12-22
+	for k in WIND_UNIFORMS:
+		if profile.has(k):
+			mat.set_shader_parameter(WIND_UNIFORMS[k], float(profile[k]))
 	# textures the GLB importer already attached (a StandardMaterial3D), then the files listed in the sidecar
 	var std := orig as BaseMaterial3D
 	if std:

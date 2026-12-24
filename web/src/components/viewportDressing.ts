@@ -1,4 +1,4 @@
-// Scene dressing for the three.js preview: the SpeedTree-style sky gradient, the matte ground with its 1 m grid,
+// Scene dressing for the three.js preview: the sky gradient, the matte ground,
 // and the height figure with the measuring ruler. All of it is original geometry and canvas 2D drawing.
 import * as THREE from "three";
 import type { Lang } from "../types";
@@ -20,7 +20,7 @@ export interface SkyRig {
 
 /**
  * Full-screen sky: a ray gradient in world space, soft blue at the top fading to a pale warm beige at the horizon and
- * to the fog colour below it. Drawn first, without depth, so it is always behind the scene. Colours are final sRGB
+ * to the fog colour below it. Drawn after the solid things, at the far plane, so only the pixels that show it cost. Colours are final sRGB
  * (no tone mapping pass on this shader).
  */
 export function makeSky(): SkyRig {
@@ -31,7 +31,6 @@ export function makeSky(): SkyRig {
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
-    depthTest: false,
     depthWrite: false,
     vertexShader: /* glsl */ `
       uniform float uTanHalf;
@@ -53,7 +52,8 @@ export function makeSky(): SkyRig {
         vec3 mid = vec3(0.62, 0.76, 0.88);
         vec3 horizon = vec3(0.93, 0.90, 0.82);
         vec3 haze = vec3(0.86, 0.84, 0.79);
-        vec3 c = mix(horizon, mid, smoothstep(0.0, 0.24, h));
+        vec3 fogged = vec3(0.886, 0.875, 0.835); // FOG_COLOR: the ground ends in it, so no line shows at the horizon
+        vec3 c = mix(mix(fogged, horizon, smoothstep(0.0, 0.10, h)), mid, smoothstep(0.0, 0.24, h));
         c = mix(c, zenith, smoothstep(0.22, 0.85, h));
         c = mix(c, haze, smoothstep(0.0, 0.30, -h));
         // a soft glow around the sun, in the same direction as the directional light
@@ -64,7 +64,7 @@ export function makeSky(): SkyRig {
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
   mesh.frustumCulled = false;
-  mesh.renderOrder = -1000;
+  mesh.renderOrder = 1000;
   mesh.name = "sky";
   return {
     mesh,
@@ -92,32 +92,6 @@ export function makeGround(): THREE.Mesh {
   mesh.receiveShadow = true;
   mesh.name = "scene-ground";
   return mesh;
-}
-
-/** Subtle 1 m grid on the ground (a darker line every 5 m); the scene fog fades it out with distance. */
-export function makeSceneGrid(): THREE.LineSegments {
-  const half = 600; // the fog is fully opaque before this edge, so no grid line ever ends in plain sight
-  const pos: number[] = [];
-  const col: number[] = [];
-  const minor = new THREE.Color(0x7f765f);
-  const major = new THREE.Color(0x5e5643);
-  for (const axis of [0, 1]) {
-    for (let i = -half; i <= half; i++) {
-      const c = i % 5 === 0 ? major : minor;
-      if (axis === 0) pos.push(i, 0, -half, i, 0, half);
-      else pos.push(-half, 0, i, half, 0, i);
-      for (let k = 0; k < 4; k++) col.push(c.r, c.g, c.b);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false });
-  const grid = new THREE.LineSegments(geo, mat);
-  grid.position.y = 0.04;
-  grid.renderOrder = 2;
-  grid.name = "scene-grid";
-  return grid;
 }
 
 // ---- height figure and ruler -----------------------------------------------------------------------------------------

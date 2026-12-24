@@ -32,7 +32,7 @@ On macOS and Linux use `.venv/bin/python`. `docs_screenshots.mjs` takes `--only 
 `--lang pt` for Portuguese UI (the site uses the English pictures in both languages).
 
 Other pictures come from the repository: `public/images/*.png` are copies of `docs/images/`, `public/brand/` of
-`docs/brand/`, and `public/images/export/` are atlases from one export of `samples/broadleaf_textured.treegen.json`
+`docs/brand/`, and `public/images/export/` are atlases from one export of `samples/broadleaf_textured.askrgarden`
 with `--impostor --cards 3 --card-px 384`.
 
 ## Writing pages

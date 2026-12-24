@@ -35,9 +35,8 @@ def _mtl(materials: dict, tex) -> str:
             f = tex.base_color(mat)
             if f:
                 lines.append(f"map_Kd {f}")
-            op = mat.textures.get("opacity")
-            if op is not None and mat.alpha_mode == "mask":
-                f = tex.gray(mat, op)
+            if mat.alpha_mode == "mask":
+                f = tex.opacity(mat)
                 if f:
                     lines.append(f"map_d {f}")
             f = tex.normal(mat, "opengl")

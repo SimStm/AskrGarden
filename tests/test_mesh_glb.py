@@ -95,7 +95,7 @@ def test_wind_data_can_be_turned_off(tmp_path):
 def test_cli_makes_a_tree_and_exports_glb(tmp_path):
     from treegen.cli import main
 
-    proj = tmp_path / "t.treegen.json"
+    proj = tmp_path / "t.askrgarden"
     assert main(["new", str(proj)]) == 0
     assert main(["validate", str(proj)]) == 0
     assert main(["export", str(proj), "-f", "glb", "-o", str(tmp_path / "out")]) == 0
@@ -109,7 +109,7 @@ def test_cli_export_no_textures(tmp_path):
     from treegen.cli import main
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    sample = os.path.join(root, "samples", "broadleaf_textured.treegen.json")
+    sample = os.path.join(root, "samples", "broadleaf_textured.askrgarden")
     out = tmp_path / "notex"
     assert main(["export", sample, "-f", "gltf,glb", "-o", str(out), "--no-textures", "--impostor"]) == 0
     files = sorted(os.listdir(out))

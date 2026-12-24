@@ -36,8 +36,8 @@ Open the [releases page](https://github.com/SimStm/AskrGarden/releases) and pick
 
 ```powershell
 .\askrgarden-cli.exe --version
-.\askrgarden-cli.exe new D:\Trees\oak.treegen.json --preset broadleaf
-.\askrgarden-cli.exe export D:\Trees\oak.treegen.json -f glb,fbx -o D:\Trees\oak
+.\askrgarden-cli.exe new D:\Trees\oak.askrgarden --preset broadleaf
+.\askrgarden-cli.exe export D:\Trees\oak.askrgarden -f glb,fbx -o D:\Trees\oak
 ```
 
 The examples, the editor and the engine packages travel inside the folder (`_internal`). Your trees, exports and
@@ -84,6 +84,6 @@ when all of them pass tags the version and publishes the installers and the zips
 
 ## Not there yet {#not-yet}
 
-No code signing, no update check, no file association, and no Linux package
+No code signing, no update check, no file association on macOS and Linux, and no Linux package
 (`.deb`, AppImage). The Linux and macOS builds are tested by the release workflow but have not been opened on a
 desktop yet.

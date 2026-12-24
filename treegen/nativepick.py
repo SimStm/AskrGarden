@@ -86,8 +86,9 @@ def _ext_list(ext: str | None) -> list[str]:
 
 
 _KNOWN_LABELS = {
-    ".treegen.json": "TreeGen",
-    ".treegenz": "TreeGen",
+    ".askrgarden": "AskrGarden",
+    ".treegen.json": "AskrGarden",
+    ".treegenz": "AskrGarden",
     ".spm": "SpeedTree",
     ".stt": "SpeedTree",
 }
@@ -103,14 +104,13 @@ def _filter_label(exts: list[str]) -> str:
 
 
 def ensure_ext(path: str, ext: str) -> str:
-    """Append the first extension from ``ext`` to ``path`` when it is missing (case-insensitive)."""
+    """Append the first extension from ``ext`` to ``path`` when it has none of them (case-insensitive)."""
     exts = _ext_list(ext)
     if not path or not exts:
         return path
-    first = exts[0]
-    if path.lower().endswith(first.lower()):
+    if path.lower().endswith(tuple(e.lower() for e in exts)):
         return path
-    return path + first
+    return path + exts[0]
 
 
 def _win_filter(ext: str) -> str:

@@ -4,6 +4,14 @@ from __future__ import annotations
 
 from .base import H, NodeSpec, Param, Port, register
 
+# How this tree answers the wind: the exported vertex data says where each vertex bends, these say by how much and how
+# fast, at wind strength 1. The preview and the engine shaders use the same numbers (knowledge/product/engine-data.md).
+WIND_PROFILE = {
+    "sway_deg": "wind_sway", "sway_hz": "wind_sway_speed",
+    "branch_deg": "wind_branch", "branch_hz": "wind_branch_speed", "branch_independence": "wind_independence",
+    "flutter_m": "wind_flutter", "flutter_hz": "wind_flutter_speed", "twist_m": "wind_twist",
+}
+
 IMPOSTOR_DEFAULT = {"enabled": False, "grid": 8, "layout": "hemi", "frame_px": 256, "normal_scale": 0.5,
                     "strips": 8, "source_lod": 0, "extra_maps": False}
 
@@ -63,6 +71,11 @@ IMPOSTOR_FIELDS = (
 )
 
 
+def wind_profile(params: dict) -> dict:
+    """The wind numbers of a ``tree_output`` node, as written into ``extras.treegen.wind.profile`` and ``_export.json``."""
+    return {k: round(float(params[name]), 6) for k, name in WIND_PROFILE.items()}
+
+
 def eval_tree_output(ctx, inputs, p):
     meshes = [m for m in (inputs.get("meshes") or []) if m is not None]
     return {"result": {"meshes": meshes, "params": p}}
@@ -81,6 +94,10 @@ register(NodeSpec(
         Param("species", "string", "", label=H("Species tag", "Espécie"),
               help=H("Free tag written into the export metadata (for scatter tools).",
                      "Etiqueta livre gravada nos metadados de exportação (para ferramentas de espalhamento).")),
+        Param("season", "enum", "none", options=("none", "spring", "summer", "autumn", "winter"),
+              label=H("Season", "Estação"),
+              help=H("Season the tree is built and exported in. Each leaf material says how it looks in it.",
+                     "Estação em que a árvore é gerada e exportada. Cada material de folha diz como fica nela.")),
         Param("lods", "list", [1.0, 0.5, 0.2], group="lod", label=H("LODs", "LODs"),
               help=H("Detail fraction of each LOD, from 1.0 (everything) down.",
                      "Fração de detalhe de cada LOD, de 1,0 (tudo) para baixo.")),
@@ -97,6 +114,53 @@ register(NodeSpec(
         Param("collision", "bool", True, group="engine", label=H("Collision capsules", "Cápsulas de colisão"),
               help=H("Write trunk and bough capsules into the export metadata.",
                      "Grava cápsulas do tronco e dos galhos principais nos metadados de exportação.")),
+        Param("collision_saved", "list", [], group="engine", label=H("Saved capsules", "Cápsulas salvas"),
+              help=H("Capsules written instead of the measured ones, one row each: x, y, z of both ends and the radius, "
+                     "in meters. An imported file fills it. Empty = measured from the trunk and boughs.",
+                     "Cápsulas gravadas no lugar das medidas, uma linha cada: x, y, z das duas pontas e o raio, em "
+                     "metros. Um arquivo importado preenche. Vazio = medidas do tronco e dos galhos.")),
+        Param("bones", "bool", False, group="bones", label=H("Export bones", "Exportar ossos"),
+              help=H("Also export a skeleton and the weight of each vertex (GLB, glTF and FBX), for engines that move "
+                     "the tree with physics or animation. The wind shader does not need it.",
+                     "Exporta também um esqueleto e o peso de cada vértice (GLB, glTF e FBX), para engines que movem a "
+                     "árvore com física ou animação. O shader de vento não precisa disto.")),
+        Param("bone_levels", "int", 1, min=0, max=4, group="bones", label=H("Down to level", "Até o nível"),
+              help=H("Deepest level of branches with bones of their own: 0 = only the trunk. The rest follows the place it "
+                     "grows on.",
+                     "Último nível de galhos com ossos próprios: 0 = só o tronco. O resto acompanha o lugar onde nasce.")),
+        Param("bones_per_stem", "int", 3, min=1, max=12, group="bones", label=H("Bones per branch", "Ossos por galho"),
+              help=H("Bones on the longest stem; shorter ones get fewer.",
+                     "Ossos no caule mais comprido; os mais curtos recebem menos.")),
+        Param("bones_max", "int", 64, min=2, max=256, group="bones", label=H("At most", "No máximo"),
+              help=H("Bones in the whole tree; the biggest branches get theirs first.",
+                     "Ossos na árvore inteira; os galhos maiores recebem primeiro.")),
+        Param("wind_sway", "float", 3.0, min=0, max=30, group="wind", label=H("Whole tree: distance", "Árvore inteira: distância"),
+              help=H("How far the top of the tree leans in a full wind, in degrees.",
+                     "Quanto o topo da árvore se inclina no vento máximo, em graus.")),
+        Param("wind_sway_speed", "float", 0.25, min=0.02, max=3, group="wind",
+              label=H("Whole tree: frequency", "Árvore inteira: frequência"),
+              help=H("Swings of the whole tree per second. Tall trees swing slowly, small plants fast.",
+                     "Balanços da árvore inteira por segundo. Árvores altas balançam devagar, plantas pequenas depressa.")),
+        Param("wind_branch", "float", 12.0, min=0, max=60, group="wind", label=H("Branches: distance", "Galhos: distância"),
+              help=H("How far the tip of a branch bends about its base in a full wind, in degrees.",
+                     "Quanto a ponta de um galho dobra em torno da base no vento máximo, em graus.")),
+        Param("wind_branch_speed", "float", 0.6, min=0.02, max=5, group="wind",
+              label=H("Branches: frequency", "Galhos: frequência"),
+              help=H("Swings of a branch per second; thinner levels go a little faster.",
+                     "Balanços de um galho por segundo; níveis mais finos vão um pouco mais rápido.")),
+        Param("wind_independence", "float", 0.35, min=0, max=1, group="wind",
+              label=H("Branches: independence", "Galhos: independência"),
+              help=H("0 = every branch bends straight along the wind; 1 = each one goes its own way.",
+                     "0 = todos os galhos dobram na direção do vento; 1 = cada um vai para um lado.")),
+        Param("wind_flutter", "float", 0.03, min=0, max=0.3, group="wind", label=H("Leaves: tremble", "Folhas: tremor"),
+              help=H("How far leaf edges move up and down in a full wind, in metres.",
+                     "Quanto a borda das folhas sobe e desce no vento máximo, em metros.")),
+        Param("wind_flutter_speed", "float", 2.5, min=0.1, max=12, group="wind",
+              label=H("Leaves: frequency", "Folhas: frequência"),
+              help=H("Leaf movements per second.", "Movimentos das folhas por segundo.")),
+        Param("wind_twist", "float", 0.0, min=0, max=0.3, group="wind", label=H("Leaves: swing", "Folhas: giro"),
+              help=H("How far leaf edges swing sideways, within the plane of the leaf, in metres.",
+                     "Quanto a borda das folhas balança para os lados, no próprio plano da folha, em metros.")),
         Param("impostor", "object", dict(IMPOSTOR_DEFAULT), group="impostor", label=H("Impostor", "Impostor"),
               help=H("Octahedral impostor: the tree photographed from many directions into one atlas, drawn far "
                      "away as a single card that picks and blends the nearest views. It replaces thousands of "

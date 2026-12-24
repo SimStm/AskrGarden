@@ -151,31 +151,11 @@ overwrote each other's rows). Rebuilt again after the Firecrawl MCP addenda (sam
 | industry-talks-ubisoft-and-others | ubm-twvideo01.s3.amazonaws.com/o1/vault/gdc2018/presentations/Procedur | <https://ubm-twvideo01.s3.amazonaws.com/o1/vault/gdc2018/presentations/ProceduralWorldGeneration.pdf> | 2026-12-03 |
 | industry-talks-ubisoft-and-others | presentations.remedy.fi/large-scale-gpu-based-skinning-for-vegetation- | <https://presentations.remedy.fi/large-scale-gpu-based-skinning-for-vegetation-in-alan.ppsx> | 2026-12-03 |
 | industry-talks-ubisoft-and-others | sms.playstation.com/stories/our-gdc-2019-presentations-engagement | <https://sms.playstation.com/stories/our-gdc-2019-presentations-engagement> | 2026-12-03 |
-| market-patterns | docs.unity.com/en-us/speedtree-modeler/10/vertex-packing | <https://docs.unity.com/en-us/speedtree-modeler/10/vertex-packing> | 2026-12-03 |
-| market-patterns | Games wind | <https://docs.unity.com/en-us/speedtree-modeler/10/wind-games> | 2026-12-03 |
 | market-patterns | thegrove3d.com/learn/animate-growth-and-wind/ | <https://www.thegrove3d.com/learn/animate-growth-and-wind/> | 2026-12-03 |
 | market-patterns | Tree It (Evolved Software) | <https://www.evolved-software.com/treeit/treeit> | 2026-12-03 |
-| market-patterns | docs.unity.com/en-us/speedtree-modeler/10/mesh-packing | <https://docs.unity.com/en-us/speedtree-modeler/10/mesh-packing> | 2026-12-03 |
 | market-patterns | thegrove3d.com/learn/build/ | <https://www.thegrove3d.com/learn/build/> | 2026-12-03 |
 | market-patterns | thegrove3d.com/learn/twigs/ | <https://www.thegrove3d.com/learn/twigs/> | 2026-12-03 |
 | market-patterns | docs.unity3d.com/Manual/tree-FirstTree.html | <https://docs.unity3d.com/Manual/tree-FirstTree.html> | 2026-12-03 |
-| market-tools | docs.unity.com/en-us/speedtree-modeler/10/ | <https://docs.unity.com/en-us/speedtree-modeler/10/> | 2026-12-03 |
-| market-tools | Generator types | <https://docs.unity.com/en-us/speedtree-modeler/10/generator-types> | 2026-12-03 |
-| market-tools | Branch generator properties | <https://docs.unity.com/en-us/speedtree-modeler/10/branch-generator-properties> | 2026-12-03 |
-| market-tools | Generation properties | <https://docs.unity.com/en-us/speedtree-modeler/10/generation-properties> | 2026-12-03 |
-| market-tools | Curves | <https://docs.unity.com/en-us/speedtree-modeler/10/curves> | 2026-12-03 |
-| market-tools | Random seeds properties | <https://docs.unity.com/en-us/speedtree-modeler/10/random-seeds-properties> | 2026-12-03 |
-| market-tools | Leaf Mesh generator properties | <https://docs.unity.com/en-us/speedtree-modeler/10/leaf-mesh-generator-properties> | 2026-12-03 |
-| market-tools | Spine generator (frond) | <https://docs.unity3d.com/speedtree-modeler/manual/spine-generator-properties.html> | 2026-12-03 |
-| market-tools | Materials and maps | <https://docs.unity.com/en-us/speedtree-modeler/10/materials-and-maps> | 2026-12-03 |
-| market-tools | Games wind | <https://docs.unity.com/en-us/speedtree-modeler/10/wind-games> | 2026-12-03 |
-| market-tools | Fan - Games | <https://docs.unity3d.com/speedtree-modeler/manual/fan-games.html> | 2026-12-03 |
-| market-tools | Lumberyard wind | <https://docs.unity3d.com/speedtree-modeler/manual/wind-lumberyard.html> | 2026-12-03 |
-| market-tools | Custom data packing | <https://docs.unity.com/en-us/speedtree-modeler/10/custom-data-packing> | 2026-12-03 |
-| market-tools | Level of detail | <https://docs.unity.com/en-us/speedtree-modeler/10/level-of-detail> | 2026-12-03 |
-| market-tools | Games export options | <https://docs.unity.com/en-us/speedtree-modeler/10/games-export-options> | 2026-12-03 |
-| market-tools | SpeedTree model import | <https://docs.unity3d.com/6000.1/Documentation/Manual/SpeedTree.html> | 2026-12-03 |
-| market-tools | SpeedTree Model tab reference | <https://docs.unity.com/en-us/engine/6000.3/manual/creating-environments/script-terrain/terrain-trees/speed-tree/class-speed-tree-importer/speed-tree-importer-model> | 2026-12-03 |
 | market-tools | Tree basics (structure) | <https://docs.unity3d.com/2018.4/Documentation/Manual/tree-Structure.html> | 2026-12-03 |
 | market-tools | docs.unity3d.com/520/Documentation/Manual/tree-Structure.html | <https://docs.unity3d.com/520/Documentation/Manual/tree-Structure.html> | 2026-12-03 |
 | market-tools | Branch group properties | <https://docs.unity3d.com/2018.4/Documentation/Manual/tree-Branches.html> | 2026-12-03 |
@@ -203,8 +183,6 @@ overwrote each other's rows). Rebuilt again after the Firecrawl MCP addenda (sam
 | market-tools | Procedural Vegetation Editor | <https://dev.epicgames.com/documentation/unreal-engine/procedural-vegetation-editor-in-unreal-engine> | 2026-12-03 |
 | market-tools | Procedural Foliage Tool | <https://dev.epicgames.com/documentation/unreal-engine/procedural-foliage-tool-in-unreal-engine> | 2026-12-03 |
 | market-tools | PCG framework | <https://dev.epicgames.com/documentation/unreal-engine/procedural-content-generation-framework-in-unreal-engine> | 2026-12-03 |
-| market-tools | docs.unity.com/en-us/speedtree-modeler/10/vertex-packing | <https://docs.unity.com/en-us/speedtree-modeler/10/vertex-packing> | 2026-12-03 |
-| market-tools | docs.unity.com/en-us/speedtree-modeler/10/mesh-packing | <https://docs.unity.com/en-us/speedtree-modeler/10/mesh-packing> | 2026-12-03 |
 | market-tools | thegrove3d.com/learn/twigs/ | <https://www.thegrove3d.com/learn/twigs/> | 2026-12-03 |
 | market-tools | thegrove3d.com/learn/build/ | <https://www.thegrove3d.com/learn/build/> | 2026-12-03 |
 | market-tools | thegrove3d.com/learn/animate-growth-and-wind/ | <https://www.thegrove3d.com/learn/animate-growth-and-wind/> | 2026-12-03 |
@@ -212,8 +190,6 @@ overwrote each other's rows). Rebuilt again after the Firecrawl MCP addenda (sam
 | market-tools | docs.unity3d.com/Manual/tree-FirstTree.html | <https://docs.unity3d.com/Manual/tree-FirstTree.html> | 2026-12-03 |
 | realtime-rendering | developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-ve | <https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis> | 2026-12-03 |
 | realtime-rendering | mtnphil.wordpress.com/2011/10/18/wind-animations-for-vegetation/ | <https://mtnphil.wordpress.com/2011/10/18/wind-animations-for-vegetation/> | 2026-12-03 |
-| realtime-rendering | docs.unity.com/en-us/speedtree-modeler/10/wind-legacy | <https://docs.unity.com/en-us/speedtree-modeler/10/wind-legacy> | 2026-12-03 |
-| realtime-rendering | Lumberyard wind | <https://docs.unity3d.com/speedtree-modeler/manual/wind-lumberyard.html> | 2026-12-03 |
 | realtime-rendering | dev.epicgames.com/documentation/unreal-engine/pivot-painter-tool-2.0-i | <https://dev.epicgames.com/documentation/unreal-engine/pivot-painter-tool-2.0-in-unreal-engine?lang=en-US> | 2026-12-03 |
 | realtime-rendering | videohighlight.com/v/wavnKZNSYqU | <https://videohighlight.com/v/wavnKZNSYqU> | 2026-12-03 |
 | realtime-rendering | youtube.com/watch?v=wavnKZNSYqU | <https://www.youtube.com/watch?v=wavnKZNSYqU> | 2026-12-03 |
@@ -331,15 +307,4 @@ overwrote each other's rows). Rebuilt again after the Firecrawl MCP addenda (sam
 | vegetation-shaders | Unity Graphics, URP UniversalDOTSInstancing.hlsl (6000.6/staging) | <https://github.com/Unity-Technologies/Graphics/blob/6000.6/staging/Packages/com.unity.render-pipelines.universal/ShaderLibrary/UniversalDOTSInstancing.hlsl> | 2026-12-04 |
 | vegetation-shaders | Unity Graphics, URP ObjectMotionVectors.hlsl (6000.6/staging) | <https://github.com/Unity-Technologies/Graphics/blob/6000.6/staging/Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl> | 2026-12-04 |
 | vegetation-shaders | Unity Graphics, URP Shader Graph MotionVectorPass.hlsl (6000.6/staging) | <https://github.com/Unity-Technologies/Graphics/blob/6000.6/staging/Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/MotionVectorPass.hlsl> | 2026-12-04 |
-| vegetation-shaders | Unity Graphics, URP SpeedTree8.shader (6000.6/staging) | <https://github.com/Unity-Technologies/Graphics/blob/6000.6/staging/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8.shader> | 2026-12-04 |
 | vegetation-shaders | Unity Graphics, core ShaderLibrary/API/D3D11.hlsl (master) | <https://github.com/Unity-Technologies/Graphics/blob/master/Packages/com.unity.render-pipelines.core/ShaderLibrary/API/D3D11.hlsl> | 2026-12-04 |
-| speedtree-modeler-10 | SpeedTree Modeler 10 docs, generator types | <https://docs.unity.com/en-us/speedtree-modeler/10/generator-types> | 2026-12-16 |
-| speedtree-modeler-10 | SpeedTree Modeler 10 docs, generation properties | <https://docs.unity.com/en-us/speedtree-modeler/10/generation-properties> | 2026-12-16 |
-| speedtree-modeler-10 | SpeedTree Modeler 10 docs, frond generator | <https://docs.unity.com/en-us/speedtree-modeler/10/frond-generator> | 2026-12-16 |
-| speedtree-modeler-10 | SpeedTree Modeler 10 docs, seasons | <https://docs.unity.com/en-us/speedtree-modeler/10/seasons> | 2026-12-16 |
-| speedtree-modeler-10 | SpeedTree Modeler 10 docs, wind | <https://docs.unity.com/en-us/speedtree-modeler/10/wind> | 2026-12-16 |
-| speedtree-modeler-10 | SpeedTree Modeler 10 docs, level of detail | <https://docs.unity.com/en-us/speedtree-modeler/10/level-of-detail> | 2026-12-16 |
-| speedtree-modeler-10 | SpeedTree Modeler 10 docs, create/open/save files | <https://docs.unity.com/en-us/speedtree-modeler/10/create-open-or-save-files> | 2026-12-16 |
-| speedtree-modeler-10 | SpeedTree Runtime SDK 10, how to use | <https://docs.unity.com/en-us/speedtree-runtime-sdk/10/how-to-use-this-sdk> | 2026-12-16 |
-| speedtree-modeler-10 | Community .spm parser notes (dcc-mcp-speedtree) | <https://github.com/dcc-mcp/dcc-mcp-speedtree/blob/main/docs/node-authoring.md> | 2026-12-16 |
-| speedtree-modeler-10 | Local SpeedTree Modeler v10.2.1 install templates and presets (examined read-only) | `G:\Tools\SpeedTree\SpeedTree Modeler v10.2.1` | 2026-12-16 |

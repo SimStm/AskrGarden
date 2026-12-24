@@ -31,7 +31,7 @@ Lower LODs are **not** made by decimating triangles. They are rebuilt from the *
 | LOD 1 | 0.5 | 3,147 | 3,818 |
 | LOD 2 | 0.2 | 800 | 1,230 |
 
-(Numbers from an export of `samples/broadleaf_textured.treegen.json`.)
+(Numbers from an export of `samples/broadleaf_textured.askrgarden`.)
 
 Each LOD is its own mesh named `<name>_LOD<n>`, which is the name Unity uses to build an LOD Group. A suggested
 switch size for each is written in the export manifest. With an impostor, the last mesh gives way to it at
@@ -67,6 +67,13 @@ also written into the export manifest.
 A stem that survives into a lower LOD keeps exactly its LOD 0 pivot, phase and level, and a merged leaf card takes
 the values of a leaf it replaces, so wind does not jump at an LOD switch. Shaders should still fade the wind out
 before the last switch.
+
+### How much this tree moves {#profile}
+
+A stiff oak and a willow do not move alike. The **Wind** workspace has the numbers of the tree: how far and how fast the
+whole tree, the branches and the leaves move, with starting points such as **Stiff** or **Supple**. They are exported
+with the tree, and the engine shaders use them. **Conditions** (calm to storm) and **Gusts** only change what you see in the
+editor: in the game, the wind of the scene decides.
 
 ### See the channels in the preview {#channels}
 

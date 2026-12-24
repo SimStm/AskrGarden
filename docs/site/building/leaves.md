@@ -84,6 +84,30 @@ the mix in **Atlas variants** on the Leaves node. In each region the leaf base i
 The leaf material uses **Alpha** `mask` with an **Alpha cutoff** (0.5 by default) and **Two-sided** on. More in
 [Materials and textures](./materials#leaves).
 
+## Cut the card to the leaf {#cutout}
+
+![The outline of an oak leaf in the Cutout and mesh panel](/images/editor/leaf-cutout.png)
+
+A rectangle around a leaf is mostly empty, and the graphics card still pays for the empty part. A cutout is a mesh that
+hugs the picture. In the **Materials** workspace, open **Cutout and mesh**:
+
+- **Outline** finds it in the picture, with the number of corners you choose;
+- **Points**: drag them, double click to add one, `Del` to delete it;
+- **Divide** adds points on the midrib, where the leaf folds and curls;
+- **Align** says where the leaf is attached (green) and where it points (yellow), for pictures drawn at an angle;
+- **Whole card** goes back to the rectangle.
+
+More corners mean less empty space and more triangles: a leaf with 8 corners and a fold has 8 triangles instead of 2.
+The panel shows how much of the mesh is leaf. Each region of the atlas has its own cutout. Far LODs use the outline
+without the points inside.
+
+## Leaves that run into each other {#room}
+
+Two fields of the **Leaves** node, both off at first, leave out leaves that land in the wrong place:
+
+- **Room between leaves**: how close two leaves may be, in leaf sizes. 0.5 can take more than half of a dense crown.
+- **Keep out of the bark**: no leaf inside another branch.
+
 ## Leaves on custom meshes, fruits {#custom}
 
 Connect a [Mesh input](../reference/nodes#mesh_input) node (GLB, glTF, OBJ or FBX) to the leaf mesher's optional

@@ -26,7 +26,7 @@ impostor, wind channel meanings).
 
 ## An excerpt {#excerpt}
 
-From an export of `samples/broadleaf_textured.treegen.json` (shortened):
+From an export of `samples/broadleaf_textured.askrgarden` (shortened):
 
 ```json
 {

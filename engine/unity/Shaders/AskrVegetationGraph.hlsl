@@ -38,8 +38,10 @@ void AskrVegetationVertex_float(float3 PositionOS, float3 NormalOS, float4 Pivot
         w.swayFreq = _SwayFreq;
         w.branchAmp = radians(_BranchAmp);
         w.branchFreq = _BranchFreq;
+        w.independence = _BranchIndependence;
         w.flutterAmp = _FlutterAmp;
         w.flutterFreq = _FlutterFreq;
+        w.leafTwist = _LeafTwist;
         w.treeHeight = _TreeHeight * length(float3(m._m01, m._m11, m._m21));
 
         AskrApplyWind(positionWS, normalWS, pivotWS, originWS, Color, PivotZLevel.y, Time, _WorldSpaceCameraPos.xyz, w);

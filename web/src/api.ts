@@ -1,4 +1,6 @@
 // Thin client for treegen/server.py. All geometry is made by the server (knowledge/rules/one-pipeline.md).
+import type { CutAnswer, CutRow } from "./cutout";
+import type { StemInfo } from "./stemEdit";
 import type { ImpostorMeta } from "./impostor";
 import type { BuildInfo, Catalog, Issue, TreeDoc } from "./types";
 
@@ -32,8 +34,16 @@ async function call<T>(method: "GET" | "POST", url: string, body?: unknown, sign
   });
   const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
   if (!res.ok) throw new ApiError(data.error ?? `HTTP ${res.status}`, data.errors ?? []);
+  if (data.gpu_notice) window.dispatchEvent(new CustomEvent<GpuNotice>(GPU_NOTICE, { detail: data.gpu_notice }));
   return data as T;
 }
+
+/** Impostors left the graphics card for the cores: there is no card to use ("missing") or it stopped ("failed"). */
+export interface GpuNotice {
+  kind: "missing" | "failed";
+  reason: string;
+}
+export const GPU_NOTICE = "askr:gpu-notice";
 
 const q = (o: Record<string, string | undefined>) =>
   "?" + new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined) as [string, string][]).toString();
@@ -84,6 +94,34 @@ export interface LibraryInfo {
   exists: boolean;
   kinds: Record<LibraryKind, { categories: { name: string; files: string[] }[]; files: string[]; suggestions: string[] }>;
 }
+/** Another SIMSDEV Forge app found on this computer (treegen/interop.py). */
+export interface ForgeApp {
+  slug: string;
+  name: string;
+  kind: string;
+  root: string;
+  found_by: string;
+  version: string | null;
+  /** answers the Forge app contract; null = not asked yet */
+  contract: boolean | null;
+  features: string[];
+  problem: string | null;
+}
+export interface ForgeApps {
+  registry: string;
+  linked: Record<string, string>;
+  apps: ForgeApp[];
+}
+/** The automatic backup of the open tree (treegen/draft.py). */
+export interface Draft {
+  exists: boolean;
+  /** seconds since 1970 */
+  saved?: number;
+  name?: string;
+  path?: string | null;
+  example?: boolean;
+  doc?: TreeDoc;
+}
 export interface ServerSettings {
   library: string;
   library_default: string;
@@ -92,6 +130,12 @@ export interface ServerSettings {
   root: string;
   examples: string | null;
   settings_file: string;
+  /** processes that may draw impostors: what the person chose (0 = the app decides), what is used, what the machine has */
+  cores: number;
+  cores_used: number;
+  cores_all: number;
+  /** whether the graphics card draws the impostors */
+  gpu: boolean;
   /** the saved PBrokkR location ("" = auto-detect) and what the server found with it */
   pbrgen: string;
   pbrgen_status: PbrgenStatus;
@@ -208,7 +252,7 @@ export interface ExportOptions {
   cardBack?: boolean;
   /** true / false: export the impostor or not, whatever the output node says; left out: as the node says */
   impostor?: boolean;
-  /** with format "spm": overwrite the original SpeedTree file the tree was imported from (false / left out: new file) */
+  /** with format "spm": overwrite the original .spm file the tree was imported from (false / left out: new file) */
   spm_write_back?: boolean;
 }
 
@@ -235,7 +279,17 @@ export const api = {
     call<{ presets: string[]; version: string; root: string; library: string; categories?: Record<string, string> }>("GET", "/api/presets"),
   settings: () => call<ServerSettings>("GET", "/api/settings"),
   /** the folder where trees are saved and exported; "" = back to the default (Documents/AskrGarden) */
+  setCores: (cores: number) => call<ServerSettings>("POST", "/api/settings", { cores }),
+  gpuNoticeRead: () => call<ServerSettings>("POST", "/api/settings", { gpu_notice_read: true }),
+  setGpu: (gpu: boolean) => call<ServerSettings>("POST", "/api/settings", { gpu }),
   setLibrary: (library: string) => call<ServerSettings>("POST", "/api/settings", { library }),
+  /** the other Forge apps of this computer; `probe` also asks each one its version (slower) */
+  apps: (probe = false) => call<ForgeApps>("GET", "/api/apps" + q({ probe: probe ? "1" : undefined })),
+  linkApp: (link: string) => call<ForgeApps & { added: ForgeApp }>("POST", "/api/apps", { link }),
+  unlinkApp: (unlink: string) => call<ForgeApps>("POST", "/api/apps", { unlink }),
+  draft: (doc = false) => call<Draft>("GET", "/api/draft" + q({ doc: doc ? "1" : undefined })),
+  saveDraft: (doc: TreeDoc, path: string | null, example: boolean) => call<Draft>("POST", "/api/draft", { doc, path, example }),
+  clearDraft: () => call<Draft>("POST", "/api/draft", { clear: true }),
   /** one folder of this computer, for the file dialogs; `ext`: the files to list ("" = folders only) */
   browse: (dir: string, ext: string) => call<Browse>("GET", "/api/browse" + q({ dir: dir || undefined, ext: ext || undefined })),
   /** the system's own file dialog; answers `{path}` (null = cancelled) or HTTP 501 when this machine has none */
@@ -297,6 +351,10 @@ export const api = {
   /** `from`: the file the document came from (null: never saved). Relative file paths are rewritten when the folder changes. */
   save: (path: string, doc: TreeDoc, from: string | null) =>
     call<{ path: string; saved: boolean; rewritten: number; copied?: string[]; doc?: TreeDoc }>("POST", "/api/project", { path, doc, from }),
+  /** Every stem of the full tree, for editing branches in the 3D view. */
+  stems: (doc: TreeDoc, path: string | null, signal?: AbortSignal) => call<{ ok: boolean; stems?: StemInfo[]; errors?: Issue[] }>("POST", "/api/stems", { doc, path }, signal),
+  /** The mesh of a leaf cutout, and its outline found in the picture (treegen/cutout.py). */
+  cutout: (o: { doc: TreeDoc; path: string | null; node: string; region: number; row: CutRow | null; trace?: number; middle?: number }) => call<CutAnswer>("POST", "/api/cutout", o),
   validate: (doc: TreeDoc) => call<{ ok: boolean; errors: Issue[] }>("POST", "/api/validate", { doc }),
   build: (doc: TreeDoc, path: string | null, lod: number, signal?: AbortSignal, opts?: { draft?: boolean }) =>
     call<BuildInfo>("POST", "/api/build", { doc, path, lod, draft: !!opts?.draft, client: CLIENT }, signal),

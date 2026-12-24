@@ -63,8 +63,8 @@ network.
 ## Try the command line {#try-the-cli}
 
 ```powershell
-.\askrgarden-cli.cmd new out\oak.treegen.json --preset broadleaf
-.\askrgarden-cli.cmd export out\oak.treegen.json -f glb -o out\oak
+.\askrgarden-cli.cmd new out\oak.askrgarden --preset broadleaf
+.\askrgarden-cli.cmd export out\oak.askrgarden -f glb -o out\oak
 ```
 
 The first command writes a project from a preset; the second builds it and writes `out\oak\oak.glb` with its

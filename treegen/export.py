@@ -67,6 +67,10 @@ def write_all(result, fmts: list[str], out_dir: str, fbx_via: str = "native", te
         meta = {k: v for k, v in result.metadata.items() if k != "impostor"}
         result = dataclasses.replace(result, impostor=None, metadata=meta)
         warnings.append({"node": None, "message": "impostor left out: its atlases are textures and textures are off"})
+    unrigged = [f for f in fmts_tree if f in ("obj", "usda") or (f == "fbx" and fbx_via == "blender")]
+    if result.bones is not None and unrigged:
+        warnings.append({"node": None, "message": "bones are written to GLB, glTF and FBX only, not to "
+                                                  + ", ".join(unrigged)})
     for fmt in fmts_tree:
         tex = TextureExporter(prefix=result.name, target=_target(fmt)) if textures else None
         base = os.path.join(out_dir, result.name)
@@ -101,6 +105,11 @@ def write_all(result, fmts: list[str], out_dir: str, fbx_via: str = "native", te
                 from .io.fbx import write_fbx
 
                 files.append(write_fbx(result, base + ".fbx", tex))
+                # maps FBX has no slot for, written beside it for the engine packages, which read them from the sidecar
+                for mat in result.materials.values() if tex else ():
+                    if any(e["material"] == mat.name for e in tex.listing):
+                        tex.occlusion_r(mat)
+                        tex.extra(mat, "translucency")
         if tex is not None:
             if fmt != "glb" and not (fmt == "fbx" and fbx_via == "blender"):
                 files += tex.write(out_dir)

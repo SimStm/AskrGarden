@@ -8,7 +8,7 @@ title: Tool reference
 This page is generated from the MCP server's tool list by `scripts/docs_mcp.py`. The descriptions are the ones an agent receives from `tools/list`.
 :::
 
-Every tool that works on a project takes `path`: a `.treegen.json` file, relative to the workspace root or absolute inside an allowed folder. Editing tools save the file and return the validation of the result (`ok`, `errors`, `warnings`). A tool error (bad argument, refused path, invalid project) comes back as a normal result marked `isError`, with a message that says how to fix the call.
+Every tool that works on a project takes `path`: a `.askrgarden` file, relative to the workspace root or absolute inside an allowed folder. Editing tools save the file and return the validation of the result (`ok`, `errors`, `warnings`). A tool error (bad argument, refused path, invalid project) comes back as a normal result marked `isError`, with a message that says how to fix the call.
 
 ## All tools {#summary}
 
@@ -93,7 +93,7 @@ Lists the starting trees new_project can make: 5 base presets (broadleaf, conife
 
 **List saved projects in the user library** · read-only
 
-Lists .treegen.json files in the user's library folder (default Documents/AskrGarden, organised as trees|bushes|grass/&lt;category&gt;/&lt;name&gt;.treegen.json). Each row gives the path to pass to the other tools. Read-only.
+Lists .askrgarden files in the user's library folder (default Documents/AskrGarden, organised as trees|bushes|grass/&lt;category&gt;/&lt;name&gt;.askrgarden). Each row gives the path to pass to the other tools. Read-only.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
@@ -117,11 +117,11 @@ Lists the sample projects that ship with treegen (samples/ and the textured spec
 
 **Create a project from a preset** · may overwrite or delete
 
-Writes a new .treegen.json from a preset or species (see list_presets), the same as `askrgarden-cli new`. The project is a complete, valid, buildable graph (colour materials, no textures). Refuses to replace an existing file unless overwrite is true. Next: read_project / set_params to tune it, build_project, render_preview, export_project.
+Writes a new .askrgarden file from a preset or species (see list_presets), the same as `askrgarden-cli new`. The project is a complete, valid, buildable graph (colour materials, no textures). Refuses to replace an existing file unless overwrite is true. Next: read_project / set_params to tune it, build_project, render_preview, export_project.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `preset` (default `"broadleaf"`) | `string` | Preset or species name from list_presets. |
 | `name` | `string` | Project (and tree) display name; default is the preset's. |
 | `seed` | `integer` | Random seed (&gt;= 0): the same graph with another seed is another tree of the same kind. |
@@ -135,7 +135,7 @@ Reads a project file. view=summary (default) lists node ids, types, which params
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `view` (default `"summary"`) | `summary` \| `full` | summary or full document. |
 | `node` | `string` | Node id: return just this node in detail. |
 
@@ -147,7 +147,7 @@ Checks a project file like `askrgarden-cli validate`: document shell, node types
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 
 ### `save_project` {#save_project}
 
@@ -157,7 +157,7 @@ Writes a project file in canonical form. Either doc (a complete project object, 
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `doc` | `object` | Complete project document (format 'treegen', schema_version, graph). Not with copy_from. |
 | `copy_from` | `string` | Existing project to copy (any readable folder, including samples). Not with doc. |
 | `name` | `string` | New display name (copy_from only). |
@@ -172,7 +172,7 @@ Changes the project-level fields and saves the file: name, seed (the global rand
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `name` | `string` | Project name. |
 | `seed` | `integer` | Global seed, &gt;= 0. |
 | `export` | `object` | Export defaults to merge. |
@@ -187,7 +187,7 @@ Sets one or more parameters of one node and saves the file. Every name and value
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `node` (required) | `string` | Node id (see read_project), for example 'trunk' or 'out'. |
 | `params` (required) | `object` | Param name -&gt; new value. |
 
@@ -199,7 +199,7 @@ Adds a node of the given type to the graph and saves the file. The node starts u
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `type` (required) | `string` | Node type from list_nodes. |
 | `id` | `string` | Node id; unique in the project. |
 | `params` | `object` | Initial param values (others use defaults). |
@@ -212,7 +212,7 @@ Adds an edge from an output port to an input port ('node_id.port_name' both) and
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `from` (required) | `string` | Source output, 'node.port'. |
 | `to` (required) | `string` | Target input, 'node.port'. |
 | `replace` (default `false`) | `boolean` | Replace the existing connection of a single-connection input. |
@@ -225,7 +225,7 @@ Removes the edge(s) into an input port and saves the file. With from, removes on
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `to` (required) | `string` | Target input, 'node.port'. |
 | `from` | `string` | Source output 'node.port'; omit to remove all edges into the input. |
 
@@ -237,7 +237,7 @@ Deletes a node and every edge touching it, and saves the file. Nodes that fed it
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `node` (required) | `string` | Node id. |
 | `force` (default `false`) | `boolean` | Allow removing tree_output. |
 
@@ -249,7 +249,7 @@ Generic fallback edit: applies RFC 6902 JSON Patch operations (add, remove, repl
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `operations` (required) | `object[]` | Operations applied in order. |
 | `dry_run` (default `false`) | `boolean` | Validate the patched document without saving. |
 
@@ -263,7 +263,7 @@ Evaluates the graph for every LOD and reports what the tree is, like `askrgarden
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `impostor` (default `false`) | `boolean` | Also bake the impostor and report its metadata (slow). |
 
 ### `render_preview` {#render_preview}
@@ -274,7 +274,7 @@ Renders a PNG picture of the tree so you can look at it: one orthographic three-
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `size` (default `256`) | `integer` | Square image side in pixels, 64-1024. |
 | `save_to` | `string` | Also write the PNG here (must end with .png, inside an allowed folder). |
 
@@ -282,11 +282,11 @@ Renders a PNG picture of the tree so you can look at it: one orthographic three-
 
 **Export model files** · may overwrite or delete
 
-Builds the tree and writes engine-ready files, like `askrgarden-cli export`: GLB/glTF, FBX (binary 7.4), OBJ+MTL and USDA, every LOD, with wind vertex data, PBR textures bound to bark and leaves, and a &lt;name&gt;_export.json manifest. Format spm writes a SpeedTree Modeler .spm instead of or besides the mesh formats: a patched copy of the original when the project was imported from a .spm, else a newly synthesized project (marked experimental); with only spm requested no geometry is built. spm_write_back=true overwrites the source .spm named in doc.source.spm.original (it must be inside an allowed folder). Options: atlas merges all materials into one material and texture set (one mesh per LOD); cards adds crossed textured vegetation planes (planes 1 = billboard; cards.only writes just those); impostor bakes the billboard atlas as the last LOD (default: as the tree_output node says; baking takes seconds); textures=false writes no texture files (factors only, no impostor). Units are meters, +Y up (writers convert per format). Overwrites files of the same name in out_dir. Default out_dir: &lt;root&gt;/out/exports/&lt;project name&gt;.
+Builds the tree and writes engine-ready files, like `askrgarden-cli export`: GLB/glTF, FBX (binary 7.4), OBJ+MTL and USDA, every LOD, with wind vertex data, PBR textures bound to bark and leaves, and a &lt;name&gt;_export.json manifest. Format spm writes a .spm project instead of or besides the mesh formats: a patched copy of the original when the project was imported from a .spm, else a newly synthesized project (the program that opens it grows the tree again); with only spm requested no geometry is built. spm_write_back=true overwrites the source .spm named in doc.source.spm.original (it must be inside an allowed folder). Options: atlas merges all materials into one material and texture set (one mesh per LOD); cards adds crossed textured vegetation planes (planes 1 = billboard; cards.only writes just those); impostor bakes the billboard atlas as the last LOD (default: as the tree_output node says; baking takes seconds); textures=false writes no texture files (factors only, no impostor). Units are meters, +Y up (writers convert per format). Overwrites files of the same name in out_dir. Default out_dir: &lt;root&gt;/out/exports/&lt;project name&gt;.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `formats` | `string[]` | Formats to write; default: the project's export.default_format, else glb. |
 | `all_formats` (default `false`) | `boolean` | Write every mesh format (overrides formats). |
 | `out_dir` | `string` | Output folder, inside an allowed folder. |
@@ -295,7 +295,7 @@ Builds the tree and writes engine-ready files, like `askrgarden-cli export`: GLB
 | `cards` | `object` | Also write vegetation cards. |
 | `impostor` | `boolean` | true: bake and export the impostor even if the node has it off; false: leave it out; omit: follow the tree_output node. |
 | `fbx_via` (default `"native"`) | `native` \| `blender` | FBX writer: built-in native, or blender (needs Blender installed). |
-| `spm_write_back` (default `false`) | `boolean` | With format spm: overwrite the original SpeedTree .spm the project was imported from (doc.source.spm.original) instead of writing a new .spm in out_dir. |
+| `spm_write_back` (default `false`) | `boolean` | With format spm: overwrite the original .spm the project was imported from (doc.source.spm.original) instead of writing a new .spm in out_dir. |
 
 ## Files and packs {#files}
 
@@ -315,12 +315,12 @@ Inspects a file without changing any project, like `askrgarden-cli import`: a me
 
 **Import a SpeedTree file (.spm / .stt)** · writes
 
-Converts a SpeedTree Modeler project (.spm) or template (.stt) into an editable AskrGarden graph, faithfully carrying its generators, materials, textures and embedded card meshes. Returns the converted project document and a report: mapped generators, skipped generators, warnings and approximations. The source file is not modified. With out, saves the converted .treegen.json (must be inside an allowed folder; an existing file is overwritten) and copies its referenced textures into &lt;out folder&gt;/&lt;name&gt;_textures/ and embedded card meshes into &lt;out folder&gt;/&lt;name&gt;_meshes/, so the saved project builds with its assets.
+Converts a SpeedTree Modeler project (.spm) or template (.stt) into an editable AskrGarden graph, faithfully carrying its generators, materials, textures and embedded card meshes. Returns the converted project document and a report: mapped generators, skipped generators, warnings and approximations. The source file is not modified. With out, saves the converted .askrgarden project (must be inside an allowed folder; an existing file is overwritten) and copies its referenced textures into &lt;out folder&gt;/&lt;name&gt;_textures/ and embedded card meshes into &lt;out folder&gt;/&lt;name&gt;_meshes/, so the saved project builds with its assets.
 
 | Argument | Type | What it does |
 | --- | --- | --- |
 | `path` (required) | `string` | SpeedTree file (.spm or .stt) to import, inside an allowed folder. |
-| `out` | `string` | Optional .treegen.json file to write the converted project to (must be writable). |
+| `out` | `string` | Optional .askrgarden file to write the converted project to (must be writable). |
 | `name` | `string` | Project display name (default: from the file). |
 | `scale` | `number` | Unit scale to meters (default 0.3048 for SpeedTree feet). |
 
@@ -349,7 +349,7 @@ Zips a project and every texture, manifest and mesh it references into one .tree
 
 | Argument | Type | What it does |
 | --- | --- | --- |
-| `path` (required) | `string` | Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
+| `path` (required) | `string` | Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the workspace root; an absolute path must be inside an allowed folder (see workspace_info). |
 | `out` | `string` | Output .treegenz (default beside the project). |
 
 ### `unpack_project` {#unpack_project}

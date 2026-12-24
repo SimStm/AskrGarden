@@ -24,17 +24,21 @@ Shader "AskrGarden/Vegetation"
 
         [Header(Leaves)]
         _Translucency("Light Through Leaves", Range(0, 2)) = 0
-        _TranslucencyColor("Translucency Color", Color) = (0.8, 1.0, 0.4, 1)
+        _TranslucencyColor("Translucency Color (without a map)", Color) = (0.8, 1.0, 0.4, 1)
+        [Toggle(_ASKR_THROUGH)] _TranslucencyMapOn("Use Translucency Map", Float) = 0
+        [NoScaleOffset] _TranslucencyMap("Translucency Color Map", 2D) = "white" {}
         _HueVariation("Color Variation (RGB) Amount (A)", Color) = (1.0, 0.6, 0.2, 0.0)
 
         [Header(Wind)]
         [Toggle(_ASKR_WIND)] _Wind("Wind", Float) = 1
-        _SwayAmp("Trunk Sway (degrees)", Range(0, 8)) = 3
-        _SwayFreq("Trunk Sway Frequency (Hz)", Range(0.05, 1)) = 0.25
-        _BranchAmp("Branch Bend (degrees)", Range(0, 25)) = 12
-        _BranchFreq("Branch Frequency (Hz)", Range(0.1, 2)) = 0.6
-        _FlutterAmp("Leaf Flutter (m)", Range(0, 0.1)) = 0.03
-        _FlutterFreq("Leaf Flutter Frequency (Hz)", Range(0.5, 6)) = 2.5
+        _SwayAmp("Trunk Sway (degrees)", Range(0, 30)) = 3
+        _SwayFreq("Trunk Sway Frequency (Hz)", Range(0.02, 3)) = 0.25
+        _BranchAmp("Branch Bend (degrees)", Range(0, 60)) = 12
+        _BranchFreq("Branch Frequency (Hz)", Range(0.02, 5)) = 0.6
+        _BranchIndependence("Branch Independence", Range(0, 1)) = 0.35
+        _FlutterAmp("Leaf Flutter (m)", Range(0, 0.3)) = 0.03
+        _FlutterFreq("Leaf Flutter Frequency (Hz)", Range(0.1, 12)) = 2.5
+        _LeafTwist("Leaf Swing (m)", Range(0, 0.3)) = 0
         _TreeHeight("Tree Height (m)", Float) = 10
         _WindDefaultStrength("Strength Without An AskrWind Component", Range(0, 1)) = 0.3
         _WindFadeStart("Fade Start Without A Component (m)", Float) = 60
@@ -84,6 +88,7 @@ Shader "AskrGarden/Vegetation"
 
             #pragma shader_feature_local_fragment _NORMALMAP
             #pragma shader_feature_local_fragment _ASKR_ORM
+            #pragma shader_feature_local_fragment _ASKR_THROUGH
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
@@ -149,7 +154,12 @@ Shader "AskrGarden/Vegetation"
                 Light mainLight = GetMainLight(inputData.shadowCoord, input.positionWS, inputData.shadowMask);
                 half back = saturate(dot(-normalWS, mainLight.direction));
                 half towards = pow(saturate(dot(inputData.viewDirectionWS, -mainLight.direction)), 4.0);
-                color.rgb += albedo * _TranslucencyColor.rgb * mainLight.color
+                #if defined(_ASKR_THROUGH)
+                    half3 through = SAMPLE_TEXTURE2D(_TranslucencyMap, sampler_TranslucencyMap, input.uv).rgb;
+                #else
+                    half3 through = albedo * _TranslucencyColor.rgb;
+                #endif
+                color.rgb += through * mainLight.color
                     * ((0.5 * back + 0.5 * towards) * _Translucency * occlusion
                         * mainLight.shadowAttenuation * mainLight.distanceAttenuation);
 

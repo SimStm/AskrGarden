@@ -79,6 +79,11 @@ the top gives a cone (a spruce); the reverse gives an open vase.
 
 ![Length of parent: falling curve, constant 0.5, rising curve](/images/renders/branch-length-curve.png)
 
+### Room around {#room}
+
+**Room around** leaves out branches that would run into another one: 0.1 keeps 10 cm between their barks. The thicker
+branch stays. To bring one back, choose it with the [Branch tool](./hand-editing).
+
 ## Thickness: the radius rule {#radius-rule}
 
 A **Radius rule** node after the branches rebuilds every radius from the tips down to the root with the pipe model:
@@ -92,5 +97,5 @@ the root flare.
 
 - Design from the outline inward: trunk height and bough length curve first, twigs and leaves last.
 - Keep **Grow on** at the newest level unless you want, for example, leaves on every level.
-- A stem cannot fork into several equal limbs yet (roadmap `stem-fork`). Wide, forking crowns use several branch
-  levels with few, long first limbs instead (see `english_oak` in the [species library](../guide/library)).
+- For wide, forking crowns use the `stem_fork` node, or several branch levels with few, long first limbs (see
+  `english_oak` in the [species library](../guide/library)).

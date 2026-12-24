@@ -79,6 +79,11 @@ topo dá um cone (um abeto); o inverso dá um vaso aberto.
 
 ![Comprimento do pai: curva descendente, fixo 0,5, curva ascendente](/images/renders/branch-length-curve.png)
 
+### Espaço em volta {#room}
+
+**Espaço em volta** tira galhos que entrariam em outro: 0,1 deixa 10 cm entre as cascas. O galho mais grosso fica. Para
+trazer um de volta, escolha-o com a [ferramenta Galho](./hand-editing).
+
 ## Espessura: a regra do raio {#radius-rule}
 
 Um node **Regra do raio** depois dos galhos refaz todos os raios das pontas até a raiz com o pipe model (modelo do
@@ -93,5 +98,5 @@ ponta e o alargamento da raiz.
 - Projete do contorno para dentro: primeiro a altura do tronco e a curva de comprimento dos galhos, por último os
   ramos finos e as folhas.
 - Deixe **Nascer em** no nível mais novo, a menos que você queira, por exemplo, folhas em todos os níveis.
-- Um caule ainda não consegue se bifurcar em vários ramos iguais (roadmap `stem-fork`). Copas largas e bifurcadas usam
-  vários níveis de galhos com poucos galhos primários longos (veja `english_oak` na [biblioteca de espécies](../guide/library)).
+- Para copas largas e bifurcadas, use o node `stem_fork`, ou vários níveis de galhos com poucos galhos primários longos
+  (veja `english_oak` na [biblioteca de espécies](../guide/library)).

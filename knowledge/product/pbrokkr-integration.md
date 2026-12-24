@@ -31,7 +31,7 @@ Nothing is installed and PBrokkR's files are never edited (`knowledge/rules/loca
 First hit wins; an explicit path that is wrong is reported as an error and never silently replaced by the next one.
 
 1. The **saved setting** `pbrgen` (key of the editor's `settings.json`, next to `library`): the dialog's "PBrokkR
-   folder" and Preferences > Files > "PBrokkR location". Empty means auto-detect.
+   folder" and Preferences > Forge apps. Empty means auto-detect.
 2. The environment variable **`TREEGEN_PBRGEN`**.
 3. The **Forge apps registry**: `<registry>/pbrokkr.json` (`%APPDATA%/SIMSDEV Forge/apps`), written by every
    PBrokkR 1.1.1+ run; skipped when the program it names is gone.

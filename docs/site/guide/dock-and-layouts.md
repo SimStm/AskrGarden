@@ -33,13 +33,14 @@ and bring it back from **View → Panels**.
 
 | Layout | Arrangement |
 | --- | --- |
-| **Default** | Preview \| Properties + Nodes \| Graph + Problems |
+| **Default** | Nodes + Scene \| Preview over Graph + Problems \| Properties |
+| **Large graph** | Preview \| Properties + Nodes \| Graph + Problems |
 | **Classic** | Nodes \| Graph \| Preview, over Properties + Problems |
 | **Big preview** | a large preview with the other panels around it |
 | **Side by side** | the graph and the preview in two columns |
 | **Four views** | four previews at once |
 
-**Reset to the default layout** puts everything back.
+**Reset to the default layout** puts everything back. Each [workspace](./editor-tour#workspaces) keeps its own layout.
 
 ## Your own layouts {#saved}
 

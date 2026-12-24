@@ -20,6 +20,7 @@ export default defineConfig({
     sidebar: [
       { slug: '' }, { slug: 'desktop' },
       group('Getting started', 'Primeiros passos', 'guide'),
+      group('Tutorials', 'Tutoriais', 'tutorials'),
       group('Building trees', 'Construindo árvores', 'building'),
       group('Export', 'Exportação', 'export'),
       group('Engines', 'Engines', 'engines'),

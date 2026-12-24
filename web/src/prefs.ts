@@ -2,11 +2,15 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 
+/** how the preview draws the surfaces: lit, or one part of the material at a time */
+export const RENDER_MODES = ["lit", "color", "normals", "ao", "uv", "parts"] as const;
+
 export const ViewportCfg = z.object({
   /** 0..n = mesh LOD, -1 = impostor */
   lod: z.number().int().min(-1).max(8).default(0),
   wireframe: z.boolean().default(false),
   skeleton: z.boolean().default(false),
+  mode: z.enum(RENDER_MODES).default("lit"),
   /** "" = shaded; r/g/b/a = one channel of the wind vertex data */
   channel: z.enum(["", "r", "g", "b", "a"]).default(""),
   view: z.enum(["persp", "front", "back", "left", "right", "top", "bottom"]).default("persp"),
@@ -22,10 +26,14 @@ export const ViewportCfg = z.object({
   /** degrees above the horizon, 5..85 */
   sunElevation: z.number().default(45),
   sunIntensity: z.number().default(2.8),
+  /** light an imported tree with the sun and sky of its .spm file (scene background) */
+  fileLight: z.boolean().default(true),
   /** degrees the wind blows towards, 0 = +Z, 90 = +X */
   windDir: z.number().default(30),
   /** 0..1 */
   windStrength: z.number().default(0.35),
+  /** 0 = steady, 1 = the wind drops to nothing between gusts */
+  windGust: z.number().default(0.5),
   /** animate the tree with the wind vertex data (off, or a debug channel, keeps it still) */
   wind: z.boolean().default(true),
   /** the 1.8 m human figure and the height ruler beside the tree */
@@ -45,7 +53,11 @@ const Prefs = z.object({
   theme: z.enum(["dark", "light", "system"]).default("dark"),
   accent: z.enum(["green", "blue", "amber", "violet"]).default("green"),
   density: z.enum(["comfortable", "compact"]).default("comfortable"),
-  /** the dock layout tree; checked by layout.ts */
+  /** the workspace on screen */
+  workspace: z.enum(["model", "materials", "wind"]).default("model"),
+  /** each workspace's dock layout tree; checked by layout.ts */
+  layouts: z.record(z.string(), z.unknown()).default({}),
+  /** the one layout of the versions before the workspaces: offered in View > Layout */
   layout: z.unknown().optional(),
   viewports: z.record(z.string(), ViewportCfg).default({}),
   graph: z
@@ -53,7 +65,7 @@ const Prefs = z.object({
       snap: z.boolean().default(true),
       minimap: z.boolean().default(true),
       /** the minimap folded to a small button (the user's last choice) */
-      minimapCollapsed: z.boolean().default(false),
+      minimapCollapsed: z.boolean().default(true),
       edges: z.enum(["bezier", "smoothstep", "straight"]).default("bezier"),
       animated: z.boolean().default(true),
       background: z.enum(["dots", "lines", "cross", "none"]).default("dots"),
@@ -90,6 +102,8 @@ const Prefs = z.object({
     })
     .prefault({}),
   recent: z.array(z.string()).max(12).default([]),
+  /** show the welcome window when the editor opens without a project */
+  welcome: z.boolean().default(true),
   autosave: z.boolean().default(false),
   confirmUnsaved: z.boolean().default(true),
   /** wait this long after the last edit before rebuilding (ms) */

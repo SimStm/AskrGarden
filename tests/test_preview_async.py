@@ -6,9 +6,10 @@ import os
 import shutil
 import threading
 
+import numpy as np
 import pytest
 
-from treegen import api, graph, project, server
+from treegen import api, graph, imageio, project, server
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SAMPLES = os.path.join(ROOT, "samples")
@@ -39,11 +40,32 @@ def test_preview_glb_is_deterministic_with_shared_cache():
 
 
 def test_textured_preview_glb_is_deterministic_with_encode_cache():
-    doc = project.load(os.path.join(SAMPLES, "broadleaf_textured.treegen.json"))
+    doc = project.load(os.path.join(SAMPLES, "broadleaf_textured.askrgarden"))
     cache = graph.Cache()
     a, _ = api.build_preview_glb(doc, base_dir=SAMPLES, cache=cache)
     b, _ = api.build_preview_glb(doc, base_dir=SAMPLES, cache=cache)
     assert a[:4] == b"glTF" and a == b
+
+
+def test_preview_carries_a_small_map_of_the_light_through_the_leaf(tmp_path):
+    pic = np.full((1024, 1024, 3), 90, np.uint8)
+    (tmp_path / "leaf.png").write_bytes(imageio.encode_png(pic))
+    doc = api.new_project("broadleaf")
+    leaf = next(n for n in doc["graph"]["nodes"] if n["id"] == "leaf_mat")
+    leaf["params"].update(base_color={"path": "leaf.png"}, translucency={"path": "leaf.png"})
+
+    def through(data):
+        size = int.from_bytes(data[12:16], "little")
+        doc, blob = json.loads(data[20:20 + size]), data[28 + size:]
+        found = [m["extras"]["treegen"]["through_texture"] for m in doc["materials"]
+                 if "through_texture" in m["extras"]["treegen"]]
+        views = [doc["bufferViews"][doc["images"][doc["textures"][i]["source"]]["bufferView"]] for i in found]
+        return [imageio.decode_png(blob[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]]) for v in views]
+
+    data, _ = api.build_preview_glb(doc, base_dir=str(tmp_path), cache=None, detail_scale=0.25)
+    assert [p.shape[:2] for p in through(data)] == [(512, 512)]
+    api.export(doc, "glb", str(tmp_path / "out"), base_dir=str(tmp_path))
+    assert through(next((tmp_path / "out").glob("*.glb")).read_bytes()) == []
 
 
 def test_preview_builds_cancels_running_for_same_client():

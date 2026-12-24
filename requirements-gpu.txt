@@ -1,0 +1,3 @@
+# What the app can do without: impostors drawn by the graphics card (treegen/gpu.py). The installers carry it.
+-r requirements.txt
+wgpu>=0.33

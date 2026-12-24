@@ -14,11 +14,10 @@ Mude a biblioteca em **Preferências → Arquivos → Pasta padrão das árvores
 
 ```text
 AskrGarden/
-  trees/<category>/<name>.treegen.json     bushes/<category>/…     grass/<category>/…
+  trees/<category>/<name>.askrgarden     bushes/<category>/…     grass/<category>/…
   textures/        shared texture sets and imported packs
   exports/<name>/  exports (the default destination)
   layouts/         saved window layouts
-  thumbnails/      one picture per saved tree (the gallery uses them)
   .cache/          caches (impostor bakes)
   .trash/          deleted trees
 ```
@@ -33,15 +32,15 @@ O primeiro **Salvar** de uma árvore nova (ou de um Exemplo, ou **Salvar como**)
 
 | Campo | Significado |
 | --- | --- |
-| **Nome** | o nome do arquivo, sem `.treegen.json` |
+| **Nome** | o nome do arquivo, sem `.askrgarden` |
 | **Tipo** | árvore, arbusto ou grama; deduzido da espécie e do nome, mude se precisar |
 | **Categoria** | escolha uma pasta existente ou digite uma nova (ela vira uma pasta, como em `trees/tropical/`) |
 
 O diálogo mostra o caminho resultante e pergunta antes de substituir um arquivo. **Outra pasta…** abre um diálogo de
 arquivo para salvar em qualquer lugar do seu computador. Depois disso, `Ctrl+S` grava direto no mesmo arquivo.
 
-Cada salvamento também grava uma pequena miniatura cerca de um segundo depois: dentro da biblioteca, em
-`thumbnails/`; fora dela, como `<nome>.treegen.png` ao lado do projeto.
+Cerca de um segundo depois de cada salvamento, o AskrGarden coloca uma pequena imagem da árvore dentro do próprio
+arquivo. A galeria usa essa imagem, e ela vai junto quando você copia ou envia o arquivo.
 
 ## Texturas ao salvar em outro lugar {#textures-move}
 
@@ -52,9 +51,12 @@ caminhos. O editor informa quantos arquivos foram copiados. Renomear, mover e du
 ## Abrir {#open}
 
 - `Ctrl+O`: a galeria ([Galeria e biblioteca de espécies](./library)).
-- `Ctrl+Shift+O` ou **Abrir do computador**: qualquer `.treegen.json`. Uma árvore aberta assim é salva de volta no
+- `Ctrl+Shift+O` ou **Abrir do computador**: qualquer `.askrgarden`. Uma árvore aberta assim é salva de volta no
   próprio arquivo.
+- Arquivos feitos antes da versão 1.6 terminam em `.treegen.json`. Eles abrem e salvam como antes; **Salvar como** usa a
+  extensão nova.
 - **Arquivo → Abrir recente**.
+- No Windows, com o instalador: dois cliques no arquivo no Explorer, que também mostra a imagem da árvore.
 - `?project=<caminho>` no endereço do editor abre um projeto diretamente.
 
 ![Abrir / Novo: a pasta Exemplos](/images/editor/gallery.png)
@@ -67,7 +69,7 @@ mudança, em um projeto que já tem arquivo.
 Um projeto referencia suas texturas; para enviá-lo a alguém, empacote-o:
 
 ```powershell
-.\askrgarden-cli.cmd pack my.treegen.json                 # grava my.treegenz: o projeto + todo arquivo que ele usa
+.\askrgarden-cli.cmd pack my.askrgarden                 # grava my.treegenz: o projeto + todo arquivo que ele usa
 .\askrgarden-cli.cmd unpack my.treegenz -o shared\my      # de volta para uma pasta
 ```
 

@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..bones import euler_xyz
 from ..mesh import Mesh, merge_by_material
 
 VERSION = 7400
@@ -258,15 +259,85 @@ def _geometry(gid: I64, name: str, parts: list[Mesh], wind: bool, card: bool = F
     return g
 
 
-def _model(mid: I64, name: str, kind: str) -> Node:
+def _model(mid: I64, name: str, kind: str, local: np.ndarray | None = None) -> Node:
     m = Node("Model", mid, _fbx_name(name, "Model"), kind)
     m.add("Version", I32(232))
-    _p70(m, [("DefaultAttributeIndex", "int", "Integer", "", I32(0)), ("InheritType", "enum", "", "", I32(1))])
+    rows = [("DefaultAttributeIndex", "int", "Integer", "", I32(0)), ("InheritType", "enum", "", "", I32(1))]
+    if local is not None:
+        rows += [("Lcl Translation", "Lcl Translation", "", "A", *(F64(v) for v in local[:3, 3])),
+                 ("Lcl Rotation", "Lcl Rotation", "", "A", *(F64(v) for v in euler_xyz(local[:3, :3])))]
+    _p70(m, rows)
     m.add("MultiLayer", I32(0))
     m.add("MultiTake", I32(0))
     m.add("Shading", True)
     m.add("Culling", "CullingOff")
     return m
+
+
+def _matrix(m: np.ndarray) -> np.ndarray:
+    return np.asarray(m, np.float64).T.ravel()
+
+
+class _Rig:
+    """The bones as ``LimbNode`` models, and one skin per geometry that follows them."""
+
+    def __init__(self, bones, ids: _Ids, objects: Node, link, counts: dict, root: I64):
+        self.bones, self.ids, self.objects, self.link, self.counts = bones, ids, objects, link, counts
+        self.world = bones.world()
+        self.models: list[I64] = []
+        self.posed: list[tuple[I64, np.ndarray]] = [(root, np.eye(4))]
+        for i, (name, local) in enumerate(zip(bones.names, bones.local())):
+            mid, aid = ids(), ids()
+            attr = Node("NodeAttribute", aid, _fbx_name(name, "NodeAttribute"), "LimbNode")
+            _p70(attr, [("Size", "double", "Number", "", F64(max(float(bones.radius[i]), 1e-3)))])
+            attr.add("TypeFlags", "Skeleton")
+            objects.children += [attr, _model(mid, name, "LimbNode", local)]
+            p = int(bones.parent[i])
+            link("OO", mid, root if p < 0 else self.models[p])
+            link("OO", aid, mid)
+            self.models.append(mid)
+            self.posed.append((mid, self.world[i]))
+        counts["Model"] += len(bones)
+        counts["NodeAttribute"] += len(bones)
+
+    def skin(self, gid: I64, mid: I64, parts: list[Mesh]) -> None:
+        both = [self.bones.weights(m) for m in parts]
+        joints, weights = (np.concatenate([b[k] for b in both]) for k in (0, 1))
+        sid = self.ids()
+        skin = Node("Deformer", sid, _fbx_name("", "Deformer"), "Skin")
+        skin.add("Version", I32(101))
+        skin.add("Link_DeformAcuracy", F64(50.0))
+        self.objects.children.append(skin)
+        self.link("OO", sid, gid)
+        self.counts["Deformer"] += 1
+        for i, model in enumerate(self.models):
+            who, slot = np.nonzero((joints == i) & (weights > 0))
+            cid = self.ids()
+            c = Node("Deformer", cid, _fbx_name("", "SubDeformer"), "Cluster")
+            c.add("Version", I32(100))
+            c.add("UserData", "", "")
+            if len(who):
+                c.add("Indexes", who.astype(np.int32))
+                c.add("Weights", weights[who, slot].astype(np.float64))
+            c.add("Transform", _matrix(np.linalg.inv(self.world[i])))
+            c.add("TransformLink", _matrix(self.world[i]))
+            self.objects.children.append(c)
+            self.link("OO", cid, sid)
+            self.link("OO", model, cid)
+            self.counts["Deformer"] += 1
+        self.posed.append((mid, np.eye(4)))
+
+    def pose(self) -> None:
+        pose = Node("Pose", self.ids(), _fbx_name("BindPose", "Pose"), "BindPose")
+        pose.add("Type", "BindPose")
+        pose.add("Version", I32(100))
+        pose.add("NbPoseNodes", I32(len(self.posed)))
+        for who, m in self.posed:
+            row = pose.add("PoseNode")
+            row.add("Node", who)
+            row.add("Matrix", _matrix(m))
+        self.objects.children.append(pose)
+        self.counts["Pose"] += 1
 
 
 def _material(mid: I64, mat) -> Node:
@@ -335,7 +406,8 @@ def fbx_bytes(result, tex) -> bytes:
     mat_ids: dict[str, I64] = {}
     imp = getattr(result, "impostor", None)
     card_materials = {imp.material().name} if imp is not None else set()
-    counts = {"Model": 1, "NodeAttribute": 1, "Geometry": 0, "Material": 0, "Texture": 0, "Video": 0}
+    counts = {"Model": 1, "NodeAttribute": 1, "Geometry": 0, "Material": 0, "Texture": 0, "Video": 0, "Deformer": 0, "Pose": 0}
+    rig = _Rig(result.bones, ids, objects, link, counts, root_id) if result.bones is not None else None
 
     def material_id(mat) -> I64:
         if mat.name in mat_ids:
@@ -377,6 +449,8 @@ def fbx_bytes(result, tex) -> bytes:
         link("OO", gid, mid)
         for m in parts:
             link("OO", material_id(m.material), mid)
+        if rig is not None:
+            rig.skin(gid, mid, parts)
         shadow = [m for m in merge_by_material(lod.shadow) if m.vertex_count] if lod.shadow else []
         if shadow:  # optional cheaper shadow caster, as in glTF: no wind data, not an LOD level
             sname = f"{result.name}_LOD{lod.index}_Shadow"
@@ -388,6 +462,8 @@ def fbx_bytes(result, tex) -> bytes:
             link("OO", sgid, smid)
             for m in shadow:
                 link("OO", material_id(m.material), smid)
+            if rig is not None:
+                rig.skin(sgid, smid, shadow)
 
     if imp is not None:
         # the octahedral card is the last LOD level: named <name>_LOD<n> (n = mesh LOD count) so Unity's importer
@@ -402,6 +478,9 @@ def fbx_bytes(result, tex) -> bytes:
         link("OO", gid, mid)
         link("OO", material_id(card.material), mid)
 
+    if rig is not None:
+        rig.pose()
+
     docs = Node("Documents")
     docs.add("Count", I32(1))
     doc = docs.add("Document", ids(), "", "Scene")
@@ -412,7 +491,7 @@ def fbx_bytes(result, tex) -> bytes:
     defs.add("Version", I32(100))
     defs.add("Count", I32(1 + sum(counts.values())))
     defs.add("ObjectType", "GlobalSettings").add("Count", I32(1))
-    for k in ("Model", "NodeAttribute", "Geometry", "Material", "Texture", "Video"):
+    for k in ("Model", "NodeAttribute", "Geometry", "Material", "Texture", "Video", "Deformer", "Pose"):
         if counts[k]:
             defs.add("ObjectType", k).add("Count", I32(counts[k]))
 

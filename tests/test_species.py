@@ -30,7 +30,7 @@ def test_library_size_and_categories():
         assert label["en"] and label["pt"], cat
     for sid, spec in species.SPECIES.items():
         assert spec["label"]["en"] and spec["label"]["pt"], sid
-        assert spec["bark"].startswith("bark_") and (spec["leaf"] is None or spec["leaf"].startswith("leaf_")), sid
+        assert spec["bark"].startswith("bark_") and (spec["leaf"] is None or spec["leaf"].startswith(("leaf_", *species.TWIGS))), sid
 
 
 def test_every_preset_has_a_category():
@@ -73,9 +73,9 @@ def test_textures_binding():
     doc = species.species_document("english_oak", textures_dir="../textures")
     nodes = {n["id"]: n["params"] for n in doc["graph"]["nodes"]}
     assert nodes["bark_mat"]["pbrgen_manifest"] == "../textures/bark_oak/bark_oak_manifest.json"
-    assert nodes["leaf_mat"]["base_color"] == {"path": "../textures/leaf_broad/leaf_broad_basecolor.png",
+    assert nodes["leaf_mat"]["base_color"] == {"path": "../textures/twig_oak/twig_oak_basecolor.png",
                                                "color_space": "srgb", "channel": "rgba"}
-    assert nodes["leaf_mat"]["normal"]["path"] == "../textures/leaf_broad/leaf_broad_normal.png"
+    assert nodes["leaf_mat"]["normal"]["path"] == "../textures/twig_oak/twig_oak_normal.png"
     assert nodes["leaf_mat"]["normal"]["normal_convention"] == "opengl"
     assert nodes["leaf_mat"]["alpha_mode"] == "mask" and nodes["leaf_mat"]["base_color_factor"] == [1, 1, 1, 1]
     assert api.validate(doc)["ok"]
@@ -91,18 +91,32 @@ def test_library_files_match_the_code():
     The "generator" line is left out: a release raises the version without rewriting the samples."""
     stamp = re.compile(r'"generator": "treegen [^"]*"')
     for sid, spec in species.SPECIES.items():
-        path = os.path.join(LIBRARY, spec["category"], f"{sid}.treegen.json")
+        path = os.path.join(LIBRARY, spec["category"], f"{sid}.askrgarden")
         assert os.path.isfile(path), path
         want = project.dumps(species.species_document(sid, textures_dir="../textures"))
         with open(path, encoding="utf-8") as f:
             got = f.read()
+        got = project.dumps(project.loads(got))  # the picture is left out too
         assert stamp.sub("", got) == stamp.sub("", want), f"{path} is stale: run scripts/make_library.py"
+
+
+def test_every_sample_and_preset_has_its_picture():
+    """Drawn by scripts/sample_pictures.py; without them the gallery draws dozens of trees when it opens."""
+    samples = os.path.dirname(LIBRARY)
+    for dirpath, _, names in os.walk(samples):
+        for name in names:
+            if name.endswith(".askrgarden"):
+                path = os.path.join(dirpath, name)
+                assert project.picture(path, project.load(path)), f"{path}: run scripts/sample_pictures.py"
+    for name in api.presets():
+        file = f"{name}-{project.content_key(api.new_project(name))}.png"
+        assert os.path.isfile(os.path.join(samples, "pictures", file)), f"{file}: run scripts/sample_pictures.py"
 
 
 def test_library_project_finds_its_textures():
     if not os.path.isdir(os.path.join(LIBRARY, "textures", "leaf_boxwood")):
         pytest.skip("library textures not generated")
-    path = os.path.join(LIBRARY, "shrub", "cone_topiary.treegen.json")
+    path = os.path.join(LIBRARY, "shrub", "cone_topiary.askrgarden")
     r = api.build(project.load(path), base_dir=os.path.dirname(path), lods=[0], cache=None)
     assert not [w for w in r.warnings if "not found" in w["message"]]
     mats = {m.material.name: m.material for m in r.lods[0].meshes}

@@ -12,3 +12,5 @@ tags: [agents, rules, determinism]
   state to decide geometry.
 - Do keep node ids stable; never renumber them on load or save.
 - Do bump the stream version in `treegen.rng` (and add a migration note) if a change must alter existing trees.
+- Impostor pictures are the one exception: the graphics card draws them when there is one, and cards round differently. Set
+  `TREEGEN_GPU=0` wherever bytes are compared or shipped (tests, samples, library).

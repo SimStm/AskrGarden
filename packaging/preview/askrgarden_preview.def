@@ -1,0 +1,4 @@
+LIBRARY askrgarden_preview
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow   PRIVATE

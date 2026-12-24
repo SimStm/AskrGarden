@@ -161,31 +161,31 @@ def test_catalog_tools_match_the_registry(env):
 
 def test_full_flow_new_edit_validate_build_preview_export(env, tools):
     c, work, lib, extra, outside = env
-    made = c.ok("new_project", path="trees/oak.treegen.json", preset="broadleaf", name="Test oak", seed=7)
-    assert made["path"] == "trees/oak.treegen.json" and made["validation"]["ok"] and made["seed"] == 7
-    assert (work / "trees" / "oak.treegen.json").is_file()
-    assert "already exists" in c.fail("new_project", path="trees/oak.treegen.json")
-    summary = c.ok("read_project", path="trees/oak.treegen.json")
+    made = c.ok("new_project", path="trees/oak.askrgarden", preset="broadleaf", name="Test oak", seed=7)
+    assert made["path"] == "trees/oak.askrgarden" and made["validation"]["ok"] and made["seed"] == 7
+    assert (work / "trees" / "oak.askrgarden").is_file()
+    assert "already exists" in c.fail("new_project", path="trees/oak.askrgarden")
+    summary = c.ok("read_project", path="trees/oak.askrgarden")
     assert {n["id"] for n in summary["nodes"]} >= {"trunk", "out"} and any("trunk.skeleton" in e for e in summary["edges"])
 
-    before = c.ok("build_project", path="trees/oak.treegen.json")
-    edit = c.ok("set_params", path="trees/oak.treegen.json", node="trunk", params={"length": {"value": 11.0, "variance": 0.5}})
+    before = c.ok("build_project", path="trees/oak.askrgarden")
+    edit = c.ok("set_params", path="trees/oak.askrgarden", node="trunk", params={"length": {"value": 11.0, "variance": 0.5}})
     assert edit["saved"] and edit["validation"]["ok"] and edit["set"]["length"]["value"] == 11.0
-    node = c.ok("read_project", path="trees/oak.treegen.json", node="trunk")["node"]
+    node = c.ok("read_project", path="trees/oak.askrgarden", node="trunk")["node"]
     assert node["params"]["length"]["value"] == 11.0 and node["effective_params"]["segments"] == 16
-    assert c.ok("validate_project", path="trees/oak.treegen.json")["ok"]
+    assert c.ok("validate_project", path="trees/oak.askrgarden")["ok"]
 
-    after = c.ok("build_project", path="trees/oak.treegen.json")
+    after = c.ok("build_project", path="trees/oak.askrgarden")
     assert after["height_m"] > before["height_m"] and after["lods"][0]["triangles"] > 0 and after["units"] == "meters"
     assert schema_errors(after, tools["build_project"]["outputSchema"]) == []
 
-    prev = c.call("render_preview", path="trees/oak.treegen.json", size=96, save_to="previews/oak.png")
+    prev = c.call("render_preview", path="trees/oak.askrgarden", size=96, save_to="previews/oak.png")
     assert not prev["isError"]
     img = next(x for x in prev["content"] if x["type"] == "image")
     png = base64.b64decode(img["data"])
     assert img["mimeType"] == "image/png" and png.startswith(b"\x89PNG") and (work / "previews" / "oak.png").read_bytes() == png
 
-    exp = c.ok("export_project", path="trees/oak.treegen.json", formats=["glb"])
+    exp = c.ok("export_project", path="trees/oak.askrgarden", formats=["glb"])
     assert exp["out_dir"] == "out/exports/oak" and schema_errors(exp, tools["export_project"]["outputSchema"]) == []
     glb = work / "out" / "exports" / "oak" / "Test oak.glb"
     glbs = [f for f in exp["files"] if f["path"].endswith(".glb")]
@@ -194,7 +194,7 @@ def test_full_flow_new_edit_validate_build_preview_export(env, tools):
     del glb
     # same bytes as the CLI
     out = work / "cli"
-    subprocess.run([sys.executable, "-m", "treegen", "export", str(work / "trees" / "oak.treegen.json"), "-f", "glb",
+    subprocess.run([sys.executable, "-m", "treegen", "export", str(work / "trees" / "oak.askrgarden"), "-f", "glb",
                     "-o", str(out)], cwd=str(work), env={**os.environ, "PYTHONPATH": ROOT}, check=True,
                    capture_output=True)
     assert (out / os.path.basename(glbs[0]["path"])).read_bytes() == (work / glbs[0]["path"]).read_bytes()
@@ -202,87 +202,87 @@ def test_full_flow_new_edit_validate_build_preview_export(env, tools):
 
 def test_edit_tools_check_before_writing(env):
     c, work, *_ = env
-    c.ok("new_project", path="edit.treegen.json", preset="broadleaf")
-    path = work / "edit.treegen.json"
+    c.ok("new_project", path="edit.askrgarden", preset="broadleaf")
+    path = work / "edit.askrgarden"
     saved = path.read_bytes()
-    assert "no param 'lenght'" in c.fail("set_params", path="edit.treegen.json", node="trunk", params={"lenght": 3})
-    assert "above the maximum" in c.fail("set_params", path="edit.treegen.json", node="trunk", params={"segments": 999})
-    assert "no node with id 'trunc'" in c.fail("set_params", path="edit.treegen.json", node="trunc", params={"x": 1})
-    assert "invalid arguments" in c.fail("set_params", path="edit.treegen.json", node="trunk")  # params missing
+    assert "no param 'lenght'" in c.fail("set_params", path="edit.askrgarden", node="trunk", params={"lenght": 3})
+    assert "above the maximum" in c.fail("set_params", path="edit.askrgarden", node="trunk", params={"segments": 999})
+    assert "no node with id 'trunc'" in c.fail("set_params", path="edit.askrgarden", node="trunc", params={"x": 1})
+    assert "invalid arguments" in c.fail("set_params", path="edit.askrgarden", node="trunk")  # params missing
     assert path.read_bytes() == saved
 
-    added = c.ok("add_node", path="edit.treegen.json", type="wobble", id="shake", params={"amount": 0.1})
+    added = c.ok("add_node", path="edit.askrgarden", type="wobble", id="shake", params={"amount": 0.1})
     assert added["node"] == "shake" and any(p["name"] == "skeleton" for p in added["inputs"])
     assert any(w["node"] == "shake" for w in added["validation"]["warnings"]) and added["validation"]["ok"]
-    assert "type mismatch" in c.fail("connect", path="edit.treegen.json", **{"from": "bark_mat.material", "to": "shake.skeleton"})
-    assert "has no input" in c.fail("connect", path="edit.treegen.json", **{"from": "trunk.skeleton", "to": "shake.nope"})
-    first = c.ok("connect", path="edit.treegen.json", **{"from": "trunk.skeleton", "to": "shake.skeleton"})
+    assert "type mismatch" in c.fail("connect", path="edit.askrgarden", **{"from": "bark_mat.material", "to": "shake.skeleton"})
+    assert "has no input" in c.fail("connect", path="edit.askrgarden", **{"from": "trunk.skeleton", "to": "shake.nope"})
+    first = c.ok("connect", path="edit.askrgarden", **{"from": "trunk.skeleton", "to": "shake.skeleton"})
     assert first["connected"] == "trunk.skeleton -> shake.skeleton"
-    assert "takes one connection" in c.fail("connect", path="edit.treegen.json",
+    assert "takes one connection" in c.fail("connect", path="edit.askrgarden",
                                             **{"from": "boughs.skeleton", "to": "shake.skeleton"})
-    swapped = c.ok("connect", path="edit.treegen.json", replace=True,
+    swapped = c.ok("connect", path="edit.askrgarden", replace=True,
                    **{"from": "boughs.skeleton", "to": "shake.skeleton"})
     assert swapped["replaced"] == ["trunk.skeleton"]
-    assert c.ok("disconnect", path="edit.treegen.json", to="shake.skeleton")["removed"] == ["boughs.skeleton -> shake.skeleton"]
-    gone = c.ok("remove_node", path="edit.treegen.json", node="shake")
+    assert c.ok("disconnect", path="edit.askrgarden", to="shake.skeleton")["removed"] == ["boughs.skeleton -> shake.skeleton"]
+    gone = c.ok("remove_node", path="edit.askrgarden", node="shake")
     assert gone["removed_node"] == "shake" and gone["validation"]["ok"]
-    assert "force" in c.fail("remove_node", path="edit.treegen.json", node="out")
-    s = c.ok("set_project_settings", path="edit.treegen.json", name="Renamed", seed=3, export={"default_format": "obj"})
+    assert "force" in c.fail("remove_node", path="edit.askrgarden", node="out")
+    s = c.ok("set_project_settings", path="edit.askrgarden", name="Renamed", seed=3, export={"default_format": "obj"})
     assert s["name"] == "Renamed" and s["seed"] == 3
-    doc = c.ok("read_project", path="edit.treegen.json", view="full")["document"]
+    doc = c.ok("read_project", path="edit.askrgarden", view="full")["document"]
     assert doc["name"] == "Renamed" and doc["seed"] == 3 and doc["export"]["default_format"] == "obj"
 
 
 def test_object_params_merge_and_null_resets(env):
     c = env[0]
-    c.ok("new_project", path="obj.treegen.json")
-    c.ok("set_params", path="obj.treegen.json", node="out", params={"impostor": {"enabled": True, "grid": 6}})
-    out = c.ok("read_project", path="obj.treegen.json", node="out")["node"]
+    c.ok("new_project", path="obj.askrgarden")
+    c.ok("set_params", path="obj.askrgarden", node="out", params={"impostor": {"enabled": True, "grid": 6}})
+    out = c.ok("read_project", path="obj.askrgarden", node="out")["node"]
     assert out["params"]["impostor"]["grid"] == 6 and out["params"]["impostor"]["enabled"] is True
-    bad = c.ok("set_params", path="obj.treegen.json", node="out", params={"impostor": {"grid": 7}})
+    bad = c.ok("set_params", path="obj.askrgarden", node="out", params={"impostor": {"grid": 7}})
     assert not bad["validation"]["ok"] and "grid" in bad["validation"]["errors"][0]["message"]
-    fixed = c.ok("set_params", path="obj.treegen.json", node="out", params={"impostor": None})
+    fixed = c.ok("set_params", path="obj.askrgarden", node="out", params={"impostor": None})
     assert fixed["reset_to_default"] == ["impostor"] and fixed["validation"]["ok"]
 
 
 def test_apply_patch(env):
     c, work, *_ = env
-    c.ok("new_project", path="patch.treegen.json")
-    r = c.ok("apply_patch", path="patch.treegen.json", operations=[
+    c.ok("new_project", path="patch.askrgarden")
+    r = c.ok("apply_patch", path="patch.askrgarden", operations=[
         {"op": "test", "path": "/graph/nodes/0/id", "value": "trunk"},
         {"op": "replace", "path": "/seed", "value": 42},
         {"op": "add", "path": "/graph/nodes/-", "value": {"id": "extra", "type": "wobble", "params": {}}}])
     assert r["saved"] and r["operations"] == 3
-    assert json.loads((work / "patch.treegen.json").read_text())["seed"] == 42
-    before = (work / "patch.treegen.json").read_bytes()
-    assert "test failed" in c.fail("apply_patch", path="patch.treegen.json", operations=[
+    assert json.loads((work / "patch.askrgarden").read_text())["seed"] == 42
+    before = (work / "patch.askrgarden").read_bytes()
+    assert "test failed" in c.fail("apply_patch", path="patch.askrgarden", operations=[
         {"op": "replace", "path": "/seed", "value": 1}, {"op": "test", "path": "/seed", "value": 2}])
-    assert "nothing at" in c.fail("apply_patch", path="patch.treegen.json",
+    assert "nothing at" in c.fail("apply_patch", path="patch.askrgarden",
                                   operations=[{"op": "remove", "path": "/graph/nodes/99"}])
-    assert "not a treegen project" in c.fail("apply_patch", path="patch.treegen.json",
+    assert "not a treegen project" in c.fail("apply_patch", path="patch.askrgarden",
                                              operations=[{"op": "replace", "path": "/graph", "value": 5}])
-    dry = c.ok("apply_patch", path="patch.treegen.json", dry_run=True,
+    dry = c.ok("apply_patch", path="patch.askrgarden", dry_run=True,
                operations=[{"op": "replace", "path": "/seed", "value": 5}])
     assert dry["saved"] is False
-    assert (work / "patch.treegen.json").read_bytes() == before
+    assert (work / "patch.askrgarden").read_bytes() == before
 
 
 def test_paths_outside_the_roots_are_refused(env):
     c, work, lib, extra, outside = env
-    (outside / "secret.treegen.json").write_text("{}")
-    for tool, args in (("read_project", {"path": str(outside / "secret.treegen.json")}),
-                       ("new_project", {"path": str(outside / "new.treegen.json")}),
-                       ("new_project", {"path": "../outside/new.treegen.json"}),
-                       ("export_project", {"path": "trees/oak.treegen.json", "out_dir": str(outside / "o")}),
-                       ("render_preview", {"path": "trees/oak.treegen.json", "save_to": str(outside / "p.png")}),
+    (outside / "secret.askrgarden").write_text("{}")
+    for tool, args in (("read_project", {"path": str(outside / "secret.askrgarden")}),
+                       ("new_project", {"path": str(outside / "new.askrgarden")}),
+                       ("new_project", {"path": "../outside/new.askrgarden"}),
+                       ("export_project", {"path": "trees/oak.askrgarden", "out_dir": str(outside / "o")}),
+                       ("render_preview", {"path": "trees/oak.askrgarden", "save_to": str(outside / "p.png")}),
                        ("import_info", {"path": str(outside / "m.glb")}),
                        ("pack_textures", {"manifest": str(outside / "x_manifest.json")})):
         msg = c.fail(tool, **args)
         assert "outside the allowed folders" in msg, (tool, msg)
-    assert not (outside / "new.treegen.json").exists()
+    assert not (outside / "new.askrgarden").exists()
     # the library and --allow folders are fine
-    assert c.ok("new_project", path=str(extra / "a.treegen.json"))["validation"]["ok"]
-    assert c.ok("new_project", path=str(lib / "trees" / "b.treegen.json"))["validation"]["ok"]
+    assert c.ok("new_project", path=str(extra / "a.askrgarden"))["validation"]["ok"]
+    assert c.ok("new_project", path=str(lib / "trees" / "b.askrgarden"))["validation"]["ok"]
     listed = c.ok("list_library")
     assert [p["name"] for p in listed["projects"]] == ["Broadleaf"] and listed["total"] == 1
     assert c.ok("list_library", query="nothing-like-this")["total"] == 0
@@ -292,13 +292,13 @@ def test_paths_outside_the_roots_are_refused(env):
 
 def test_project_with_texture_outside_the_roots_is_refused(env):
     c, work, lib, extra, outside = env
-    c.ok("new_project", path="tex.treegen.json")
-    r = c.ok("apply_patch", path="tex.treegen.json", operations=[
+    c.ok("new_project", path="tex.askrgarden")
+    r = c.ok("apply_patch", path="tex.askrgarden", operations=[
         {"op": "replace", "path": "/graph/nodes/0/params/length", "value": 5}])
     assert r["saved"]
-    doc = json.loads((work / "tex.treegen.json").read_text())
+    doc = json.loads((work / "tex.askrgarden").read_text())
     mat = next(n for n in doc["graph"]["nodes"] if n["type"] == "pbr_material")
-    r = c.call("apply_patch", path="tex.treegen.json", operations=[{"op": "add", "path": f"/graph/nodes/{doc['graph']['nodes'].index(mat)}/params/base_color",
+    r = c.call("apply_patch", path="tex.askrgarden", operations=[{"op": "add", "path": f"/graph/nodes/{doc['graph']['nodes'].index(mat)}/params/base_color",
                                                                    "value": {"path": "../outside/bark.png"}}])
     assert r["isError"] and "outside the allowed folders" in r["content"][0]["text"]
 
@@ -310,19 +310,19 @@ def test_samples_and_copy(env):
     src = samples["projects"][0]["path"]
     assert "read-only" in c.fail("new_project", path=src, overwrite=True)
     assert "outside the allowed folders" in c.fail("set_params", path=src, node="trunk", params={"segments": 8})
-    copy = c.ok("save_project", path="mine/textured.treegen.json", copy_from=src)
+    copy = c.ok("save_project", path="mine/textured.askrgarden", copy_from=src)
     assert copy["validation"]["ok"] and any("rewritten" in n for n in copy["notes"])
     assert not any("not found" in n for n in copy["notes"])
-    built = c.ok("build_project", path="mine/textured.treegen.json")
+    built = c.ok("build_project", path="mine/textured.askrgarden")
     assert built["height_m"] > 1
-    assert "exactly one" in c.fail("save_project", path="mine/x.treegen.json")
-    assert "already exists" in c.fail("save_project", path="mine/textured.treegen.json", copy_from=src)
-    doc = c.ok("read_project", path="mine/textured.treegen.json", view="full")["document"]
+    assert "exactly one" in c.fail("save_project", path="mine/x.askrgarden")
+    assert "already exists" in c.fail("save_project", path="mine/textured.askrgarden", copy_from=src)
+    doc = c.ok("read_project", path="mine/textured.askrgarden", view="full")["document"]
     doc["name"] = "inline"
-    assert c.ok("save_project", path="mine/inline.treegen.json", doc=doc)["validation"]["ok"]
+    assert c.ok("save_project", path="mine/inline.askrgarden", doc=doc)["validation"]["ok"]
     bad = dict(doc, graph={"nodes": [], "edges": []})
-    assert "tree_output" in c.fail("save_project", path="mine/bad.treegen.json", doc=bad)
-    assert not (work / "mine" / "bad.treegen.json").exists()
+    assert "tree_output" in c.fail("save_project", path="mine/bad.askrgarden", doc=bad)
+    assert not (work / "mine" / "bad.askrgarden").exists()
 
 
 def test_import_and_pack_tools(env):
@@ -350,7 +350,7 @@ def test_resources_and_prompts(env):
     assert c.request("resources/read", {"uri": "treegen://samples/../secrets"})["error"]["code"] == -32602
     assert c.request("resources/templates/list")["result"]["resourceTemplates"][0]["uriTemplate"].startswith("treegen://")
     p = c.request("prompts/get", {"name": "build_tree_from_description",
-                                  "arguments": {"description": "a tall oak", "path": "oak.treegen.json"}})["result"]
+                                  "arguments": {"description": "a tall oak", "path": "oak.askrgarden"}})["result"]
     assert "a tall oak" in p["messages"][0]["content"]["text"]
     assert len(c.request("prompts/list")["result"]["prompts"]) == 2
 
@@ -361,19 +361,19 @@ def test_invalid_calls(env):
     assert err["code"] == -32602 and "Unknown tool" in err["message"]
     assert c.request("tools/call", {"arguments": {}})["error"]["code"] == -32602
     assert c.request("tools/call", {"name": "list_nodes", "arguments": []})["error"]["code"] == -32602
-    msg = c.fail("new_project", path="a.treegen.json", preset=5, bogus=1)
+    msg = c.fail("new_project", path="a.askrgarden", preset=5, bogus=1)
     assert "preset" in msg and "bogus" in msg
-    assert "unknown preset" in c.fail("new_project", path="zz.treegen.json", preset="no_such_tree")
-    assert ".treegen.json" in c.fail("new_project", path="zz.json")
-    assert "not found" in c.fail("read_project", path="missing.treegen.json")
-    (env[1] / "broken.treegen.json").write_text("{nope")
-    assert "not a usable treegen project" in c.fail("read_project", path="broken.treegen.json")
-    assert c.ok("validate_project", path="trees/oak.treegen.json")["ok"] is True
-    (env[1] / "half.treegen.json").write_text(json.dumps({"format": "treegen", "schema_version": 1, "graph": {
+    assert "unknown preset" in c.fail("new_project", path="zz.askrgarden", preset="no_such_tree")
+    assert ".askrgarden" in c.fail("new_project", path="zz.json")
+    assert "not found" in c.fail("read_project", path="missing.askrgarden")
+    (env[1] / "broken.askrgarden").write_text("{nope")
+    assert "not a usable treegen project" in c.fail("read_project", path="broken.askrgarden")
+    assert c.ok("validate_project", path="trees/oak.askrgarden")["ok"] is True
+    (env[1] / "half.askrgarden").write_text(json.dumps({"format": "treegen", "schema_version": 1, "graph": {
         "nodes": [{"id": "out", "type": "tree_output", "params": {}}], "edges": []}}))
-    v = c.ok("validate_project", path="half.treegen.json")
+    v = c.ok("validate_project", path="half.askrgarden")
     assert v["ok"] is False and v["errors"][0]["node"] == "out"
-    assert "blocking validation errors" in c.fail("build_project", path="half.treegen.json")
+    assert "blocking validation errors" in c.fail("build_project", path="half.askrgarden")
 
 
 def test_schema_checker_unit():
@@ -440,12 +440,12 @@ def test_import_speedtree_tool(env, tools):
     assert schema_errors(r, tools["import_speedtree"]["outputSchema"]) == []
     assert r["report"]["format"] == "speedtree" and r["report"]["generators"]
     assert r["doc"]["format"] == "treegen" and r["saved"] is None
-    saved = c.ok("import_speedtree", path="simple.spm", out="imported.treegen.json", name="Imported", scale=1.0)
-    assert saved["saved"] == "imported.treegen.json" and saved["doc"]["format"] == "treegen"
-    assert (work / "imported.treegen.json").is_file()
-    summary = c.ok("read_project", path="imported.treegen.json")
+    saved = c.ok("import_speedtree", path="simple.spm", out="imported.askrgarden", name="Imported", scale=1.0)
+    assert saved["saved"] == "imported.askrgarden" and saved["doc"]["format"] == "treegen"
+    assert (work / "imported.askrgarden").is_file()
+    summary = c.ok("read_project", path="imported.askrgarden")
     assert summary["name"]
-    assert c.ok("validate_project", path="imported.treegen.json")["ok"] is True
+    assert c.ok("validate_project", path="imported.askrgarden")["ok"] is True
     (work / "broken.spm").write_bytes(b"not a speedtree file")
     assert "import failed" in c.fail("import_speedtree", path="broken.spm")
     assert "outside the allowed folders" in c.fail("import_speedtree", path=str(outside / "x.spm"))
@@ -479,24 +479,24 @@ def test_import_speedtree_with_out_copies_its_textures(env):
     (work / "Bark").mkdir(exist_ok=True)
     (work / "Bark" / "bark.png").write_bytes(b"\x89PNG\r\n\x1a\n")
     (work / "textured_import.spm").write_bytes(gzip.compress(SPEEDTREE_TEXTURED_SPM.encode("utf-8")))
-    saved = c.ok("import_speedtree", path="textured_import.spm", out="assets_import/oak.treegen.json", name="Tex Oak")
-    project_file = work / "assets_import" / "oak.treegen.json"
-    assert saved["saved"] == "assets_import/oak.treegen.json" and project_file.is_file()
+    saved = c.ok("import_speedtree", path="textured_import.spm", out="assets_import/oak.askrgarden", name="Tex Oak")
+    project_file = work / "assets_import" / "oak.askrgarden"
+    assert saved["saved"] == "assets_import/oak.askrgarden" and project_file.is_file()
     copied = list((work / "assets_import" / "Tex Oak_textures").rglob("*.png"))
     assert copied and copied[0].name == "bark.png"
     mat = next(n for n in saved["doc"]["graph"]["nodes"] if n["type"] == "pbr_material")
     rel = mat["params"]["base_color"]["path"]
     assert not os.path.isabs(rel) and (project_file.parent / rel).is_file()
-    assert c.ok("validate_project", path="assets_import/oak.treegen.json")["ok"] is True
+    assert c.ok("validate_project", path="assets_import/oak.askrgarden")["ok"] is True
 
 
 def test_export_project_spm_on_preset_and_imported_project(env, tools):
     c, work, lib, extra, outside = env
-    c.ok("new_project", path="spm_preset.treegen.json", preset="broadleaf")
-    r = c.ok("export_project", path="spm_preset.treegen.json", formats=["spm"], out_dir="out/spm_only")
+    c.ok("new_project", path="spm_preset.askrgarden", preset="broadleaf")
+    r = c.ok("export_project", path="spm_preset.askrgarden", formats=["spm"], out_dir="out/spm_only")
     assert schema_errors(r, tools["export_project"]["outputSchema"]) == []
     assert r["formats"] == ["spm"] and r["lod0_triangles"] == 0 and r["stats"] == {}
-    assert r["spm"]["mode"] == "new" and any("experimental" in w["message"] for w in r["warnings"])
+    assert r["spm"]["mode"] == "new" and any("its own draws" in w["message"] for w in r["warnings"])
     assert [f["path"] for f in r["files"]] == ["out/spm_only/broadleaf.spm"]
     spm_out = work / "out" / "spm_only" / "broadleaf.spm"
     assert spm_out.is_file() and spm_out.stat().st_size == r["files"][0]["bytes"] and spm_out.read_bytes()[:2] == b"\x1f\x8b"
@@ -505,8 +505,8 @@ def test_export_project_spm_on_preset_and_imported_project(env, tools):
     src = work / "import_for_spm.spm"
     src.write_bytes(gzip.compress(SPEEDTREE_SPM.encode("utf-8")))
     before = src.read_bytes()
-    c.ok("import_speedtree", path="import_for_spm.spm", out="spm_import/project.treegen.json", name="Imported Spm")
-    r2 = c.ok("export_project", path="spm_import/project.treegen.json", formats=["spm"], out_dir="out/spm_patch")
+    c.ok("import_speedtree", path="import_for_spm.spm", out="spm_import/project.askrgarden", name="Imported Spm")
+    r2 = c.ok("export_project", path="spm_import/project.askrgarden", formats=["spm"], out_dir="out/spm_patch")
     assert schema_errors(r2, tools["export_project"]["outputSchema"]) == []
     assert r2["spm"]["mode"] == "patch" and r2["files"][0]["path"] == "out/spm_patch/imported_spm.spm"
     assert os.path.normcase(os.path.abspath(r2["spm"]["out"])) == os.path.normcase(
@@ -514,17 +514,17 @@ def test_export_project_spm_on_preset_and_imported_project(env, tools):
     assert src.read_bytes() == before
 
     # spm_write_back needs a source original and the original must be inside the workspace roots
-    r3 = c.ok("export_project", path="spm_import/project.treegen.json", formats=["spm"], spm_write_back=True)
+    r3 = c.ok("export_project", path="spm_import/project.askrgarden", formats=["spm"], spm_write_back=True)
     assert schema_errors(r3, tools["export_project"]["outputSchema"]) == []
     assert r3["spm"]["mode"] == "patch"
     assert os.path.normcase(os.path.abspath(r3["spm"]["out"])) == os.path.normcase(str(src.resolve()))
-    assert "source.spm.original" in c.fail("export_project", path="spm_preset.treegen.json", formats=["spm"],
+    assert "source.spm.original" in c.fail("export_project", path="spm_preset.askrgarden", formats=["spm"],
                                            spm_write_back=True)
-    doc = c.ok("read_project", path="spm_import/project.treegen.json", view="full")["document"]
+    doc = c.ok("read_project", path="spm_import/project.askrgarden", view="full")["document"]
     doc["source"]["spm"]["original"] = str(outside / "outside_original.spm")
     (outside / "outside_original.spm").write_bytes(gzip.compress(SPEEDTREE_SPM.encode("utf-8")))
-    c.ok("save_project", path="spm_import/outside.treegen.json", doc=doc, overwrite=True)
-    assert "outside the allowed folders" in c.fail("export_project", path="spm_import/outside.treegen.json",
+    c.ok("save_project", path="spm_import/outside.askrgarden", doc=doc, overwrite=True)
+    assert "outside the allowed folders" in c.fail("export_project", path="spm_import/outside.askrgarden",
                                                     formats=["spm"], spm_write_back=True)
-    assert "spm_write_back needs format" in c.fail("export_project", path="spm_import/project.treegen.json",
+    assert "spm_write_back needs format" in c.fail("export_project", path="spm_import/project.askrgarden",
                                                    formats=["glb"], spm_write_back=True)

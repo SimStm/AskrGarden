@@ -1,15 +1,15 @@
-"""Write AskrGarden trees back to SpeedTree Modeler ``.spm`` files.
+"""Write AskrGarden trees as ``.spm`` files.
 
 Two modes:
 
-- ``patch(doc, out_path)``: rewrite an imported SpeedTree project, updating only the SpeedTree properties that the
+- ``patch(doc, out_path)``: rewrite an imported ``.spm`` project, updating only the properties that the
   importer recorded under ``doc["source"]["spm"]["generators"][guid]["bindings"]``. Everything else in the original
   XML (assets, cached nodes, links, extra properties, forces, statistics) is kept as-is.
-- ``synthesize(doc, out_path)``: build a new, minimal SpeedTree project from any AskrGarden document (a ``Tree``
+- ``synthesize(doc, out_path)``: build a new, minimal ``.spm`` project from any AskrGarden document (a ``Tree``
   generator, one ``Branch`` generator per trunk/branches node, ``Leaf Mesh``/``Frond``/``Fin``/``Decal``/``Cap``/
   ``Knot`` generators, ``Material_v8`` assets without textures, explicit ``Links`` and deterministic GUIDs).
 
-Observed file layout (SpeedTree Modeler 10.2.1 samples and templates): gzip-compressed UTF-8 XML with the
+File layout: gzip-compressed UTF-8 XML with the
 declaration ``<?xml version="1.0" encoding="UTF-8" standalone="no"?>``. Generators live in ``<Generators>`` as
 ``<Generator Type="...">`` with children ``Level``, ``Name``, ``GUID``, ``Hidden``, ``Extra`` and ``Properties``.
 Plain values are ``<Property><Name/><Value/></Property>``; numeric values with variance/curves are
@@ -17,8 +17,8 @@ Plain values are ``<Property><Name/><Value/></Property>``; numeric values with v
 ``ForceBehaviorID``, ``Relative``, ``CompoundParentSpline`` and (optionally) ``ProfileSpline``. Generator GUIDs and
 link GUIDs are base64 of 16 bytes.
 
-Nothing here was verified by opening the result in a licensed SpeedTree Modeler: the synthesized projects are
-marked experimental in their report, and patched files are semantically intact XML but re-serialized by
+What a file must have to be opened: knowledge/product/spm-export.md.
+Patched files are semantically intact XML but re-serialized by
 ``xml.etree.ElementTree`` (empty elements become ``<Tag />`` and indentation may differ where new elements were
 added). Reading is tolerant like ``treegen.spm.load``: gzip or plain XML, UTF-8 with or without BOM.
 """
@@ -34,11 +34,16 @@ import re
 import xml.etree.ElementTree as ET
 import zlib
 
-DEFAULT_SCALE = 0.3048  # SpeedTree feet -> AskrGarden meters (same default as treegen.spm)
-DEFAULT_XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8" standalone="no"?>'
-EXPERIMENTAL_WARNING = "experimental: not verified in licensed SpeedTree"
+import numpy as np
 
-# SpeedTree Generation:Mode values observed in the installed templates/samples (Mode=3 with Absolute:Number is how
+from .imageio import linear_to_srgb
+from .spm import GRAVITY_DEGREES, PARENT_RADIUS
+
+DEFAULT_SCALE = 0.3048  # file feet -> AskrGarden meters (same default as treegen.spm)
+DEFAULT_XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8" standalone="no"?>'
+EXPERIMENTAL_WARNING = "the program that opens the file grows the tree again with its own draws: same recipe, not the same branches"
+
+# Generation:Mode values of the format (Mode=3 with Absolute:Number is how
 # Grass, Several and Trunk templates ask for an absolute count; Mode=0 is Classic (one per parent); Mode=1 is
 # Proportional (Proportional:Number per parent unit); Mode=4 is Absolute Steps).
 MODE_CLASSIC = 0
@@ -49,15 +54,15 @@ _XML_DECL_RE = re.compile(r"^\s*(<\?xml[^>]*\?>)")
 _INT_TEXT_RE = re.compile(r"^[+-]?\d+$")
 _FLOAT_TEXT_RE = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$")
 
-# Params of AskrGarden nodes that have no SpeedTree property in the synthesized (approximate) mapping.
-_BRANCH_UNMAPPED = ("placement", "per_whorl", "position_jitter", "roll_jitter", "tip_radius_ratio", "up_bend",
+# Params of AskrGarden nodes that have no .spm property in the synthesized (approximate) mapping.
+_BRANCH_UNMAPPED = ("placement", "per_whorl", "position_jitter", "roll_jitter", "tip_radius_ratio",
                     "wobble", "wobble_frequency", "segments", "min_radius", "split_tip", "seed_offset")
 _TRUNK_UNMAPPED = ("segments", "wobble", "wobble_frequency", "flare", "flare_height", "spread", "spread_angle",
                    "lean_direction", "seed_offset")
 
 
 class SpmWriteError(ValueError):
-    """Raised when a SpeedTree file cannot be read, patched or written."""
+    """Raised when a .spm file cannot be read, patched or written."""
 
 
 # ---- XML helpers ---------------------------------------------------------------------------------------------------
@@ -70,7 +75,7 @@ def _read_spm_text(path) -> tuple[str, bool, str | None]:
         with open(path_str, "rb") as fh:
             raw = fh.read()
     except OSError as e:
-        raise SpmWriteError(f"cannot read SpeedTree file {path_str}: {e}") from e
+        raise SpmWriteError(f"cannot read the .spm file {path_str}: {e}") from e
     if not raw:
         raise SpmWriteError(f"{path_str}: empty file")
     gz = raw[:2] == b"\x1f\x8b"
@@ -90,7 +95,7 @@ def _read_spm_text(path) -> tuple[str, bool, str | None]:
             text = data.decode("utf-8-sig")
             gz = True
         except (OSError, EOFError, zlib.error, UnicodeDecodeError):
-            raise SpmWriteError(f"{path_str}: not a SpeedTree file (not gzip-compressed XML)") from e
+            raise SpmWriteError(f"{path_str}: not a .spm file (not gzip-compressed XML)") from e
     m = _XML_DECL_RE.match(text)
     return text, gz, (m.group(1) if m else None)
 
@@ -102,7 +107,7 @@ def _parse_root(text: str, path_str: str) -> ET.Element:
     except ET.ParseError as e:
         raise SpmWriteError(f"{path_str}: not valid XML: {e}") from e
     if root.tag != "SpeedTree":
-        raise SpmWriteError(f"{path_str}: not a SpeedTree file: root element is <{root.tag}>, expected <SpeedTree>")
+        raise SpmWriteError(f"{path_str}: not a .spm file: root element is <{root.tag}>, expected <SpeedTree>")
     return root
 
 
@@ -148,7 +153,7 @@ def _same_path(a: str, b: str) -> bool:
 
 
 def _format_number(value) -> str:
-    """Compact text for a SpeedTree numeric/boolean value (booleans as true/false, no trailing .0)."""
+    """Compact text for a .spm numeric/boolean value (booleans as true/false, no trailing .0)."""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int):
@@ -418,6 +423,25 @@ def _append_property(props: ET.Element, name: str, value_text: str) -> None:
     _append_styled(props, child)
 
 
+def _keep_files(root: ET.Element, old_dir: str, new_dir: str) -> None:
+    """Point relative file names (textures, meshes) at the same files from the folder of the copy."""
+    if _same_path(old_dir, new_dir):
+        return
+    for elem in root.iter():
+        text = (elem.text or "").strip()
+        if elem.tag not in ("TexFilename", "Filename", "Value") or not text or os.path.isabs(text):
+            continue
+        if elem.tag == "Value" and not re.search(r"\.\w{3,4}$", text):
+            continue
+        found = os.path.normpath(os.path.join(old_dir, text))
+        if not os.path.isfile(found):
+            continue
+        try:
+            elem.text = os.path.relpath(found, new_dir).replace("\\", "/")
+        except ValueError:  # another drive
+            elem.text = found.replace("\\", "/")
+
+
 def patch(doc, out_path, original=None, allow_overwrite=False) -> dict:
     """Patch the original ``.spm``/``.stt`` using the bindings recorded on import and write ``out_path``.
 
@@ -443,23 +467,23 @@ def patch(doc, out_path, original=None, allow_overwrite=False) -> dict:
 
     orig_path = original if original is not None else spm_meta.get("original")
     if not isinstance(orig_path, (str, os.PathLike)) or not os.fspath(orig_path).strip():
-        raise SpmWriteError("cannot write back: the original SpeedTree file is missing "
+        raise SpmWriteError("cannot write back: the original .spm file is missing "
                             "(doc.source.spm.original); export a new .spm instead (webp/spm synthesize)")
     orig_str = os.fspath(orig_path)
     if not os.path.isfile(orig_str):
-        raise SpmWriteError(f"cannot write back: the original SpeedTree file is missing: {orig_str}; "
-                            "export a new .spm instead (synthesize a new SpeedTree project)")
+        raise SpmWriteError(f"cannot write back: the original .spm file is missing: {orig_str}; "
+                            "export a new .spm instead (synthesize a new .spm project)")
 
     out_str = os.fspath(out_path)
     if _same_path(out_str, orig_str) and not allow_overwrite:
-        raise SpmWriteError(f"refusing to overwrite the original SpeedTree file {orig_str}; "
+        raise SpmWriteError(f"refusing to overwrite the original .spm file {orig_str}; "
                             "pass allow_overwrite=True or choose another output path")
 
     text, gz, decl = _read_spm_text(orig_str)
     root = _parse_root(text, orig_str)
     gens_elem = root.find("Generators")
     if gens_elem is None:
-        raise SpmWriteError(f"{orig_str}: not a SpeedTree project: missing <Generators>")
+        raise SpmWriteError(f"{orig_str}: not a .spm project: missing <Generators>")
 
     gen_by_guid: dict = {}
     for gelem in gens_elem:
@@ -550,11 +574,21 @@ def patch(doc, out_path, original=None, allow_overwrite=False) -> dict:
                 skipped.append({"node": node_id, "param": ask_name, "reason": "invalid inverse"})
                 continue
             status, ask_val, ask_var, ask_is_bool = _ask_param(params, ask_name)
+            if status == "curve" and op in ("mul", "div"):
+                # the curve stays that of the file; the amount it is multiplied by follows the edit
+                ask_was, st_was = _to_number(binding.get("ask")), _to_number(binding.get("was"))
+                now = _to_number(params[ask_name].get("value"))
+                if ask_was and st_was is not None and now is not None:
+                    if math.isclose(now, ask_was, rel_tol=_ST_TOL_REL, abs_tol=_ST_TOL_ABS):
+                        unchanged += 1
+                        continue
+                    st_now = st_was * now / ask_was
+                    status, ask_val = "ok", (st_now / factor if op == "mul" else st_now * factor)
             if status != "ok" or ask_val is None:
                 skipped.append({"node": node_id, "param": ask_name, "reason": status})
                 continue
             if op == "ang90":
-                # AskrGarden branch angle is measured from the parent tangent (complement of SpeedTree's start angle)
+                # AskrGarden branch angle is measured from the parent tangent (complement of the start angle of the file)
                 st_val = math.pi / 2.0 - math.radians(ask_val) * factor
             else:
                 st_val = ask_val * factor if op == "mul" else ask_val / factor
@@ -628,6 +662,7 @@ def patch(doc, out_path, original=None, allow_overwrite=False) -> dict:
                 "to": _tidy_report_number(st_val),
             })
 
+    _keep_files(root, os.path.dirname(os.path.abspath(orig_str)), os.path.dirname(os.path.abspath(out_str)))
     payload = _encode_payload(_serialize_root(root, decl), gz)
     abs_out = _write_bytes(out_str, payload)
     return {
@@ -644,8 +679,8 @@ def patch(doc, out_path, original=None, allow_overwrite=False) -> dict:
 # ---- synthesize ----------------------------------------------------------------------------------------------------
 
 _EPS = 1e-9
-# Tolerance when comparing a computed SpeedTree value with the original "was" value: the importer rounds
-# AskrGarden params to 4 decimals, which is up to 0.00005 ask units (about 0.00016 SpeedTree feet at scale 0.3048).
+# Tolerance when comparing a computed value with the original "was" value: the importer rounds
+# AskrGarden params to 4 decimals, which is up to 0.00005 ask units (about 0.00016 file feet at scale 0.3048).
 _ST_TOL_REL = 1e-4
 _ST_TOL_ABS = 2e-4
 
@@ -693,6 +728,10 @@ def _extract(param) -> tuple[float, float, list | None]:
                     x, y = _num(pt[0], -1.0), _num(pt[1])
                     if x >= 0:
                         pts.append((min(max(x, 0.0), 1.0), y))
+            if pts and "value" in param:  # the curve is a factor on the value, and on its variance unless it is even
+                size = _num(param["value"])
+                top = 1.0 if param.get("even") else max(abs(y) for _, y in pts)
+                pts, var = [(x, y * size) for x, y in pts], var * top
             if pts:
                 if all(abs(b[0] - a[0]) < _EPS for a, b in zip(pts, pts[1:])):
                     return pts[0][1], var, None
@@ -712,6 +751,22 @@ def _curve_peak(value: float, pts: list | None, base: float = 0.0) -> tuple[floa
         return base, None
     profile = sorted((min(max(x, 0.0), 1.0), max(0.0, y) / peak) for x, y in pts)
     return peak, profile
+
+
+def _in_range(pts: list | None, first: float, last: float) -> list | None:
+    """A curve by the place on the parent, moved to a part of the range the parts stand on."""
+    if not pts or last - first < _EPS or (first <= 0.0 and last >= 1.0):
+        return pts
+    pts = sorted(pts)
+
+    def at(x: float) -> float:
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            if x0 <= x <= x1:
+                return y1 if x1 - x0 < _EPS else y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+        return pts[0][1] if x < pts[0][0] else pts[-1][1]
+
+    inside = [((x - first) / (last - first), y) for x, y in pts if first < x < last]
+    return [(0.0, at(first)), *inside, (1.0, at(last))]
 
 
 def _leaf_size_st(size_m: float, variance_m: float) -> tuple[float, float]:
@@ -746,8 +801,15 @@ def _prop(name: str, value) -> tuple:
     return ("Property", name, value)
 
 
-def _spline(name: str, value: float, variance: float = 0.0, profile: list | None = None) -> tuple:
-    return ("SplineProperty", name, float(value), float(variance or 0.0), profile)
+def _list(name: str, count: int) -> tuple:
+    """A property with numbered children (``<name>:0:...``): they are ignored without their number."""
+    return ("List", name, count)
+
+
+def _spline(name: str, value: float, variance: float = 0.0, profile: list | None = None,
+            along_parent: list | None = None) -> tuple:
+    """``profile`` runs along the stem itself, ``along_parent`` along the stem it grows on."""
+    return ("SplineProperty", name, float(value), float(variance or 0.0), profile, along_parent)
 
 
 def _common_generation(mode: int, count: float | None = None, count_var: float = 0.0,
@@ -797,12 +859,17 @@ def _generator_xml(rec: dict) -> ET.Element:
         ET.SubElement(extra, tag).text = text
     props_el = ET.SubElement(g, "Properties")
     for item in rec.get("props", []):
-        if item[0] == "Property":
+        if item[0] == "List":
+            pr = ET.SubElement(props_el, "Property")
+            ET.SubElement(pr, "Name").text = item[1]
+            ET.SubElement(pr, "MultiPropertyChildren").text = str(item[2])
+            ET.SubElement(pr, "Value").text = "0"
+        elif item[0] == "Property":
             pr = ET.SubElement(props_el, "Property")
             ET.SubElement(pr, "Name").text = str(item[1])
             ET.SubElement(pr, "Value").text = _format_number(item[2])
         else:
-            _, name, value, variance, profile = item
+            _, name, value, variance, profile, along_parent = item
             sp = ET.SubElement(props_el, "SplineProperty")
             ET.SubElement(sp, "Name").text = str(name)
             ET.SubElement(sp, "Value").text = _format_number(value)
@@ -814,7 +881,10 @@ def _generator_xml(rec: dict) -> ET.Element:
             ET.SubElement(sp, "Relative").text = "true"
             cps = ET.SubElement(sp, "CompoundParentSpline", {"Count": "1"})
             spline = ET.SubElement(cps, "Spline", {"DrawMode": "false"})
-            _add_control_points(spline, [(0.0, 1.0), (1.0, 1.0)], flat=True)
+            if along_parent:
+                _add_control_points(spline, along_parent, flat=False)
+            else:
+                _add_control_points(spline, [(0.0, 1.0), (1.0, 1.0)], flat=True)
             if profile:
                 ps = ET.SubElement(sp, "ProfileSpline", {"DrawMode": "false"})
                 _add_control_points(ps, profile, flat=False)
@@ -831,9 +901,96 @@ def _add_control_points(parent: ET.Element, points: list, flat: bool) -> None:
         ET.SubElement(cp, "Length").text = "0"
 
 
+def _with_manifest(params: dict, base_dir: str | None) -> dict:
+    """A material that names a PBRGenerator manifest: its textures fill the slots left empty, as in a build."""
+    path = params.get("pbrgen_manifest")
+    if not isinstance(path, str) or not path.strip() or base_dir is None:
+        return params
+    from .material import read_manifest
+
+    try:
+        slots, _extras, _notes = read_manifest(os.path.join(base_dir, path), base_dir)
+    except (OSError, ValueError):
+        return params
+    return {**params, **{k: v for k, v in slots.items() if not params.get(k)}}
+
+
+def _card_obj(region) -> str:
+    """The rectangle a leaf picture is drawn on: base at the origin, 1 high, facing +Z. ``region``: u0, v0 (from the top), u1, v1."""
+    u0, v0, u1, v1 = (float(v) for v in region)
+    corners = ((-0.5, 0, u0, 1 - v1), (0.5, 0, u1, 1 - v1), (0.5, 1, u1, 1 - v0), (-0.5, 1, u0, 1 - v0))
+    lines = ["# AskrGarden leaf card", "o card"] + [f"v {x:g} {y:g} 0" for x, y, _u, _v in corners]
+    lines += [f"vt {u:g} {v:g}" for _x, _y, u, v in corners] + ["vn 0 0 1", "f 1/1/1 2/2/1 3/3/1", "f 1/1/1 3/3/1 4/4/1", ""]
+    return "\n".join(lines)
+
+
+def _mesh_xml(mesh_id: str, name: str, file: str) -> ET.Element:
+    mesh = ET.Element("Mesh", {"ID": mesh_id, "Name": name})
+    for key, value in (("Filename", file), ("FixWinding", "false"), ("FlipNormals", "false"), ("Embedded", "false"),
+                       ("CollisionScale", "1"), ("Weight", "1"), ("WindX", "0"), ("WindY", "1"), ("WindZ", "0"), ("Flip", "0"),
+                       ("Orient", "6"), ("SpineStyle", "0"), ("PivotStyle", "0"), ("RippleDirectionIsNormal", "true"),
+                       ("RippleDirX", "0"), ("RippleDirY", "0"), ("RippleDirZ", "1"), ("Unitized", "false"),
+                       ("Collection", "false"), ("MoreLodsMeshID", "-1"), ("Scale", "1")):
+        ET.SubElement(mesh, key).text = value
+    return mesh
+
+
+def _window_xml(name: str, guid: str, reach: float) -> ET.Element:
+    """The view the tree opens in. A file without one is refused. ``reach``: the size of the tree, in feet."""
+    window = ET.Element("Window")
+    ET.SubElement(window, "Name").text = name
+    ET.SubElement(window, "GUID").text = guid
+    extra = ET.SubElement(window, "Extra")
+    kinds = ET.SubElement(extra, "Projection_Types")
+    for key, kind in (("PT_UPPER_LEFT", 1), ("PT_LOWER_LEFT", 2), ("PT_UPPER_RIGHT", 0), ("PT_LOWER_RIGHT", 3)):
+        ET.SubElement(kinds, key).text = str(kind)
+    ET.SubElement(extra, "Near_Clip").text = _format_number(0.002 * reach)
+    ET.SubElement(extra, "Far_Clip").text = _format_number(20.0 * reach)
+    for corner in ("Upper_Left", "Lower_Left", "Upper_Right", "Lower_Right"):
+        ET.SubElement(extra, "Grid_" + corner)
+        if corner != "Upper_Right":
+            ET.SubElement(extra, "Projection_" + corner)
+    view = ET.SubElement(extra, "Projection_Upper_Right")
+    half = 0.5 * reach
+    for key, value in (("Min_0", -half), ("Min_1", -half), ("Min_2", 0.0), ("Max_0", half), ("Max_1", half), ("Max_2", reach)):
+        ET.SubElement(view, "m_boxExtents_m_vec" + key).text = _format_number(float(value))
+    for key, value in (("m_uiWidth", "512"), ("m_uiHeight", "512"), ("m_fAspectRatio", "1"), ("m_bShowBackground", "true")):
+        ET.SubElement(view, key).text = value
+    camera = ET.SubElement(view, "Camera")
+    for key, value in (("m_vecPivot_0", 0.0), ("m_vecPivot_1", 0.0), ("m_vecPivot_2", 0.45 * reach),
+                       ("m_fTranslationScale", 0.01 * reach), ("m_fRotationScale", 0.5), ("m_fLongestExtent", reach),
+                       ("m_vecCameraToPivot_0", 0.0), ("m_vecCameraToPivot_1", -2.0 * reach),
+                       ("m_vecCameraToPivot_2", -0.15 * reach)):
+        ET.SubElement(camera, key).text = _format_number(float(value))
+    pose = ET.SubElement(camera, "Special_Camera_Attributes")
+    for key in ("Navigation_type", "Translation_scale", "Rotation_scale"):
+        ET.SubElement(pose, key).text = "0" if key == "Navigation_type" else "1"
+    rows = ((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, -2.0 * reach, 0.45 * reach, 1))  # from the front, Z up
+    for i, row in enumerate(rows):
+        for j, value in enumerate(row):
+            ET.SubElement(pose, f"transform_{i}_{j}").text = _format_number(float(value))
+    ET.SubElement(extra, "Current_Projection").text = "2"
+    ET.SubElement(window, "Properties")
+    return window
+
+
+def _root_node_xml(tree_guid: str, guid: str, parent: str) -> ET.Element:
+    """The one cached node a file must have; the others are grown from the generators."""
+    node = ET.Element("Node", {"Type": "Tree"})
+    for key, value in (("GeneratorGUID", tree_guid), ("ParentGUID", parent), ("Name", "Tree_node"), ("GUID", guid),
+                       ("Hidden", "false")):
+        ET.SubElement(node, key).text = value
+    extra = ET.SubElement(node, "Extra")
+    for key, value in (("m_bHasSkin", "false"), ("m_bValidPosition", "true"), ("m_bDeleted", "false"),
+                       ("m_bCulled", "false"), ("m_bAllowForces", "true"), ("m_nAnchorIndex", "0")):
+        ET.SubElement(extra, key).text = value
+    ET.SubElement(node, "Properties")
+    return node
+
+
 def _material_xml(mid: str, name: str, material_node: dict, base_dir: str | None, out_dir: str,
-                  warnings: list) -> ET.Element:
-    params = _param_defaults(material_node)
+                  warnings: list, cutout: str = "-1") -> ET.Element:
+    params = _with_manifest(_param_defaults(material_node), base_dir)
     mat = ET.Element("Material_v8", {"ID": mid, "Name": name})
     season = ET.SubElement(mat, "SeasonCurve", {"DrawMode": "false"})
     _add_control_points(season, [(0.0, 1.0), (1.0, 1.0)], flat=True)
@@ -842,7 +999,7 @@ def _material_xml(mid: str, name: str, material_node: dict, base_dir: str | None
     ET.SubElement(mat, "UnwrapScale").text = "1"
     ET.SubElement(mat, "UserData")
     ET.SubElement(mat, "Resolution").text = "0"
-    ET.SubElement(mat, "CutoutMeshID").text = "-1"
+    ET.SubElement(mat, "CutoutMeshID").text = cutout
     ET.SubElement(mat, "Width").text = "512"
     ET.SubElement(mat, "Height").text = "512"
     ET.SubElement(mat, "UnwrapAction").text = "0"
@@ -856,7 +1013,8 @@ def _material_xml(mid: str, name: str, material_node: dict, base_dir: str | None
     factor = params.get("base_color_factor")
     rgb = [1.0, 1.0, 1.0]
     if isinstance(factor, (list, tuple)) and len(factor) >= 3:
-        rgb = [min(max(_num(factor[i], 1.0), 0.0), 1.0) for i in range(3)]
+        # our factor is linear, the file's is sRGB
+        rgb = [round(float(v), 6) for v in linear_to_srgb(np.array([_num(factor[i], 1.0) for i in range(3)]))]
 
     slots = (
         ("Color", "base_color", True, True),
@@ -868,6 +1026,9 @@ def _material_xml(mid: str, name: str, material_node: dict, base_dir: str | None
         ("Height", "height", False, False),
         ("SubsurfaceColor", "translucency", True, False),
     )
+    # leaves usually carry their opacity in the alpha of the colour: the file has to say so
+    if params.get("alpha_mode") == "mask" and not params.get("opacity") and isinstance(params.get("base_color"), dict):
+        params = {**params, "opacity": {**params["base_color"], "channel": "a"}}
     skipped_textures: list = []
     for map_name, param_name, to_linear, _invertable in slots:
         tex = params.get(param_name)
@@ -880,7 +1041,7 @@ def _material_xml(mid: str, name: str, material_node: dict, base_dir: str | None
                 if base_dir is not None and os.path.isfile(abs_tex):
                     tex_path = os.path.relpath(abs_tex, out_dir).replace("\\", "/")
                     if param_name == "roughness":
-                        # our roughness is the inverse of SpeedTree's gloss
+                        # our roughness is the inverse of the gloss of the file
                         tex_invert = not bool(tex.get("invert"))
                 else:
                     skipped_textures.append(path)
@@ -894,7 +1055,9 @@ def _material_xml(mid: str, name: str, material_node: dict, base_dir: str | None
             ET.SubElement(mp, "ColorY").text = "1"
             ET.SubElement(mp, "ColorZ").text = "1"
         ET.SubElement(mp, "TexFilename").text = tex_path or ""
-        ET.SubElement(mp, "TexSource").text = "0"
+        channel = str(tex.get("channel", "")) if isinstance(tex, dict) else ""
+        source = "rgba".index(channel) + 1 if len(channel) == 1 and channel in "rgba" else 1 if map_name == "Opacity" else 0
+        ET.SubElement(mp, "TexSource").text = str(source)
         ET.SubElement(mp, "TexBrightness").text = "0"
         ET.SubElement(mp, "TexContrast").text = "0"
         ET.SubElement(mp, "TexSaturation").text = "0"
@@ -967,7 +1130,7 @@ def _select_level(rule, levels) -> tuple[int | None, str | None]:
             n = None
         if n is not None and n in levels:
             return n, None
-        return None, f"selected level {rule!r} has no SpeedTree parent generator"
+        return None, f"selected level {rule!r} has no .spm parent generator"
     if rule == "newest_level":
         return max(levels), None
     if rule == "not_trunk":
@@ -988,14 +1151,14 @@ def _select_level(rule, levels) -> tuple[int | None, str | None]:
 
 
 def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> dict:
-    """Build a new, minimal SpeedTree Modeler project XML from an AskrGarden document and write ``out_path``.
+    """Build a new, minimal ``.spm`` project XML from an AskrGarden document and write ``out_path``.
 
     The project is synthesized from the graph: ``trunk`` -> ``Tree`` (level 0) with a ``Branch`` "Trunk" (level 1),
     each ``branches`` node -> a ``Branch`` generator on the generator of its ``select`` level, ``leaves`` ->
     ``Leaf Mesh``, ``fronds`` -> ``Frond``, ``fins`` -> ``Fin``, ``decals`` -> ``Decal``, ``cap`` -> ``Cap``,
     ``knots`` -> ``Knot``. Materials become ``Material_v8`` assets (colour factors; textures when ``base_dir``
-    resolves them). No ``<Nodes>`` cache or ``<Statistics>`` are written. Values are approximate and the result is
-    marked experimental (not verified in licensed SpeedTree). Deterministic: same document -> same bytes.
+    resolves them). The tree is grown when the file is opened. Values are approximate.
+    Deterministic: same document -> same bytes.
     """
     warnings: list = [EXPERIMENTAL_WARNING]
     skipped: list = []
@@ -1063,7 +1226,7 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
     out_dir = os.path.dirname(os.path.abspath(os.fspath(out_path))) or "."
     make_guid = _guid_factory()
 
-    # materials: pbr_material nodes in document order -> SpeedTree asset ids "1", "2", ...
+    # materials: pbr_material nodes in document order -> asset ids "1", "2", ...
     material_nodes = [n for n in nodes if n.get("type") == "pbr_material"]
     mat_id_by_node: dict = {}
     for idx, n in enumerate(material_nodes, start=1):
@@ -1131,21 +1294,20 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
         if mat_id is None:
             return []
         kind = rec["type"]
-        if kind == "Branch":
-            return [_prop("Materials:Branch:0:Material", int(mat_id))]
-        if kind == "Leaf Mesh":
-            return [_prop("Leaves:Type:0:Material", int(mat_id)), _prop("Leaves:Type:0:Mesh", -10)]
-        if kind == "Frond":
-            return [_prop("Material:Frond:0:Material", int(mat_id)), _prop("Material:Frond:0:Mesh", -10)]
-        if kind == "Fin":
-            return [_prop("Fins:Type:0:Material", int(mat_id)), _prop("Fins:Type:0:Mesh", -10)]
-        if kind == "Decal":
-            return [_prop("Mesh:Material:0:Material", int(mat_id)), _prop("Mesh:Material:0:Mesh", -10)]
-        if kind == "Cap":
-            return [_prop("Cap:Material:0:Material", int(mat_id))]
+        if kind != "Branch":
+            rec["material_id"] = mat_id
+        lists = {"Branch": "Materials:Branch", "Leaf Mesh": "Leaves:Type", "Frond": "Material:Frond", "Fin": "Fins:Type",
+                 "Decal": "Mesh:Material", "Cap": "Cap:Material"}
         if kind == "Knot":
-            return [_prop("Material:Core", int(mat_id)), _prop("Material:Inner", int(mat_id))]
-        return []
+            return [prop for name in ("Material:Core", "Material:Inner") for prop in
+                    (_list(name, 1), _prop(f"{name}:0:Material", int(mat_id)), _spline(f"{name}:0:Weight", 1.0))]
+        if kind not in lists:
+            return []
+        name = lists[kind]
+        out = [_list(name, 1), _prop(f"{name}:0:Material", int(mat_id))]
+        if kind not in ("Branch", "Cap"):
+            out.append(_prop(f"{name}:0:Mesh", -10))  # the cutout of the material
+        return out + [_spline(f"{name}:0:Weight", 1.0)]
 
     def parent_state_for(node_id: str) -> tuple[dict | None, str | None]:
         src_info = incoming_skeleton.get(node_id)
@@ -1154,7 +1316,7 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
         src = src_info[0]
         state = node_states.get(src)
         if state is None:
-            return None, f"skeleton input {src!r} produced no SpeedTree generator"
+            return None, f"skeleton input {src!r} produced no .spm generator"
         return dict(state), None
 
     for nid in topo:
@@ -1175,21 +1337,21 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
             length_m, length_profile = _curve_peak(length, length_curve, 0.0)
             radius, radius_var, _rc = _extract(params.get("base_radius", 0.25))
             lean, lean_var, lean_curve = _extract(params.get("lean_angle", 0.0))
-            lean_rad = math.radians(lean)
-            lean_rad_var = math.radians(lean_var)
+            lean_turn = 0.5 - lean / 180.0  # fraction of a half turn from the ground: 0.5 is upright
+            lean_turn_var = lean_var / 180.0
             if lean_curve:
                 warnings.append(f"{nid}: lean_angle curve approximated by its mean value")
             count = int(round(_num(params.get("count", 1), 1)))
             count = min(max(count, 1), 12)
             tip_ratio = min(max(_num(params.get("tip_radius_ratio", 0.15), 0.15), 0.0), 1.0)
-            profile = None
-            if abs(tip_ratio - 1.0) > 1e-6:
+            profile = [(_num(x), _num(y)) for x, y in params.get("radius_profile") or []] or None
+            if profile is None and abs(tip_ratio - 1.0) > 1e-6:
                 profile = [(0.0, 1.0), (1.0, tip_ratio)]
             props = _common_generation(MODE_ABSOLUTE, float(count), 0.0, first=0.0, last=1.0)
             props += [
                 _spline("Spine:Length:Absolute", length_m / scale, length_var / scale, length_profile),
                 _spline("Spine:Length:+ % of parent", 0.0, 0.0),
-                _spline("Spine:Orientation:Start angle", lean_rad, lean_rad_var),
+                _spline("Spine:Orientation:Start angle", lean_turn, lean_turn_var),
                 _spline("Skin:Radius:Absolute", radius / scale, radius_var / scale, profile),
                 _spline("Skin:Radius:+ % of parent", 0.0, 0.0),
             ]
@@ -1200,7 +1362,7 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
             unmapped = [p for p in _TRUNK_UNMAPPED
                         if p in params and params[p] not in (0, 0.0, False, "", None, "spiral")]
             if unmapped:
-                warnings.append(f"{nid}: trunk params without a SpeedTree property: {', '.join(unmapped)}")
+                warnings.append(f"{nid}: trunk params without a .spm property: {', '.join(unmapped)}")
             continue
 
         if ntype == "branches":
@@ -1231,36 +1393,35 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
                                             first=_num(params.get("range_start", 0.3), 0.3),
                                             last=_num(params.get("range_end", 0.95), 0.95))
             angle, angle_var, angle_curve = _extract(params.get("angle", 50.0))
-            if angle_curve:
-                warnings.append(f"{nid}: angle curve approximated by its mean value")
-            angle_rad = math.radians(angle)
-            angle_rad_var = math.radians(angle_var)
+            angle, angle_along = _curve_peak(angle, angle_curve, 0.0)
             length, length_var, length_curve = _extract(params.get("length", 0.0))
-            length_m, length_profile = _curve_peak(length, length_curve, 0.0)
-            if length_curve:
-                warnings.append(f"{nid}: length curve mapped to a profile spline on Spine:Length:Absolute")
+            length_m, length_along = _curve_peak(length, length_curve, 0.0)
             lop, lop_var, lop_curve = _extract(params.get("length_of_parent", 0.4))
-            lop_val, lop_profile = _curve_peak(lop, lop_curve, 0.0)
-            if lop_curve:
-                warnings.append(f"{nid}: length_of_parent curve mapped to a profile spline on "
-                                "Spine:Length:+ % of parent")
-            # AskrGarden gravity is degrees; SpeedTree stores radians. Negative sign keeps the importer's heuristic
-            # (positive values above 0.15 rad add 20 degrees for roots) from changing the value on round-trip.
+            lop_val, lop_along = _curve_peak(lop, lop_curve, 0.0)
+            # one property bends both ways: positive to the ground, negative to the sky
             gravity, gravity_var, gravity_curve = _extract(params.get("gravity", 10.0))
-            if gravity_curve:
-                warnings.append(f"{nid}: gravity curve approximated by its mean value")
-            gravity_rad = -math.radians(gravity) if gravity != 0 else 0.0
-            gravity_rad_var = math.radians(gravity_var)
-            radius_ratio = min(max(_num(params.get("radius_ratio", 0.55), 0.55), 0.0), 1.0)
+            up_bend, _up_var, up_curve = _extract(params.get("up_bend", 15.0))
+            if gravity_curve or up_curve:
+                warnings.append(f"{nid}: gravity and up_bend curves approximated by their mean values")
+            pull = (gravity - up_bend) / GRAVITY_DEGREES
+            pull_var = gravity_var / GRAVITY_DEGREES
+            ratio, ratio_var, ratio_curve = _extract(params.get("radius_ratio", 0.55))
+            ratio, ratio_along = _curve_peak(ratio, ratio_curve, 0.0)
+            fixed, fixed_var, fixed_curve = _extract(params.get("radius", 0.0))
+            fixed, fixed_along = _curve_peak(fixed, fixed_curve, 0.0)
+            shape = [(_num(x), _num(y)) for x, y in params.get("radius_profile") or []] or None
+            first, last = _num(params.get("range_start", 0.3), 0.3), _num(params.get("range_end", 0.95), 0.95)
+            length_along, lop_along, angle_along, fixed_along, ratio_along = (
+                _in_range(c, first, last) for c in (length_along, lop_along, angle_along, fixed_along, ratio_along))
             props += [
-                _spline("Spine:Length:Absolute", length_m / scale, length_var / scale, length_profile),
-                _spline("Spine:Length:+ % of parent", lop_val, lop_var, lop_profile),
-                _spline("Spine:Orientation:Start angle", angle_rad, angle_rad_var),
-                _spline("Spine:Shape:Gravity", gravity_rad, gravity_rad_var),
-                _spline("Skin:Radius:Absolute", 0.0, 0.0),
-                _spline("Skin:Radius:+ % of parent", radius_ratio, 0.0),
+                _spline("Spine:Length:Absolute", length_m / scale, length_var / scale, None, length_along),
+                _spline("Spine:Length:+ % of parent", lop_val, lop_var, None, lop_along),
+                _spline("Spine:Orientation:Start angle", angle / 180.0, angle_var / 180.0, None, angle_along),
+                _spline("Spine:Shape:Gravity", pull, pull_var),
+                _spline("Skin:Radius:Absolute", fixed / scale, fixed_var / scale, shape, fixed_along),
+                _spline("Skin:Radius:+ % of parent", ratio / PARENT_RADIUS, ratio_var / PARENT_RADIUS, None, ratio_along),
             ]
-            new_level = parent_rec["level"]  # SpeedTree generator level of the parent; child gets +1
+            new_level = parent_rec["level"]  # .spm generator level of the parent; child gets +1
             rec = add_generator(nid, "Branch", nid, new_level + 1, parent_rec, props, pos)
             state_out = dict(state_in)
             skel_level = sel_level + 1
@@ -1273,22 +1434,22 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
             unmapped = [p for p in _BRANCH_UNMAPPED
                         if p in params and params[p] not in (0, 0.0, False, "", None, "spiral", "newest_level")]
             if unmapped:
-                warnings.append(f"{nid}: branches params without a SpeedTree property: {', '.join(unmapped)}")
+                warnings.append(f"{nid}: branches params without a .spm property: {', '.join(unmapped)}")
             continue
 
-        if ntype in ("radius_rule", "bend", "wobble", "prune"):
+        if ntype in ("radius_rule", "bend", "wobble", "prune", "age"):
             state_in, err = parent_state_for(nid)
             if state_in is None:
                 warnings.append(f"{nid}: {ntype} has no skeleton input; pass-through skipped")
                 node_states[nid] = {}
             else:
-                warnings.append(f"{nid}: {ntype} approximated as pass-through (no SpeedTree generator)")
+                warnings.append(f"{nid}: {ntype} approximated as pass-through (no .spm generator)")
                 node_states[nid] = state_in
             continue
 
         if ntype == "stem_fork":
             state_in, err = parent_state_for(nid)
-            reason = "stem fork has no SpeedTree generator; the chain continues through the parent generator"
+            reason = "stem fork has no .spm generator; the chain continues through the parent generator"
             add_skipped(node, reason)
             warnings.append(f"{nid}: {reason}")
             node_states[nid] = state_in if state_in is not None else {}
@@ -1296,14 +1457,14 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
 
         if ntype == "space_colonization":
             state_in, err = parent_state_for(nid)
-            reason = "space colonization has no SpeedTree generator; skipped"
+            reason = "space colonization has no .spm generator; skipped"
             add_skipped(node, reason)
             warnings.append(f"{nid}: {reason}")
             node_states[nid] = state_in if state_in is not None else {}
             continue
 
         if ntype == "lsystem":
-            reason = "lsystem has no SpeedTree generator"
+            reason = "lsystem has no .spm generator"
             add_skipped(node, reason)
             warnings.append(f"{nid}: {reason}")
             node_states[nid] = {}
@@ -1348,7 +1509,6 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
                 _spline("Leaves:Size", size_st, size_var_st),
                 _spline("Leaves:+ % of parent", 0.0, 0.0),
                 _prop("Leaves:Cross", cross),
-                _prop("Leaves:Type", 0),
             ]
             rec = add_generator(nid, "Leaf Mesh", nid, parent_rec["level"] + 1, parent_rec, props, pos)
             rec["props"] += material_suffix_for(rec, mat_id)
@@ -1384,7 +1544,6 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
             props += [
                 _spline("Shape:Scale:Width", size_st, size_var_st),
                 _spline("Shape:Scale:Height", size_st, size_var_st),
-                _prop("Material:Frond", 0),
                 _prop("Material:Flip", True),
                 _prop("Material:Two sided", True),
             ]
@@ -1420,7 +1579,6 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
             props += [
                 _spline("Fins:Size", size_st, size_var_st),
                 _prop("Fins:Flip", True),
-                _prop("Fins:Type", 0),
             ]
             rec = add_generator(nid, "Fin", nid, parent_rec["level"] + 1, parent_rec, props, pos)
             rec["props"] += material_suffix_for(rec, mat_id)
@@ -1453,7 +1611,6 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
             props += [
                 _spline("Mesh:Scale:Absolute", size / scale, size_var / scale),
                 _spline("Mesh:Scale:+ % of parent", 1.0, 0.0),
-                _prop("Mesh:Material", 0),
             ]
             rec = add_generator(nid, "Decal", nid, parent_rec["level"] + 1, parent_rec, props, pos)
             rec["props"] += material_suffix_for(rec, mat_id)
@@ -1486,8 +1643,7 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
                 _spline("Cap:Slope", _num(params.get("slope", 0.0), 0.0)),
                 _spline("Cap:Lip:Height", _num(params.get("lip_height", 0.0), 0.0)),
                 _spline("Cap:Lip:Thickness", _num(params.get("lip_thickness", 0.0), 0.0)),
-                _prop("Cap:Material", 0),
-                _spline("Segments:Rings", float(max(3, min(24, int(round(_num(params.get("segments", 8), 8))))))),
+                _spline("Segments:Rings", float(max(1, min(8, int(round(_num(params.get("rings", 4), 4))))))),
             ]
             rec = add_generator(nid, "Cap", nid, parent_rec["level"] + 1, parent_rec, props, pos)
             rec["props"] += material_suffix_for(rec, mat_id)
@@ -1530,7 +1686,7 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
         if ntype in ("bark_mesher", "leaf_mesher", "pbr_material", "tree_output", "volume_shape", "mesh_input"):
             continue
 
-        reason = f"node type {ntype!r} has no SpeedTree generator"
+        reason = f"node type {ntype!r} has no .spm generator"
         add_skipped(node, reason)
         warnings.append(f"{nid}: {reason}")
         state_in, _err = parent_state_for(nid)
@@ -1572,7 +1728,7 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
     missing_leaf_mat = [rec["node_id"] or rec["name"] for rec in generators
                         if rec["type"] in ("Leaf Mesh", "Frond", "Fin", "Decal") and rec.get("material_id") is None]
     if missing_leaf_mat:
-        warnings.append("foliage generators without a leaf_mesher material (SpeedTree material 0 is used): "
+        warnings.append("foliage generators without a leaf_mesher material (material 0 is used): "
                         + ", ".join(missing_leaf_mat))
 
     # root document
@@ -1589,10 +1745,21 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
     ET.SubElement(tree_info, "Item", {"Key": "Description", "Value": tree_name})
     if species:
         ET.SubElement(tree_info, "Item", {"Key": "Species", "Value": species})
+    height = max((_extract(_param_defaults(n).get("height", 0.0))[0] for n in nodes if n.get("type") == "trunk"),
+                 default=0.0) or 10.0
+    root.append(_window_xml(tree_name, make_guid("window"), 1.6 * height / scale))
     assets = ET.SubElement(root, "Assets")
+    cards: list = []
     for idx, mat_node in enumerate(material_nodes, start=1):
         mid = str(idx)
-        assets.append(_material_xml(mid, material_name(mat_node), mat_node, base_dir, out_dir, warnings))
+        card = _param_defaults(mat_node).get("alpha_mode") == "mask"
+        cutout = str(100 + idx) if card else "-1"
+        assets.append(_material_xml(mid, material_name(mat_node), mat_node, base_dir, out_dir, warnings, cutout))
+        if card:
+            atlas = _param_defaults(mat_node).get("atlas") or [[0.0, 0.0, 1.0, 1.0]]
+            file = re.sub(r"[^\w-]+", "_", f"{tree_name}_{material_name(mat_node)}") + ".obj"
+            cards.append(_write_bytes(os.path.join(out_dir, file), _card_obj(atlas[0]).encode("utf-8")))
+            assets.append(_mesh_xml(cutout, material_name(mat_node), file))
     gens_el = ET.SubElement(root, "Generators")
     for rec in generators:
         gens_el.append(_generator_xml(rec))
@@ -1610,14 +1777,18 @@ def synthesize(doc, out_path, base_dir=None, scale: float = DEFAULT_SCALE) -> di
         ET.SubElement(link, "Extra")
         ET.SubElement(link, "Properties")
 
+    if generators:
+        cache = ET.SubElement(root, "Nodes")
+        cache.append(_root_node_xml(generators[0]["guid"], make_guid("node|tree"), make_guid("node|none")))
+
     ET.indent(root, space="\t")
     payload = _encode_payload(_serialize_root(root, DEFAULT_XML_DECLARATION), gz=True)
     abs_out = _write_bytes(out_path, payload)
-    warnings.append("experimental: no <Nodes> cache or <Statistics> written; SpeedTree regenerates them on load")
-    warnings.append("properties not mapped from AskrGarden params keep SpeedTree defaults (mapping is approximate)")
+    warnings.append("properties not mapped from AskrGarden params keep the defaults of the format (mapping is approximate)")
     return {
         "mode": "new",
         "out": abs_out,
+        "files": cards,
         "generators": report_gens,
         "skipped": skipped,
         "warnings": warnings,
@@ -1639,7 +1810,7 @@ def write(doc, out_path, base_dir=None, write_back=False, original=None, allow_o
           scale: float = DEFAULT_SCALE) -> dict:
     """Convenience dispatcher: patch the original file or synthesize a new ``.spm``.
 
-    ``write_back=True`` (or an explicit ``original`` path) patches the original SpeedTree file recorded on import;
+    ``write_back=True`` (or an explicit ``original`` path) patches the original .spm file recorded on import;
     otherwise a new project is synthesized. When the output path is the original file, overwriting is allowed only
     if ``allow_overwrite`` is True (or None, meaning "allowed because write_back was asked for"); an explicit
     ``allow_overwrite=False`` refuses it.
@@ -1649,7 +1820,7 @@ def write(doc, out_path, base_dir=None, write_back=False, original=None, allow_o
         spm_meta = _source_spm_meta(doc)
         if write_back and original is None and not spm_meta.get("original"):
             raise SpmWriteError("cannot write back: the document has no source.spm.original; "
-                                "the original SpeedTree file is missing from this document")
+                                "the original .spm file is missing from this document")
         if allow_overwrite is None:
             orig = original if original is not None else spm_meta.get("original")
             allow = isinstance(orig, (str, os.PathLike)) and _same_path(os.fspath(out_path), os.fspath(orig))

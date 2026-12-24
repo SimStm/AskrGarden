@@ -16,8 +16,8 @@ HERE = os.path.dirname(__file__)
 
 def test_save_load_round_trip_is_byte_identical(tmp_path):
     doc = sample()
-    a = tmp_path / "a.treegen.json"
-    b = tmp_path / "b.treegen.json"
+    a = tmp_path / "a.askrgarden"
+    b = tmp_path / "b.askrgarden"
     project.save(doc, a)
     project.save(project.load(a), b)
     assert a.read_bytes() == b.read_bytes()
@@ -29,7 +29,7 @@ def test_save_load_round_trip_is_byte_identical(tmp_path):
 def test_floats_are_rounded_on_save(tmp_path):
     doc = sample()
     node(doc, "trunk")["params"]["base_radius"] = 0.123456789
-    p = tmp_path / "r.treegen.json"
+    p = tmp_path / "r.askrgarden"
     project.save(doc, p)
     assert node(project.load(p), "trunk")["params"]["base_radius"] == 0.123457
 
@@ -45,7 +45,7 @@ def test_absolute_paths_are_refused(tmp_path):
     doc = sample()
     node(doc, "bark_mat")["params"]["base_color"] = {"path": "C:/textures/bark.png", "color_space": "srgb"}
     with pytest.raises(project.ProjectError, match="absolute"):
-        project.save(doc, tmp_path / "x.treegen.json")
+        project.save(doc, tmp_path / "x.askrgarden")
     assert not api.validate(doc)["ok"]
 
 

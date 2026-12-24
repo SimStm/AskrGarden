@@ -8,6 +8,8 @@
   "keywords": ["vegetation", "trees", "impostor", "wind", "urp", "shader"],
   "author": { "name": "AskrGarden" },
   "dependencies": {
+    "com.unity.modules.animation": "1.0.0",
+    "com.unity.modules.physics": "1.0.0",
     "com.unity.render-pipelines.core": "17.0.0"
   }
 }

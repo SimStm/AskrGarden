@@ -125,6 +125,15 @@ const P: Record<string, ReactNode> = {
       <path d="M12 15c1.5-4.5 4-6.5 7.5-8" />
     </>
   ),
+  // a small tree beside a grown one
+  age: (
+    <>
+      <path d="M5 21v-5" />
+      <circle cx="5" cy="14" r="2" />
+      <path d="M15 21v-9" />
+      <circle cx="15" cy="8" r="5" />
+    </>
+  ),
   // a curved frond spine with paired leaflets
   fronds: (
     <>
@@ -147,6 +156,46 @@ const P: Record<string, ReactNode> = {
       <circle cx="12" cy="15" r="1" fill="currentColor" stroke="none" />
       <circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none" />
       <circle cx="16.5" cy="10.5" r="1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  // a magnet pulling a stem
+  force: (
+    <>
+      <path d="M7 4v8a5 5 0 0010 0V4" />
+      <path d="M7 4h3.4v8a1.6 1.6 0 003.2 0V4H17" />
+      <path d="M7 8h3.4M13.6 8H17" />
+      <path d="M12 20.5v-1" />
+    </>
+  ),
+  // cards standing along a stem
+  fins: (
+    <>
+      <path d="M12 21V3" />
+      <path d="M12 6l6-2.5v5L12 11" />
+      <path d="M12 12l-6-2.5v5L12 17" />
+    </>
+  ),
+  // a patch lying on the bark
+  decals: (
+    <>
+      <path d="M8 21V3M16 21V3" />
+      <path d="M8 9.5c3-2 5-1 8 .2v5c-3 1.6-5.4 1.4-8 0z" fill="currentColor" fillOpacity="0.35" />
+    </>
+  ),
+  // the closed end of a cut stem
+  cap: (
+    <>
+      <ellipse cx="12" cy="7" rx="6" ry="2.8" />
+      <path d="M6 7v13M18 7v13" />
+      <ellipse cx="12" cy="7" rx="2.4" ry="1" />
+    </>
+  ),
+  // a bump on the bark
+  knots: (
+    <>
+      <path d="M8 21V3" />
+      <path d="M15 21v-4.5c0-1.5 3.5-2 3.5-4.5S15 9 15 7.5V3" />
+      <circle cx="14" cy="12" r="1.6" />
     </>
   ),
 };

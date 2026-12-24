@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   PRESETS,
+  WORKSPACES,
+  WORKSPACE_LAYOUT,
   checkLayout,
   dockPanelAtEdge,
   dropRect,
@@ -92,12 +94,12 @@ test("an edge drop makes a full-height column or full-width row at the root", ()
   assert.equal(new Set(panelsOf(bottom)).size, panelsOf(bottom).length);
 });
 
-test("new default: preview | properties + nodes | graph + problems, and the old one is kept as classic", () => {
+test("the default: nodes + scene | preview over graph + problems | properties; the earlier ones are kept", () => {
   const d = PRESETS.default() as Split;
   assert.equal(d.dir, "row");
-  near(d.sizes, [28, 18, 54]);
-  assert.deepEqual(d.children.map(panelsOf), [["viewport:1"], ["inspector", "library"], ["graph", "problems"]]);
-  assert.deepEqual(d.children.map((c) => (c.kind === "tabs" ? c.active : "")), ["viewport:1", "inspector", "graph"]);
+  near(d.sizes, [16, 62, 22]);
+  assert.deepEqual(d.children.map(panelsOf), [["library", "scene"], ["viewport:1", "graph", "problems"], ["inspector"]]);
+  near((PRESETS.graph() as Split).sizes, [28, 18, 54]);
   const c = PRESETS.classic() as Split;
   assert.equal(c.children.length, 3);
   assert.deepEqual(panelsOf(c.children[0]), ["library"]);
@@ -125,4 +127,14 @@ test("layout files: round trip, viewports kept only for the previews present, ba
   assert.deepEqual(parseLayoutFile({ ...f, layout: { kind: "tabs", id: "g", tabs: [], active: "" } }), { ok: false, error: "layout" });
   assert.deepEqual(parseLayoutFile({ ...f, name: "" }), { ok: false, error: "format" });
   assert.deepEqual(parseLayoutFile(null), { ok: false, error: "format" });
+});
+
+test("every workspace has a valid layout with a preview and the properties, and keeps its own stored one", () => {
+  for (const w of WORKSPACES) {
+    const l = WORKSPACE_LAYOUT[w]();
+    assert.ok(checkLayout(l), w);
+    assert.ok(panelsOf(l).includes("viewport:1") && panelsOf(l).includes("inspector"), w);
+    assert.deepEqual(panelsOf(loadLayout(undefined, w)), panelsOf(l));
+  }
+  assert.deepEqual(panelsOf(loadLayout(PRESETS.columns(), "wind")), panelsOf(PRESETS.columns()));
 });

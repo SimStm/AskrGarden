@@ -18,6 +18,8 @@ export interface ParamSpec {
   min: number | null;
   max: number | null;
   step: number | null;
+  /** "m", "°", "Hz" or "" */
+  unit?: string;
   options: string[];
   varying: boolean;
   group: string;
@@ -78,11 +80,23 @@ export interface TreeDoc {
   graph: { nodes: DocNode[]; edges: DocEdge[] };
   export?: Record<string, unknown>;
   editor?: { positions: Record<string, [number, number]>; viewport?: { x: number; y: number; zoom: number } };
-  /** where an imported tree came from; `spm.original` is the SpeedTree file it was converted from */
+  /** where an imported tree came from; `spm.original` is the .spm file it was converted from */
   source?: {
-    spm?: { original?: string; [k: string]: unknown };
+    spm?: { original?: string; light?: FileLight; [k: string]: unknown };
     [k: string]: unknown;
   };
+}
+
+/** The sun and sky an imported file was saved with: degrees (0 = +Z, 90 = +X; above the horizon) and sRGB 0-1. */
+export interface FileLight {
+  azimuth: number;
+  elevation: number;
+  color: [number, number, number];
+  intensity: number;
+  sky: [number, number, number];
+  horizon: [number, number, number];
+  ground: [number, number, number];
+  ambient: number;
 }
 
 export interface Issue {
@@ -98,23 +112,38 @@ export interface LodStats {
   triangles: number;
 }
 
+/** One bone of the exported skeleton (treegen/bones.py), parents first. */
+export interface BoneRow {
+  name: string;
+  parent: number;
+  head: [number, number, number];
+  tail: [number, number, number];
+  radius: number;
+  level: number;
+}
+
 export interface BuildInfo {
   ok: boolean;
   errors?: Issue[];
   glb?: string;
   bytes?: number;
   server_ms?: number;
+  /** material name -> texture slot -> file, also those a texture pack's manifest brings */
+  materials?: Record<string, Record<string, string>>;
   stats?: { stems?: number; leaves?: number; build_ms?: number; lods?: LodStats[]; [k: string]: unknown };
   warnings?: Issue[];
   skeleton?: { level: number; points: [number, number, number][] }[];
+  metadata?: { bones?: BoneRow[]; [k: string]: unknown };
   /** true: fast low-detail draft build shown while the full build runs */
   draft?: boolean;
   /** true: a newer build replaced this one before it finished */
   cancelled?: boolean;
 }
 
-/** A varying numeric param: a constant, a constant with variance, or a curve. */
+/** A varying numeric param: a constant, a constant with variance, or a curve. With `value` and `curve` together the
+ *  curve multiplies the value; `above` holds more factors, read where the parent stands on its own parent, and so on.
+ *  `even`: those curves leave the variance alone. */
 export type Varying =
   | number
-  | { value: number; variance?: number }
-  | { curve: [number, number][]; domain: string; variance?: number };
+  | { value: number; variance?: number; above?: [number, number][][]; even?: boolean }
+  | { value?: number; curve: [number, number][]; domain: string; variance?: number; above?: [number, number][][]; even?: boolean };

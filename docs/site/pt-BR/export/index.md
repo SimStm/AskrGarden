@@ -48,9 +48,10 @@ outros são conferidos contra ele, lendo cada arquivo de volta com leitores inde
 - Um objeto raiz `<name>` com um modelo por LOD, `<name>_LOD<n>`: os nomes que a Unity transforma em LOD Group.
 - Casca e folhas são dois materiais de uma só malha por LOD (dois submeshes na Unity).
 - Os materiais ligam os arquivos de cor base (com alpha nas folhas recortadas), normal, rugosidade e metálico; as
-  texturas ficam ao lado do FBX.
-- `--fbx-via blender` gera o FBX com o Blender, quando ele está instalado. Está escrito, mas **não foi testado** (o
-  Blender não está instalado na máquina de desenvolvimento).
+  texturas ficam ao lado do FBX. Os mapas de oclusão e de translucidez também vão para lá, para os pacotes da
+  [Unity](../engines/unity-package) e do Unreal.
+- `--fbx-via blender` gera o FBX com o Blender, quando ele está instalado. Conferido com o
+  Blender 5.3; os ossos e o cartão do impostor ficam de fora.
 
 ## OBJ {#obj}
 
@@ -64,7 +65,7 @@ Um `.usda` em texto por LOD, com materiais `UsdPreviewSurface` e os dados de ven
 
 ## O que não é exportado {#not-exported}
 
-- **Bones** para vento com skinning (roadmap `bone-export`).
+- **Animações** e juntas de física. O esqueleto pode ser exportado: veja [Ossos](./bones).
 - Uma árvore como malha base mais tufos de folhas instanciados (roadmap `assembly-export`).
 
 ## Importar malhas {#import}
@@ -76,3 +77,6 @@ Uma árvore importada continua sendo uma malha: ela não vira um grafo editável
 ```powershell
 .\askrgarden-cli.cmd import some_mesh.fbx     # o que uma malha contém
 ```
+
+Um arquivo do SpeedTree (`.spm`, `.stt`) é diferente: ele vira uma árvore editável. Veja [Trazer um arquivo do
+SpeedTree](../tutorials/3-import-spm).

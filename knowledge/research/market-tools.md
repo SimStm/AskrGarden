@@ -2,74 +2,12 @@
 type: Reference
 title: Market tools survey - tree generators, node models and texture handling
 description: Per-tool notes on how market tree generators model hierarchy, parameters, randomness, textures and engine export. Concepts only, for original design.
-tags: [research, market, speedtree, trees, textures, export]
+tags: [research, market, trees, textures, export]
 ---
 
 # Market tools survey
 
 Accessed 2026-12-03. Everything is paraphrased from public docs; the goal is to learn concepts, not to copy names or UI. Where a page did not state something, it is marked "not documented". Fetching was done via summarising fetchers, so fine details should be re-verified before being relied on.
-
-## 1. SpeedTree Modeler (v10, Unity-hosted docs)
-
-Base URL: https://docs.unity.com/en-us/speedtree-modeler/10/
-
-**Hierarchy model**
-- One Tree generator per model holds global settings; other generators hang off it in a "generation hierarchy". https://docs.unity.com/en-us/speedtree-modeler/10/generator-types
-- Generator types: Branch (trunks, boughs, twigs, roots), Leaf Mesh (any leaf or leaf cluster geometry), Batched Leaf (many thousands of leaves for VFX, no per-node editing), Frond (a mesh deformed along a parent branch spine), Zone (a parent object other things grow from), Cap (closes open branch ends). Spine and Leaf are legacy generators replaced by those. https://docs.unity.com/en-us/speedtree-modeler/10/generator-types
-- A "Spine only" skin style lets a branch exist as an invisible stem that only carries fronds or children. https://docs.unity.com/en-us/speedtree-modeler/10/branch-generator-properties
-
-**Generation modes** (how many child nodes and where on the parent). https://docs.unity.com/en-us/speedtree-modeler/10/generation-properties
-- Proportional (scales with parent size), Proportional steps (rings of several nodes, pine-like), Absolute and Absolute steps (exact counts), Phyllotaxy (common leaf arrangements), Interval (regular spacing), Bifurcation (at bends of the parent, to simulate splits), Flood (exact count at random positions), Parent (at parent origin), Classic (legacy).
-- Shared controls: first/last boundaries on the parent, clip, rotation and position offsets, sink (push below ground), a pruning curve, a random knockout amount, extension nodes at the open end(s) of a parent (including split-aware variants such as "fat" or "skinny" split), include/exclude by 3D geometry volumes, mesh-alignment options, a size scalar, and mask assets.
-- A "pass" number orders computation; a child cannot be in an earlier pass than its ancestors. An "active" curve toggles a generator depending on resolution level.
-
-**Curves per parameter**. https://docs.unity.com/en-us/speedtree-modeler/10/curves
-- A curve acts like a volume knob on a property; the static value is the maximum.
-- Parent curves are evaluated by where the child sits along its parent (relative to the boundaries, or absolute along parent length) and can span several ancestor levels. Profile curves apply identically to each node along its own length (e.g. radius taper). Distribution curves reshape where a fixed count of nodes lands. Pruning curves delete nodes by position. Resolution and LOD curves vary properties by detail level.
-
-**Branch parameters** (all from https://docs.unity.com/en-us/speedtree-modeler/10/branch-generator-properties)
-- Spine length = absolute + percent of parent + percent of radius, with min/max clamp; optionally match exactly one V tile of the material.
-- Orientation: start angle relative to the parent direction, start roll, alignment toward world up, roll, unify (opposite nodes oriented equally), weld start.
-- Shape forces: gravity, ancestor attraction/repulsion, straightness (strong at base, fading to tip), twist, parent curl on three axes, zigzag, path deformation, early/late noise, jink, break. Pruning by orientation (interior, up, down, random, ground contact).
-- Forces: named scene forces (directional etc.) can be enabled per generator, scaled by the generator value and a profile curve along the branch; forces can also steer initial alignment (individual or group).
-- Segments: an internal accuracy count for the spine plus length and radial segment counts built from absolute + relative parts, with adaptive curvature-based optimisation.
-- Skin: radius = absolute + percent of parent, clamp to parent, length-kill ratio (drop very thin branches), welding to the parent with spread and texture blending, optional subdivision surface junctions, squash (elliptical section), splits (chance, spread, expand, smooth), visibility threshold.
-- Feature vertices: extra vertices taken from meshes attached to bark materials (or painted) so geometry follows bark features.
-- Displacement (fine, shape, flares), growth animation, season transitions, physics, lightmap weight, "geometry force crawling" (growing along surfaces).
-
-**Randomness**: every generator has a seed group; properties with "variance" take their random value from those seeds; a "randomize all" action exists, and an "Optimal" seed style (new models, accounts for descendants) vs "Legacy" exists. https://docs.unity.com/en-us/speedtree-modeler/10/random-seeds-properties (individual seed types not documented there).
-
-**Textures and UVs on branches** (https://docs.unity.com/en-us/speedtree-modeler/10/branch-generator-properties)
-- U runs around the circumference: tile count = absolute + relative-to-radius, forced to an integer for seamless wrap (fractional U allowed for atlas targeting). Optional twist of UVs per V tile.
-- V runs along the length: absolute, relative to length, or relative keeping the material aspect ratio, with skew correction for tapering radius, anchor at start or end, pinch near the tip.
-- Tiling styles: free tiling; or "0-1 patches" where every UV island stays in 0-1 (one material for all patches, or a mix of materials by weight and location), which doubles vertices along patch seams.
-- Intersection blending: vertex alpha and texture blending between child and parent at welds, plus normal bending ("light seam reduction") to hide lighting seams.
-
-**Leaf mesh generator** (https://docs.unity.com/en-us/speedtree-modeler/10/leaf-mesh-generator-properties)
-- Leaves pick a material/mesh from the material bar by weight; deformation (height, fold, curl, twist, noise); facing (random flip, synchronized orientation, cross, face parent growth); local orientation pipeline (anchor, unify, sky influence, fold, align, face); size with percent of parent; welding to the parent skin.
-- Normals can be edited: smoothing, "puffiness" (normals pushed outward like a sphere), unify toward an average direction, world-up normals for grass. Lightmap weight per generator.
-- Frond generator: a mesh strip deforming along its parent spine, with offset-direction modes and a contour curve for the cross-section. https://docs.unity3d.com/speedtree-modeler/manual/spine-generator-properties.html
-
-**Materials and maps** (https://docs.unity.com/en-us/speedtree-modeler/10/materials-and-maps)
-- Map slots: Color (albedo), Opacity (cutout mask), Normal (tangent space), Gloss (inverse roughness), Specular, Metallic (normally zero for trees), Subsurface (two maps: colour and amount), Ambient Occlusion (multiplied with per-vertex AO, so keep it mostly white), Height, and a Custom slot usable for extra packed data.
-- Per-material attributes that the docs mention elsewhere: two-sided flag (can force material splitting at export), per-material atlas assignment, variations (colour variants baked at export).
-
-**Wind** (https://docs.unity.com/en-us/speedtree-modeler/10/wind-games and https://docs.unity3d.com/speedtree-modeler/manual/fan-games.html)
-- A global "fan" object defines settings: strength 0-1, response times, shared motion (whole-tree bend/oscillation, slowest), branch motion at one or two chosen levels (bend, oscillation, speed, turbulence, flexibility, independence, stretch limit), ripple on leaves/fronds along normals with noise, and gusting (frequency, strength, duration, rise/fall).
-- Each branch generator has "Wind: apply" to choose the independent level, a weight profile curve along the branch (left side must be zero so branches stay attached), anatomical or absolute weight style, and a level offset (e.g. twigs on trunks behave like twigs further down). A wizard assigns levels and computes weights from anatomy.
-- Modes exist per target (VFX, Games, legacy Unity/UE4, a third engine). Wind settings travel with the model and the engines run matching runtime code; the simulation is continuous, not a loop.
-- Example of data-driven wind in one mode: vertex colors encode fine leaf bending (R), branch phase offset (G), branch bend amount (B). https://docs.unity3d.com/speedtree-modeler/manual/wind-lumberyard.html
-- Which exact attributes the Games mode bakes is not stated in the pages read; custom packing pages are the place to check. https://docs.unity.com/en-us/speedtree-modeler/10/custom-data-packing
-
-**LOD** (https://docs.unity.com/en-us/speedtree-modeler/10/level-of-detail, plus generator "Dynamic LOD" group)
-- Continuous Dynamic LOD: geometry hidden in the interior is removed first, shrinking away before deletion; leaves can grow to compensate coverage; weights decide which generator's nodes survive; branches lose length/radial segments by curvature-based optimisation; leaf meshes can swap to lower-quality meshes. Separate "Resolution" levels (high to draft) serve VFX output.
-
-**Export** (https://docs.unity.com/en-us/speedtree-modeler/10/games-export-options)
-- Presets for Unity (and a one-draw-call variant), Unreal (two formats), a runtime SDK format, generic FBX; static mesh formats FBX, OBJ, USD, XML. glTF/Alembic not mentioned there.
-- Options: which LODs, billboard LOD (atlas of views rendered with the same material maps, optional top-down faces), texture atlas modes (none, non-wrapping only, everything), V-wrapping placement, material separation by two-sided flag, lightmap UV generation, vertex colour override, vertex alpha blend for branch junctions, bones for FBX/XML, custom vertex/mesh packing, texture packing per engine, unit and axis transforms.
-- Unity side: importer builds a prefab with an LOD group; materials per LOD are auto-generated, around 3-4 materials per tree; billboard shadows face the light. https://docs.unity3d.com/6000.1/Documentation/Manual/SpeedTree.html
-- Unity importer model tab: smooth LOD transitions with cross-fade, wind quality tiers (none to palm), unit conversion, optional colliders, motion vector mode, per-LOD material customisation. https://docs.unity.com/en-us/engine/6000.3/manual/creating-environments/script-terrain/terrain-trees/speed-tree/class-speed-tree-importer/speed-tree-importer-model
-- Materials: Unity generates per-LOD material assets and keeps user edits on re-import unless regenerated. https://docs.unity3d.com/6000.1/Documentation/Manual/SpeedTree.html
 
 ## 2. Unity legacy Tree Creator
 
@@ -142,16 +80,6 @@ Godot plant generators, TreeSketch, and an official Grove manual page were not r
 
 All items below were read in full from the cited page in this pass (labelled [V]). Paraphrased; no page text is pasted.
 
-### SpeedTree Modeler 10: wind data, packing and export (fills the "Games mode attributes" gap)
-
-- **Corrected in addendum:** section 1 says the Games-mode attribute set "is not stated". It is documented. The packing pages list every per-vertex input a packer script can read: anchor position, offset from anchor, LOD offset, main UV, lightmap UV, normal/binormal/tangent, vertex colour, vertex blend alpha, baked AO, a two-sided flag, geometry type (branch, frond, leaf, facing leaf, billboard), tree extents, a bone id, and a ripple scalar. For wind it exposes two branch levels, each with tip position, pivot (origin) position, growth direction and a weight. [V] https://docs.unity.com/en-us/speedtree-modeler/10/vertex-packing and https://docs.unity.com/en-us/speedtree-modeler/10/mesh-packing
-- Two packing mechanisms exist. (a) Runtime SDK format: an XML description of vertex streams (attribute type from byte/short/half/float/double families, 1-4 components, normalise flag) plus a Lua script run per vertex. (b) Static FBX and USD: a Lua script only, which writes named colour sets and UV sets (names become colour-set and UV-set names in the importing app) and must always write the vertex position from anchor plus offset, otherwise every vertex lands at the origin. [V] same two URLs.
-- The default runtime packer (stream "Main") uses four 4-component attributes: half position+U, half LOD position+V, ubyte normal/binormal/tangent/branch-direction, normalised ubyte wind weight/ripple/branch offset/(AO-blend and two-sided packed in one byte). Concept to remember: wind data is quantised to one byte per scalar and the packing is user-replaceable. [V] https://docs.unity.com/en-us/speedtree-modeler/10/vertex-packing
-- The runtime packer script can split geometry into separate draw calls by an integer "batch type" (e.g. by two-sided flag, by needing alpha blend, by geometry type) with a per-vertex priority to resolve disagreement inside one polygon, and can delete vertices. [V] same page.
-- Wind (Games mode) behaviour, now confirmed: it is the preferred real-time mode from v9; it was beta in Unity and Unreal at v9.0.0; wind settings live on a Fan object plus a "Wind" group on each generator; the generators that move independently are the first ones on any path from the Tree generator with "Wind: Apply" on; only one or two branch levels get independent motion for performance (usually the big branches off the trunk, almost never the trunk itself, which only gets shared sway); speed ordering advice is shared < branch < leaf; ripple moves leaf and frond vertices along their normals with noise; the simulation is continuous, not a loop; a wizard analyses the model and sets values; presets such as breezy and stormy exist. [V] https://docs.unity.com/en-us/speedtree-modeler/10/wind-games
-- Games export options, confirmed and extended: presets (Unity, Unity one-draw-call, UnrealEngine ST and ST9, Runtime SDK, generic FBX), preset save/load as .ini; static formats FBX, OBJ, USD and raw XML, no glTF; billboard LOD options (face count, optional top-down faces, top-down height percent); atlas modes None, Non-wrapping, Everything, optional separate atlases, "allow V wrapping" (anything wrapping in V is placed spanning the full atlas height so branches do not eat atlas space); "separate materials" splits by the two-sided flag; "ignore smooth LOD" to reduce draw calls when vertex-morph LOD is unused; variations can be baked into extra materials/textures at export; lightmap UV and vertex blends are unavailable for OBJ; bones only for FBX and XML; per-engine texture packing is replaceable by user scripts; a command-line export exists. [V] https://docs.unity.com/en-us/speedtree-modeler/10/games-export-options
-- Not verified (page not fetched): billboard, LOD and Unity-importer details already in section 1 remain at their earlier confidence.
-
 ### The Grove (official docs; section 11 was press-only)
 
 - Twigs: a twig is any polygonal object used as the "latest flush of growth"; it is instanced at branch ends; the twig library is a folder of twig sub-folders each with its own textures; the object's origin must sit at the branch start and the branch must point along +X; end/side/upward/dead variants are chosen by a name suffix convention; twig and preset are independent (adjust the simulation scale and twig density to match twig size); an average twig is about one or two years of growth and roughly 30 cm. [V] https://www.thegrove3d.com/learn/twigs/ and https://www.thegrove3d.com/learn/build/
@@ -181,4 +109,4 @@ All items below were read in full from the cited page in this pass (labelled [V]
 ### Still not verified in this pass
 
 - Unreal Procedural Vegetation Editor in UE 5.7: the docs URL redirected to the documentation root and returned no page content. Section 13 stays at its earlier confidence.
-- ngPlant: the scrape was refused by anti-bot protection. PlantFactory: not attempted (discontinued product). SpeedTree billboard and LOD details and the Unity importer pages: not re-fetched.
+- ngPlant: the scrape was refused by anti-bot protection. PlantFactory: not attempted (discontinued product).

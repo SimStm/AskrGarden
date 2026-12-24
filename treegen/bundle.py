@@ -17,10 +17,11 @@ import zipfile
 
 from . import project
 from .nodes import REGISTRY
+from .seasons import PICTURES
 
 BUNDLE_FORMAT = "treegen-bundle"
 BUNDLE_VERSION = 1
-PROJECT_NAME = "project.treegen.json"
+PROJECT_NAME = "project.treegen.json"  # kept, so versions up to 1.5 still open a new bundle
 _DATE = (1980, 1, 1, 0, 0, 0)
 
 
@@ -60,6 +61,11 @@ def _refs(doc: dict):
                 yield params, p.name, "path"
             elif p.kind == "texture" and isinstance(v, dict) and isinstance(v.get("path"), str) and v["path"]:
                 yield params, p.name, "texture"
+            elif p.name == "seasons" and isinstance(v, dict):
+                for row in v.values():
+                    for slot in PICTURES if isinstance(row, dict) else ():
+                        if isinstance(row.get(slot), dict) and row[slot].get("path"):
+                            yield row, slot, "texture"
 
 
 def pack(path: str, out: str | None = None) -> str:
@@ -82,12 +88,7 @@ def pack(path: str, out: str | None = None) -> str:
         if abs_path.lower().endswith("_manifest.json"):
             _add_manifest_files(abs_path, mapper)
     if out is None:
-        stem = os.path.basename(src)
-        for suffix in (".treegen.json", ".json"):
-            if stem.endswith(suffix):
-                stem = stem[: -len(suffix)]
-                break
-        out = os.path.join(base, stem + ".treegenz")
+        out = os.path.join(base, project.stem(src) + ".treegenz")
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     entries = {PROJECT_NAME: project.dumps(doc).encode("utf-8"),
                "bundle.json": (json.dumps({"format": BUNDLE_FORMAT, "bundle_version": BUNDLE_VERSION}, indent=2)

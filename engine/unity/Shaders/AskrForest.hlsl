@@ -1,5 +1,17 @@
+// Places the trees of AskrGpuForest. Includes URP's Core.hlsl itself, because the matrices of a tree have to be in
+// place before the functions of Core.hlsl that read them: use this file instead of Core.hlsl, first in a pass.
 #ifndef ASKR_FOREST_INCLUDED
 #define ASKR_FOREST_INCLUDED
+#if defined(PROCEDURAL_INSTANCING_ON)
+// Unity's own matrices are constants, and the Direct3D 12 compiler refuses to write them. Declare them first, then send
+// every later use of their names to two variables of ours.
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/UnityInput.hlsl"
+static float4x4 _AskrObjectToWorld, _AskrWorldToObject;
+#define unity_ObjectToWorld _AskrObjectToWorld
+#define unity_WorldToObject _AskrWorldToObject
+#endif
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #if defined(UNITY_PROCEDURAL_INSTANCING_ENABLED)
 StructuredBuffer<float4> _AskrTrees;
 StructuredBuffer<uint> _AskrVisible;

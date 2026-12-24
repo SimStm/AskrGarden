@@ -123,9 +123,9 @@ jobs:
           echo "$shown"
           test "$shown" = "AskrGarden $VERSION"
           mkdir -p smoke
-          "$cli" new smoke/oak.treegen.json
-          "$cli" validate smoke/oak.treegen.json
-          "$cli" export smoke/oak.treegen.json -f glb,fbx -o smoke/out
+          "$cli" new smoke/oak.askrgarden
+          "$cli" validate smoke/oak.askrgarden
+          "$cli" export smoke/oak.askrgarden -f glb,fbx -o smoke/out
           "$cli" engine-package --list unity > /dev/null
           ls -R smoke
           test -f smoke/out/broadleaf.glb
@@ -137,8 +137,13 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y; if ($LASTEXITCODE) { exit 1 } }
           New-Item -ItemType Directory -Force release | Out-Null
-          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\dist\askrgarden" "/DOutputDir=$PWD\release" `
-            packaging\askrgarden.iss
+          # The thumbnails of .askrgarden files in Explorer: built and asked for a picture before it is packed.
+          & cmd /c "packaging\preview\build.cmd"
+          if ($LASTEXITCODE) { exit 1 }
+          python -m pytest -q tests/test_preview_handler.py
+          if ($LASTEXITCODE) { exit 1 }
+          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\dist\askrgarden" "/DPreviewDir=$PWD\build\preview" `
+            "/DOutputDir=$PWD\release" packaging\askrgarden.iss
           if ($LASTEXITCODE) { exit 1 }
           # Install it silently for this user, run the installed CLI, then uninstall it.
           $setup = "release\askrgarden-$env:VERSION-windows-x64-setup.exe"
@@ -155,9 +160,18 @@ jobs:
             ((Get-Item HKCU:\Environment).GetValue('Path', '', 'DoNotExpandEnvironmentNames') -split ';') -contains $d
           }
           if (-not (Test-OnPath $dir)) { throw "the installer did not put askrgarden-cli on the PATH" }
+          # The file type and its preview handler, for this user.
+          $classes = "HKCU:\Software\Classes"
+          $handler = (Get-ItemProperty -LiteralPath "$classes\AskrGarden.Project\ShellEx\{e357fccd-a995-4576-b01f-234630154e96}").'(default)'
+          $dll = (Get-ItemProperty -LiteralPath "$classes\CLSID\$handler\InprocServer32").'(default)'
+          if (-not (Test-Path $dll)) { throw "the preview handler is not registered" }
+          if ((Get-ItemProperty "$classes\.askrgarden").'(default)' -ne "AskrGarden.Project") { throw ".askrgarden is not tied to the app" }
           Start-Process "$dir\unins000.exe" -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES"
           for ($i = 0; $i -lt 30 -and (Test-Path "$dir\askrgarden-cli.exe"); $i++) { Start-Sleep 1 }
           if (Test-Path "$dir\askrgarden-cli.exe") { throw "uninstall left the program behind" }
+          if ((Test-Path "$classes\AskrGarden.Project") -or (Test-Path -LiteralPath "$classes\CLSID\$handler")) {
+            throw "the uninstaller left the file type behind"
+          }
           if (Test-OnPath $dir) { throw "the uninstaller left askrgarden-cli on the PATH" }
           Write-Output "installer: PATH entry added and removed"
           # The zip's add-to-path.cmd, from the program folder (the Zip step copies it again).
@@ -192,8 +206,8 @@ jobs:
           shown="$("$cli" --version)"
           echo "from the dmg: $shown"
           test "$shown" = "AskrGarden $VERSION"
-          "$cli" new smoke/app.treegen.json
-          "$cli" export smoke/app.treegen.json -f glb -o smoke/app
+          "$cli" new smoke/app.askrgarden
+          "$cli" export smoke/app.askrgarden -f glb -o smoke/app
           test -f smoke/app/broadleaf.glb
           # The image's PATH script, with the app copied to a fake ~/Applications.
           home="$RUNNER_TEMP/dmghome"

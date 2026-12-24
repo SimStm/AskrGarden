@@ -47,12 +47,40 @@ const split = (dir: "row" | "col", sizes: number[], children: LayoutNode[]): Spl
   children,
 });
 
-export const FIXED_PANELS = ["library", "graph", "inspector", "problems"] as const;
+export const FIXED_PANELS = ["library", "scene", "graph", "inspector", "problems", "materials", "maps", "cutout", "conditions", "gusts", "bones"] as const;
 export const isViewport = (id: string) => id.startsWith("viewport:");
 
+/** The editor's three workspaces. Each keeps its own dock layout; the tree and the previews are the same in all. */
+export const WORKSPACES = ["model", "materials", "wind"] as const;
+export type Workspace = (typeof WORKSPACES)[number];
+export const WORKSPACE_LAYOUT: Record<Workspace, () => LayoutNode> = {
+  model: () => PRESETS.default(),
+  /** the materials | the leaf cutout and the tree over the maps of the chosen material | its properties */
+  materials: () =>
+    split("row", [16, 62, 22], [
+      group(["materials"]),
+      split("col", [62, 38], [group(["cutout", "viewport:1"]), group(["maps"])]),
+      group(["inspector"]),
+    ]),
+  /** wind conditions | the tree over the gusts in time and the bones | wind properties */
+  wind: () =>
+    split("row", [16, 62, 22], [
+      group(["conditions"]),
+      split("col", [68, 32], [group(["viewport:1"]), group(["gusts", "bones"])]),
+      group(["inspector"]),
+    ]),
+};
+
 export const PRESETS: Record<string, () => LayoutNode> = {
-  /** preview on the left | properties + nodes in the middle | graph + problems on the right */
+  /** nodes + scene | the preview over the graph + problems | properties */
   default: () =>
+    split("row", [16, 62, 22], [
+      group(["library", "scene"], "library"),
+      split("col", [62, 38], [group(["viewport:1"]), group(["graph", "problems"], "graph")]),
+      group(["inspector"]),
+    ]),
+  /** a tall graph: preview on the left | properties + nodes in the middle | graph + problems on the right */
+  graph: () =>
     split("row", [28, 18, 54], [
       group(["viewport:1"]),
       group(["inspector", "library"], "inspector"),
@@ -313,6 +341,15 @@ export function addPanel(root: LayoutNode, panel: string): LayoutNode {
     const other = all.filter(isViewport).pop();
     if (other) return dockPanel(root, panel, groupOf(root, other)!.id, "right");
   }
+  // panels that share a place come back as tabs of each other
+  const side = ["library", "scene", "materials", "conditions"];
+  const below = ["graph", "problems", "maps", "gusts", "bones"];
+  if (panel === "cutout") {
+    const view = all.find(isViewport);
+    if (view) return dockPanel(root, panel, groupOf(root, view)!.id, "center");
+  }
+  const mates = [side, below].find((l) => l.includes(panel))?.find((m) => m !== panel && all.includes(m));
+  if (mates) return dockPanel(root, panel, groupOf(root, mates)!.id, "center");
   const partner = { inspector: "problems", problems: "inspector", library: "graph", graph: "library" }[panel];
   if (partner && all.includes(partner)) {
     const zone: Zone = panel === "library" ? "left" : panel === "graph" ? "right" : "center";
@@ -347,9 +384,9 @@ export function checkLayout(stored: unknown): LayoutNode | null {
   return n;
 }
 
-/** A stored layout, or the default when it is missing or malformed. */
-export function loadLayout(stored: unknown): LayoutNode {
-  return checkLayout(stored) ?? PRESETS.default();
+/** A stored layout, or the workspace's own when it is missing or malformed. */
+export function loadLayout(stored: unknown, workspace: Workspace = "model"): LayoutNode {
+  return checkLayout(stored) ?? WORKSPACE_LAYOUT[workspace]();
 }
 
 // ---- layout files ---------------------------------------------------------------------------------------------------

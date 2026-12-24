@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Real-time rendering of trees: LOD, impostors, wind, normals, translucency
-description: Industry techniques for game trees (Crysis, SpeedTree, Pivot Painter, Fortnite impostors, Ghost of Tsushima, Horizon, UE5 Nanite foliage) with concrete data layouts.
+description: Industry techniques for game trees (Crysis, Pivot Painter, Fortnite impostors, Ghost of Tsushima, Horizon, UE5 Nanite foliage) with concrete data layouts.
 tags: [research, rendering, lod, impostors, wind, foliage, unity]
 ---
 
@@ -17,10 +17,9 @@ Written 2026-12-03. Source URL after each claim. **(background)** marks widely k
 - **Cheap waves.** Four triangle waves, smoothed with `x*x*(3-2x)`, instead of sines; good frequencies listed as 1.975, 0.793, 0.375, 0.193 (same GPU Gems page). Wind variation is computed on the CPU.
 - Lesson: this is the minimum viable scheme: 3 channels + AO in vertex color, one wind vector, per-instance phase from world position.
 
-### 1.2 SpeedTree (legacy UE4/Unity wind)
-- Hierarchy: global sway (whole model, lowest frequency), branch motion (only **one** branch level gets independent motion, chosen via a per-generator `Wind:Apply` flag; typically big limbs off the trunk, almost never the trunk), then leaf motion (ripple = vertices oscillate along normals; tumbling = whole leaf rotates around anchor, more costly). Frequencies should decrease global < branch < leaf as a rule. Quality presets from "No wind" through Fastest/Fast/Better/Best/Palm progressively enable more layers (https://docs.unity.com/en-us/speedtree-modeler/10/wind-legacy).
-- Wind is a continuous simulation, not a loop; gusting is a strength/gust-range model (same source).
-- Another SpeedTree-style layout (Lumberyard export): vertex-color blue = branch motion amount with 1.0 = no motion (https://docs.unity3d.com/speedtree-modeler/manual/wind-lumberyard.html).
+### 1.2 Layered wind
+- Global sway, then branch motion, then leaf motion; frequencies rise global < branch < leaf. Few branch levels need a motion of
+  their own: the big limbs, almost never the trunk.
 
 ### 1.3 Pivot Painter 2.0 (Unreal)
 - Bakes per-element pivot and hierarchy data into textures read in the vertex shader; each leaf/branch is animated around its own pivot with inherited parent motion. Costs one extra UV channel; hierarchy up to 4 levels deep and 30,000 elements in the sample function (https://dev.epicgames.com/documentation/unreal-engine/pivot-painter-tool-2.0-in-unreal-engine?lang=en-US).
@@ -41,7 +40,7 @@ Written 2026-12-03. Source URL after each claim. **(background)** marks widely k
 
 - **Mesh LOD chain (background):** LOD0 full tubes + cards; LOD1 fewer ring sides, thin twigs removed, more leaf cards merged/enlarged; LOD2 trunk + main limbs, big leaf clusters; then impostor. Generating LODs from the skeleton (prune by radius/order, lower ring counts) avoids mesh-simplifier artifacts on cards.
 - **Leaf-card reduction (background):** when you drop leaves, scale the remaining cards up and keep total alpha coverage roughly constant to avoid the tree thinning out.
-- **Billboards:** the traditional 9-frame billboard set (8 sides + top) shows visible card artifacts and needs ever more cards for quality; SpeedTree billboards hide non-facing cards in the vertex shader (https://shaderbits.com/blog/octahedral-impostors).
+- **Billboards:** the traditional 9-frame billboard set (8 sides + top) shows visible card artifacts and needs ever more cards for quality (https://shaderbits.com/blog/octahedral-impostors).
 - **Nanite assemblies (UE 5.7):** repeated parts (branches, fronds) instanced inside one mesh (up to 65k part instances); memory example in the Witcher 4 demo: a large tree asset from 3.5 GB to ~29 MB (https://dev.epicgames.com/documentation/unreal-engine/nanite-foliage?lang=en-US). Experimental. The same page advises avoiding alpha masking and WPO wind. Not relevant to Unity first but argues for **modeling leaf clusters as real geometry** later.
 - **Nanite voxels:** distance clusters switched to 4x4x4 brick voxels when lower error; each voxel carries a normal distribution (same source). Epic's release notes: https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-7-release-notes.
 
@@ -79,10 +78,10 @@ All from https://shaderbits.com/blog/octahedral-impostors unless stated.
 |---|---|---|
 | COLOR.r | edge/leaf flutter stiffness (0 inner/stiff .. 1 free edge) | Crysis R |
 | COLOR.g | per-leaf/per-branch random phase 0..1 | Crysis G |
-| COLOR.b | branch/limb flexibility (0 = trunk/stiff, 1 = tip) | Crysis B, SpeedTree blue |
+| COLOR.b | branch/limb flexibility (0 = trunk/stiff, 1 = tip) | Crysis B |
 | COLOR.a | baked AO | Crysis alpha |
 | UV2.xy | branch pivot in object space, xz (or packed) | Pivot Painter pivot idea |
-| UV3.x | hierarchy level (0 trunk .. 3), UV3.y normalized height of branch base | SpeedTree levels, Pivot Painter hierarchy |
+| UV3.x | hierarchy level (0 trunk .. 3), UV3.y normalized height of branch base | Pivot Painter hierarchy |
 | NORMAL | proxy-transferred soft normals on leaves | foliage normals |
 | TANGENT | standard (bark normal map) | - |
 

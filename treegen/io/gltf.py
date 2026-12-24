@@ -65,6 +65,18 @@ class _Builder:
         self.accessors.append(acc)
         return len(self.accessors) - 1
 
+    def shorts(self, arr: np.ndarray) -> int:
+        """Four bone numbers per vertex."""
+        self.accessors.append({"bufferView": self.view(np.ascontiguousarray(arr, np.uint16).tobytes(), ARRAY_BUFFER),
+                               "componentType": USHORT, "count": int(len(arr)), "type": "VEC4"})
+        return len(self.accessors) - 1
+
+    def matrices(self, arr: np.ndarray) -> int:
+        data = np.ascontiguousarray(np.swapaxes(arr, 1, 2), np.float32)  # glTF matrices go column by column
+        self.accessors.append({"bufferView": self.view(data.tobytes()), "componentType": FLOAT, "count": int(len(arr)),
+                               "type": "MAT4"})
+        return len(self.accessors) - 1
+
     def texture(self, name: str, data: bytes, sampler: int, mime: str) -> int:
         if name not in self._image_index:
             if self.embed:
@@ -122,11 +134,14 @@ def _material(b: _Builder, mat: Material, tex, leafy: bool) -> dict:
                 files[slot] = f
         if files:
             extras["textures"] = files
+        f = tex.through_small(mat)
+        if f:
+            extras["through_texture"] = tx(f)
     out["extras"] = {"treegen": extras}
     return out
 
 
-def _primitive(b: _Builder, m: Mesh, mat_index: int, wind: bool) -> dict:
+def _primitive(b: _Builder, m: Mesh, mat_index: int, wind: bool, bones=None) -> dict:
     attrs = {
         "POSITION": b.accessor(m.positions, "VEC3", ARRAY_BUFFER, minmax=True),
         "NORMAL": b.accessor(m.normals, "VEC3", ARRAY_BUFFER),
@@ -137,6 +152,10 @@ def _primitive(b: _Builder, m: Mesh, mat_index: int, wind: bool) -> dict:
         attrs["TEXCOORD_1"] = b.accessor(m.uv1, "VEC2", ARRAY_BUFFER)
         attrs["TEXCOORD_2"] = b.accessor(m.uv2, "VEC2", ARRAY_BUFFER)
         attrs["COLOR_0"] = b.accessor(np.clip(m.color0, 0, 1), "VEC4", ARRAY_BUFFER)
+    if bones is not None:
+        joints, weights = bones.weights(m)
+        attrs["JOINTS_0"] = b.shorts(joints)
+        attrs["WEIGHTS_0"] = b.accessor(weights, "VEC4", ARRAY_BUFFER)
     return {"attributes": attrs, "indices": b.accessor(m.indices, "SCALAR_INDEX", ELEMENT_ARRAY_BUFFER),
             "material": mat_index, "mode": 4}
 
@@ -148,6 +167,19 @@ def build_document(result, tex, embed_images: bool, lods: list[int] | None = Non
     mat_index: dict[str, int] = {}
     meshes: list[dict] = []
     nodes: list[dict] = [{"name": result.name, "children": []}]
+    bones = result.bones if lods is None else None
+    skins: list[dict] = []
+    if bones is not None:
+        from ..bones import quaternion
+
+        first = len(nodes)
+        for name, m in zip(bones.names, bones.local()):
+            nodes.append({"name": name, "translation": [round(float(v), 6) for v in m[:3, 3]],
+                          "rotation": quaternion(m[:3, :3])})
+        for i, p in enumerate(bones.parent):
+            nodes[0 if p < 0 else first + int(p)].setdefault("children", []).append(first + i)
+        skins.append({"name": result.name, "skeleton": first, "joints": list(range(first, first + len(bones))),
+                      "inverseBindMatrices": b.matrices(np.linalg.inv(bones.world()))})
 
     def mat_of(m: Mesh) -> int:
         key = m.material.name
@@ -156,12 +188,14 @@ def build_document(result, tex, embed_images: bool, lods: list[int] | None = Non
             mat_index[key] = len(materials) - 1
         return mat_index[key]
 
-    def add_mesh_node(name: str, parts: list[Mesh], use_wind: bool, extras: dict | None = None) -> None:
-        prims = [_primitive(b, m, mat_of(m), use_wind) for m in parts if m.vertex_count]
+    def add_mesh_node(name: str, parts: list[Mesh], use_wind: bool, extras: dict | None = None, rig=None) -> None:
+        prims = [_primitive(b, m, mat_of(m), use_wind, rig) for m in parts if m.vertex_count]
         if not prims:
             return
         meshes.append({"name": name, "primitives": prims})
         node = {"name": name, "mesh": len(meshes) - 1}
+        if rig is not None:
+            node["skin"] = 0
         if extras:
             node["extras"] = {"treegen": extras}
         nodes.append(node)
@@ -171,10 +205,10 @@ def build_document(result, tex, embed_images: bool, lods: list[int] | None = Non
         if lods is not None and lod.index not in lods:
             continue
         add_mesh_node(f"{result.name}_LOD{lod.index}", lod.meshes, wind,
-                      {"lod": lod.index, "detail": lod.detail, "screen_size": lod.screen_size})
+                      {"lod": lod.index, "detail": lod.detail, "screen_size": lod.screen_size}, bones)
         if lod.shadow:
             add_mesh_node(f"{result.name}_LOD{lod.index}_Shadow", lod.shadow, False,
-                          {"lod": lod.index, "shadow_proxy": True})
+                          {"lod": lod.index, "shadow_proxy": True}, bones)
     imp = getattr(result, "impostor", None)
     if imp is not None and lods is None:
         imesh = imp.card_mesh()
@@ -191,6 +225,8 @@ def build_document(result, tex, embed_images: bool, lods: list[int] | None = Non
         "bufferViews": b.views,
         "buffers": [{"byteLength": len(b.bin)}],
     }
+    if skins:
+        doc["skins"] = skins
     if b.images:
         doc["images"] = b.images
         doc["textures"] = b.textures

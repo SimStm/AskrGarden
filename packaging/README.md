@@ -55,11 +55,11 @@ when you press *Send*.
 ## Command line
 
 ```
-askrgarden-cli new oak.treegen.json --preset broadleaf --seed 7   # a new project from a preset
-askrgarden-cli validate oak.treegen.json                          # errors and warnings
-askrgarden-cli export oak.treegen.json -f glb,fbx -o out/oak      # glb, gltf, fbx, obj, usda; --all-formats
-askrgarden-cli export oak.treegen.json --impostor --atlas         # with the impostor and one texture atlas
-askrgarden-cli pack oak.treegen.json                              # oak.treegenz: the project and every file it uses
+askrgarden-cli new oak.askrgarden --preset broadleaf --seed 7   # a new project from a preset
+askrgarden-cli validate oak.askrgarden                          # errors and warnings
+askrgarden-cli export oak.askrgarden -f glb,fbx -o out/oak      # glb, gltf, fbx, obj, usda; --all-formats
+askrgarden-cli export oak.askrgarden --impostor --atlas         # with the impostor and one texture atlas
+askrgarden-cli pack oak.askrgarden                              # oak.treegenz: the project and every file it uses
 askrgarden-cli engine-package unity D:/MyGame                     # Unity support (also godot, unreal; --zip)
 askrgarden-cli --help                                             # all commands; <command> --help for each one
 ```

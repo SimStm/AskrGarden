@@ -68,6 +68,14 @@ def test_branch_placements():
             assert len(set(ts)) < len(ts)  # several children share a height
 
 
+def test_opposite_pairs_cross_the_pair_before():
+    from treegen.nodes import generators
+
+    _, rolls = generators._positions("opposite", 8, 0.0, 1.0, 3, np.random.default_rng(1), 0.0)
+    turn = np.degrees(rolls[::2]) % 180
+    assert np.allclose(np.abs(np.diff(turn)), 90)
+
+
 def test_generation_is_deterministic():
     a, _ = _eval(sample())
     b, _ = _eval(sample())

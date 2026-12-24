@@ -47,6 +47,36 @@ public static class FbxCheck
                     m.bounds.size.ToString("F3"), uv2.Count > 0 ? uv2[0].ToString("F3") : "-", m.colors.Length > 0 ? m.colors[0].ToString("F3") : "-",
                     string.Join(", ", names)));
             }
+            var copy = Object.Instantiate(go); // skinned meshes: at rest they must sit where the mesh is, and bend with a bone
+            foreach (var r in copy.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var rest = new Mesh(); r.BakeMesh(rest);
+                float off = 0, moved = 0;
+                var a = r.sharedMesh.vertices; var b = rest.vertices;
+                for (int i = 0; i < a.Length; i++) off = Mathf.Max(off, (r.transform.TransformPoint(a[i]) - r.transform.TransformPoint(b[i])).magnitude);
+                float worst = 0; string where = "";
+                for (int i = 0; i < r.bones.Length; i++)
+                {
+                    var rel = r.transform.worldToLocalMatrix * r.bones[i].localToWorldMatrix * r.sharedMesh.bindposes[i];
+                    float gap = 0;
+                    for (int k = 0; k < 16; k++) gap = Mathf.Max(gap, Mathf.Abs(rel[k] - (k % 5 == 0 ? 1 : 0)));
+                    if (gap > worst) { worst = gap; where = r.bones[i].name; }
+                }
+                var weights = r.sharedMesh.boneWeights; float low = 1;
+                foreach (var w in weights) low = Mathf.Min(low, w.weight0 + w.weight1 + w.weight2 + w.weight3);
+                sb.AppendLine(string.Format("bind {0}: largest gap from rest {1:F6} at {2}, smallest weight sum {3:F6}", r.name, worst, where, low));
+                var bone = r.bones[r.bones.Length / 2];
+                var keep = bone.localRotation;
+                bone.localRotation = keep * Quaternion.Euler(20, 0, 0);
+                var bent = new Mesh(); r.BakeMesh(bent);
+                var c = bent.vertices; int n = 0;
+                for (int i = 0; i < c.Length; i++) { var d = (c[i] - b[i]).magnitude; moved = Mathf.Max(moved, d); if (d > 0.001f) n++; }
+                bone.localRotation = keep;
+                sb.AppendLine(string.Format("skin {0}: verts={1} tris={2} bones={3} root={4} restError={5:F5} bent {6}: {7} verts, up to {8:F3} m uv1={9} colors={10} bounds={11}",
+                    r.name, a.Length, r.sharedMesh.triangles.Length / 3, r.bones.Length, r.rootBone ? r.rootBone.name : "none", off, bone.name, n, moved,
+                    r.sharedMesh.uv2.Length, r.sharedMesh.colors.Length, r.sharedMesh.bounds.size.ToString("F3")));
+            }
+            Object.DestroyImmediate(copy);
         }
         File.WriteAllText("fbx_check.txt", sb.ToString());
     }

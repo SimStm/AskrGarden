@@ -1,25 +1,18 @@
 // One 3D preview panel: its own LOD, view angle and display options (kept in the preferences), over a shared build.
-import { Box, Camera, Contrast, Flame, GitBranch, Grid3x3, Images, Layers, RotateCw, Ruler, Scan, Sun, SunDim, Wind } from "lucide-react";
-import { DropdownMenu } from "radix-ui";
-import { useEffect, useState } from "react";
+import { Leaf, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { t } from "../i18n";
 import type { ViewportCfg } from "../prefs";
-import type { BuildInfo, Lang } from "../types";
-import { IconBtn, Spinner } from "../ui";
+import type { ToolMode } from "../stemEdit";
+import type { BoneRow, BuildInfo, FileLight, Lang } from "../types";
+import { Spinner } from "../ui";
 import AxisGizmo from "./AxisGizmo";
 import ImpostorDebug from "./ImpostorDebug";
-import ScenePanel from "./ScenePanel";
 import Viewport, { frameView, snapshotView, type ImpostorView } from "./Viewport";
-
-// one channel of the wind vertex data per button: letter, colour class and what it holds
-const CHANNELS = [
-  { id: "r", what: "flutter" },
-  { id: "g", what: "phase" },
-  { id: "b", what: "bend" },
-  { id: "a", what: "AO" },
-] as const;
-const BACKGROUNDS = ["scene", "dark", "light", "sky", "studio"] as const;
+import ViewportBar, { type SeasonControl } from "./ViewportBar";
+import type { StemEvents, StemState } from "./viewportStems";
+import type { WindProfile } from "./windModel";
 
 export default function ViewportPanel({
   id,
@@ -34,6 +27,17 @@ export default function ViewportPanel({
   lodCount,
   lang,
   name,
+  treeKey,
+  wind,
+  note,
+  bones,
+  bone,
+  fileLight,
+  edit,
+  editEvents,
+  onTool,
+  season,
+  onLeaves,
 }: {
   id: string;
   cfg: ViewportCfg;
@@ -48,9 +52,27 @@ export default function ViewportPanel({
   lodCount: number;
   lang: Lang;
   name: string;
+  /** changes when another tree is opened */
+  treeKey: string;
+  wind: WindProfile;
+  /** what the corner says instead of the size of the tree (the wind workspace) */
+  note?: string;
+  /** the exported bones, while their panel is in front, and the first one of the chosen branch */
+  bones?: BoneRow[];
+  bone?: number | null;
+  /** the light an imported tree was saved with */
+  fileLight?: FileLight | null;
+  /** editing branches by hand */
+  edit: StemState;
+  editEvents: StemEvents;
+  onTool: (tool: ToolMode) => void;
+  season: SeasonControl;
+  onLeaves: (on: boolean) => void;
 }) {
+  const tool = edit.tool;
   const lodStats = info?.stats?.lods?.[0];
   const isImp = cfg.lod === -1;
+  const height = useMemo(() => Math.max(0, ...(info?.skeleton ?? []).flatMap((s) => s.points.map((q) => q[1]))), [info?.skeleton]);
   // a spinner only when the wait is noticeable, so quick rebuilds do not flicker
   const working = busy || (isImp && baking);
   const [slow, setSlow] = useState(false);
@@ -77,12 +99,36 @@ export default function ViewportPanel({
       data-impostor={isImp || undefined}
       data-draft={info?.draft || undefined}
     >
+      <ViewportBar
+        cfg={cfg}
+        onCfg={onCfg}
+        fileLight={!!fileLight}
+        tool={tool}
+        onTool={onTool}
+        season={season}
+        lang={lang}
+        lodCount={lodCount}
+        impostor={impostor}
+        baking={baking}
+        onBake={onBake}
+        onFrame={() => frameView(id, cfg.view)}
+        onShot={shot}
+        status={
+          <span className={`status ${failed ? "error" : working ? "building" : "ready"}`}>
+            {working && <Spinner size={11} />}
+            {failed ? t(lang, "errors") : busy ? t(lang, "building") : isImp && baking ? t(lang, "baking") : t(lang, "ready")}
+          </span>
+        }
+      />
+      <div className="vp-stage">
       <Viewport
         id={id}
+        treeKey={treeKey}
         glbUrl={info?.glb ? api.glbUrl(info.glb) : null}
         skeleton={info?.skeleton}
         wireframe={cfg.wireframe}
         showSkeleton={cfg.skeleton}
+        mode={cfg.mode}
         channel={cfg.channel}
         impostor={isImp ? impostor : null}
         impostorOptions={{ blend: cfg.blend, parallax: cfg.parallax, frames: cfg.frames, compare: cfg.compare, quad: cfg.debug }}
@@ -95,130 +141,35 @@ export default function ViewportPanel({
         sunAzimuth={cfg.sunAzimuth}
         sunElevation={cfg.sunElevation}
         sunIntensity={cfg.sunIntensity}
+        fileLight={cfg.fileLight ? fileLight : null}
         windDir={cfg.windDir}
         windStrength={cfg.windStrength}
-        wind={cfg.wind}
+        windGust={cfg.windGust}
+        windProfile={wind}
+        wind={cfg.wind && !bones}
         scaleFigure={cfg.scaleFigure}
         lang={lang}
         onCfg={onCfg}
+        bones={bones}
+        bone={bone}
+        edit={edit}
+        editEvents={editEvents}
       />
       <div className="vp-top">
-      <div className="vp-bar">
-        <span className={`status ${failed ? "error" : working ? "building" : "ready"}`}>
-          {working && <Spinner size={11} />}
-          {failed ? t(lang, "errors") : busy ? t(lang, "building") : isImp && baking ? t(lang, "baking") : t(lang, "ready")}
-        </span>
-        <span className="vp-seg" role="radiogroup" aria-label="LOD" data-vp="lod" data-value={cfg.lod}>
-          <Layers size={13} className="vp-seg-lead" />
-          {Array.from({ length: lodCount }, (_, i) => (
-            <IconBtn key={i} label={`LOD${i}`} active={cfg.lod === i} data-vp-lod={i} onClick={() => onCfg({ lod: i })}>
-              <b>{i}</b>
-            </IconBtn>
-          ))}
-          <IconBtn label={t(lang, "impostor")} active={isImp} data-vp-lod={-1} onClick={() => onCfg({ lod: -1 })}>
-            <Images size={14} />
-          </IconBtn>
-        </span>
-        <span className="vp-seg" role="radiogroup" aria-label={t(lang, "vertexData")} data-vp="channel" data-value={cfg.channel}>
-          <IconBtn label={t(lang, "shaded")} active={cfg.channel === ""} data-vp-channel="" onClick={() => onCfg({ channel: "" })}>
-            <Contrast size={14} />
-          </IconBtn>
-          {CHANNELS.map((ch) => (
-            <IconBtn
-              key={ch.id}
-              label={`${t(lang, "vertexData")}: ${ch.id.toUpperCase()} · ${ch.what === "phase" || ch.what === "bend" ? t(lang, ch.what) : ch.what}`}
-              active={cfg.channel === ch.id}
-              data-vp-channel={ch.id}
-              onClick={() => onCfg({ channel: ch.id })}
-            >
-              <b className={`ch-${ch.id}`}>{ch.id.toUpperCase()}</b>
-            </IconBtn>
-          ))}
-        </span>
-        <span className="vp-seg" role="group" aria-label={t(lang, "gizmoSun")} data-vp="gizmo" data-value={cfg.gizmo}>
-          <IconBtn
-            label={t(lang, "gizmoSun")}
-            active={cfg.gizmo === "sun"}
-            data-vp="gizmo-sun"
-            onClick={() => onCfg({ gizmo: cfg.gizmo === "sun" ? "" : "sun" })}
-          >
-            <SunDim size={14} />
-          </IconBtn>
-          <IconBtn
-            label={t(lang, "gizmoWind")}
-            active={cfg.gizmo === "wind"}
-            data-vp="gizmo-wind"
-            onClick={() => onCfg({ gizmo: cfg.gizmo === "wind" ? "" : "wind" })}
-          >
-            <Wind size={14} />
-          </IconBtn>
-        </span>
-        <span className="vp-icons">
-          <IconBtn label={t(lang, "wireframe")} active={cfg.wireframe} data-vp="wireframe" onClick={() => onCfg({ wireframe: !cfg.wireframe })}>
-            <Box size={14} />
-          </IconBtn>
-          <IconBtn label={t(lang, "skeleton")} active={cfg.skeleton} data-vp="skeleton" onClick={() => onCfg({ skeleton: !cfg.skeleton })}>
-            <GitBranch size={14} />
-          </IconBtn>
-          <IconBtn label={t(lang, "grid")} active={cfg.grid} data-vp="grid" onClick={() => onCfg({ grid: !cfg.grid })}>
-            <Grid3x3 size={14} />
-          </IconBtn>
-          <IconBtn label={t(lang, "shadows")} active={cfg.shadows} data-vp="shadows" onClick={() => onCfg({ shadows: !cfg.shadows })}>
-            <Sun size={14} />
-          </IconBtn>
-          <IconBtn label={t(lang, "scaleFigure")} active={cfg.scaleFigure} data-vp="scale" onClick={() => onCfg({ scaleFigure: !cfg.scaleFigure })}>
-            <Ruler size={14} />
-          </IconBtn>
-          <IconBtn label={t(lang, "turntable")} active={cfg.turntable} data-vp="turntable" onClick={() => onCfg({ turntable: !cfg.turntable })}>
-            <RotateCw size={14} />
-          </IconBtn>
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <button type="button" className="icon-btn" aria-label={t(lang, "background")} title={t(lang, "background")} data-vp="background">
-                <span className={`bg-dot bg-${cfg.background}`} />
-              </button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content className="menu" sideOffset={4}>
-                {BACKGROUNDS.map((b) => (
-                  <DropdownMenu.Item key={b} className="menu-item" onSelect={() => onCfg({ background: b })}>
-                    <span className={`bg-dot bg-${b}`} /> {t(lang, `bg_${b}`)}
-                  </DropdownMenu.Item>
-                ))}
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-          <IconBtn label={t(lang, "frame")} data-vp="frame" onClick={() => frameView(id, cfg.view)}>
-            <Scan size={14} />
-          </IconBtn>
-          <IconBtn label={t(lang, "screenshot")} data-vp="screenshot" onClick={shot}>
-            <Camera size={14} />
-          </IconBtn>
-        </span>
-      </div>
-      {isImp && (
-        <div className="vp-bar second">
-          <button
-            type="button"
-            className={`bake-btn${impostor?.stale ? " stale" : ""}`}
-            disabled={baking || !impostor?.stale}
-            title={t(lang, baking ? "baking" : impostor?.stale ? "bakeStaleHelp" : "bakeFreshHelp")}
-            onClick={onBake}
-            data-imp="bake"
-          >
-            {baking ? <Spinner size={12} /> : <Flame size={13} />}
-            {t(lang, impostor?.stale ? "bakeAgain" : "bakeUpToDate")}
-          </button>
-          {(["blend", "parallax", "frames", "compare", "debug"] as const).map((k) => (
-            <label key={k}>
-              <input type="checkbox" data-imp={k} checked={cfg[k]} onChange={(e) => onCfg({ [k]: e.target.checked })} />
-              {t(lang, `imp_${k}`)}
-            </label>
-          ))}
-        </div>
-      )}
       <AxisGizmo id={id} lang={lang} onView={(view) => onCfg({ view })} />
-      {cfg.gizmo && <ScenePanel cfg={cfg} onCfg={onCfg} lang={lang} />}
+        {tool !== "rules" && (
+          <div className="vp-hint vp-edit" data-vp="edit-hint">
+            <span>{t(lang, tool === "stem" ? (edit.stem ? "toolStemHelp" : "toolStemPick") : "toolDrawHelp")}</span>
+            <button type="button" className={edit.leaves ? "on" : ""} title={t(lang, "toolLeaves")} aria-pressed={edit.leaves} data-vp="edit-leaves" onClick={() => onLeaves(!edit.leaves)}>
+              <Leaf size={13} /> {t(lang, "toolLeaves")}
+            </button>
+          </div>
+        )}
+        {cfg.gizmo && tool === "rules" && (
+          <button type="button" className="vp-hint" data-vp="gizmo-off" onClick={() => onCfg({ gizmo: "" })}>
+            {t(lang, cfg.gizmo === "sun" ? "gizmoSunHelp" : "gizmoWindHelp")} <X size={12} />
+          </button>
+        )}
       </div>
       {isImp && impostor && cfg.debug && <ImpostorDebug id={id} impostor={impostor} lang={lang} blend={cfg.blend} parallax={cfg.parallax} />}
       {slow && (
@@ -235,9 +186,13 @@ export default function ViewportPanel({
       )}
       {info?.stats && (
         <div className="stats" data-triangles={lodStats?.triangles ?? 0}>
-          {lodStats?.vertices?.toLocaleString()} {t(lang, "vertices")} · {lodStats?.triangles?.toLocaleString()} {t(lang, "triangles")}
+          {note ? `${note} · ` : ""}
+          {lodStats?.triangles?.toLocaleString(lang === "pt" ? "pt-BR" : "en")} {t(lang, "triangles")}
+          {info.skeleton && height > 0 ? ` · ${height.toLocaleString(lang === "pt" ? "pt-BR" : "en", { maximumFractionDigits: 1 })} m` : ""}
+          {isImp ? "" : ` · LOD ${cfg.lod}`}
         </div>
       )}
+      </div>
     </div>
   );
 }

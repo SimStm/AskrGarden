@@ -7,7 +7,7 @@
 ![A galeria, com pastas à esquerda e uma miniatura de cada árvore](/images/gallery.png)
 
 - **Esquerda:** a árvore de pastas da sua biblioteca (todos os projetos, recentes e **Exemplos**, as árvores que
-  acompanham o programa), cada pasta com sua contagem, e **Abrir do computador** para qualquer `.treegen.json` em
+  acompanham o programa), cada pasta com sua contagem, e **Abrir do computador** para qualquer `.askrgarden` em
   outro lugar.
 - **Direita:** um cartão por árvore com miniatura, nome, espécie e pasta. Grade ou lista, tamanho das miniaturas,
   ordenação por nome, data ou pasta, e uma caixa de busca.
@@ -23,7 +23,7 @@ texturas dele são copiadas junto.
 A aba **Modelos** começa uma árvore nova a partir de uma predefinição, agrupada por categoria, cada uma com sua
 própria miniatura. Pela linha de comando, `askrgarden-cli new <arquivo> --preset <id>` faz o mesmo.
 
-![As cinco predefinições base: broadleaf, conifer, birch, bush, colonized](/images/renders/presets.png)
+![As cinco árvores base, como vêm nos Exemplos com texturas: broadleaf, conifer, birch, bush, colonized](/images/renders/presets.png)
 
 | Predefinição | O que é | Triângulos do LOD0 |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ própria miniatura. Pela linha de comando, `askrgarden-cli new <arquivo> --prese
 
 ## A biblioteca de espécies {#species}
 
-Mais 41 árvores, palmeiras e arbustos, de uma bola de buxo de 1 m a uma sequoia de 75 m (3k a 100k triângulos no
+Mais 41 árvores, palmeiras e arbustos, de uma bola de buxo de 1 m a uma sequoia de 75 m (5k a 100k triângulos no
 LOD0). Cada uma é feita só com os mesmos nodes que você pode editar, com tamanhos tirados de referências botânicas.
 Como modelos, vêm com cores lisas; `samples/library/<categoria>/` guarda as mesmas árvores com texturas PBR de casca
 e folha, que você abre em **Exemplos** na galeria.
@@ -50,6 +50,16 @@ e folha, que você abre em **Exemplos** na galeria.
 | Pântano e árvores mortas | `bald_cypress`, `mangrove`, `dead_snag` |
 | Arbustos e topiaria | `round_boxwood_ball`, `square_hedge_block`, `cone_topiary`, `spiral_or_cloud_topiary`, `wild_bush`, `bamboo_clump` |
 | Formas exóticas | `dragon_tree`, `banana_plant`, `joshua_tree` |
+
+### As folhas são raminhos inteiros {#twigs}
+
+Um cartão por folha pediria triângulos demais. Nas árvores com textura, cada cartão mostra um **raminho**: um talo com dez a
+vinte folhas. A imagem guarda quatro raminhos diferentes, e cada cartão usa um deles. A malha é recortada rente às
+folhas, então sobra pouca imagem vazia. Para fazer o mesmo na sua árvore:
+
+1. No **Material PBR** da folha, escolha uma imagem com quatro raminhos e defina o atlas com quatro células.
+2. Em **Folhas**, dê o mesmo peso às quatro variantes e use o tamanho de um raminho (0,5 a 1 m numa árvore grande).
+3. Diminua a quantidade: um raminho vale por muitas folhas.
 
 ### Aprenda com uma espécie {#learn}
 
@@ -69,11 +79,9 @@ Cada espécie é uma boa lição sobre uma ideia. Abra uma e olhe o grafo dela:
 
 Algumas formas são aproximações, porque um node de que elas precisariam ainda não existe:
 
-- A **araucária** parece mais uma copa em tufo sobre um mastro nu do que um candelabro de topo plano.
-- Os **contrafortes da sumaúma** são um alargamento cônico alto; aletas em forma de tábua exigem um tronco não
-  redondo.
+- Os **contrafortes da sumaúma** são nervuras da base do tronco, mais suaves que as tábuas reais.
 - As **raízes-escora do mangue**, os **joelhos do cipreste-calvo** e algumas raízes aéreas da **figueira-mata-pau**
   são aproximadas.
 - A **topiaria em nuvem** é feita de almofadas empilhadas, não de uma espiral.
-- O **salgueiro-chorão** é pesado (cerca de 100k triângulos) e as topiarias levam alguns segundos para serem
+- A **touceira de bambu** e o **carvalho** são pesados (90k a 100k triângulos) e as topiarias levam alguns segundos para serem
   geradas.

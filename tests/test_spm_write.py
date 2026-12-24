@@ -1,4 +1,4 @@
-"""SpeedTree .spm write-back (patch) and synthesis: synthetic fixtures, guarded real-install sample round-trip."""
+""".spm write-back (patch) and synthesis, on synthetic fixtures."""
 
 from __future__ import annotations
 
@@ -15,8 +15,6 @@ import pytest
 
 from treegen import api, spm, spm_write
 
-ST_ROOT = r"G:\Tools\SpeedTree\SpeedTree Modeler v10.2.1"
-ST_SAMPLE = os.path.join(ST_ROOT, "samples", "Games", "Palm", "Palm_Desktop.spm")
 
 
 def _guid(seed: str) -> str:
@@ -480,7 +478,7 @@ def test_patch_defensive_missing_keys(tmp_path):
     assert leaves_xml.find("Properties") is not None
 
 
-def test_import_angle_ang90_binding_round_trip(tmp_path):
+def test_import_angle_binding_round_trip(tmp_path):
     fixture = os.path.join(os.path.dirname(__file__), "fixtures", "spm", "minimal.spm")
     src = tmp_path / "minimal.spm"
     shutil.copyfile(fixture, src)
@@ -489,8 +487,8 @@ def test_import_angle_ang90_binding_round_trip(tmp_path):
     branch_meta = next(g for g in doc["source"]["spm"]["generators"].values()
                        if g.get("node") == branches["id"])
     angle_b = branch_meta["bindings"]["angle"]
-    assert angle_b["inv"] == {"op": "ang90", "factor": 1.0}
-    assert branches["params"]["angle"] == pytest.approx(90.0 - math.degrees(0.5), abs=1e-3)
+    assert angle_b["inv"] == {"op": "div", "factor": 180.0}
+    assert branches["params"]["angle"] == pytest.approx(90.0)
 
     # an unedited document patches cleanly: the recorded angle reproduces the original start angle
     out_same = tmp_path / "same.spm"
@@ -502,7 +500,7 @@ def test_import_angle_ang90_binding_round_trip(tmp_path):
     report = spm_write.patch(doc, out)
     changed = {(c["node"], c["param"]): c for c in report["changed"]}
     assert (branches["id"], "angle") in changed
-    expected = math.pi / 2.0 - math.radians(30.0)
+    expected = 30.0 / 180.0
     assert changed[(branches["id"], "angle")]["to"] == pytest.approx(expected, abs=1e-6)
     model = spm.load(out)
     gens = {g.name: g for g in model.generators.values()}
@@ -527,66 +525,6 @@ def test_patch_ang90_converts_variance_to_radians(tmp_path):
         math.radians(5.0), abs=1e-6)
 
 
-# ---- guarded real-install round trip -------------------------------------------------------------------------------
-
-
-@pytest.mark.skipif(not os.path.isfile(ST_SAMPLE), reason="SpeedTree Modeler install not present")
-def test_patch_real_install_sample_roundtrip(tmp_path):
-    src = tmp_path / "Palm_Desktop.spm"
-    shutil.copyfile(ST_SAMPLE, src)
-    try:
-        doc, _report = spm.convert(str(src), out_dir=str(tmp_path / "converted"))
-    except TypeError:
-        doc, _report = spm.convert(str(src))
-
-    mutated = None
-    meta = doc.get("source", {}).get("spm") if isinstance(doc.get("source"), dict) else None
-    if isinstance(meta, dict) and isinstance(meta.get("generators"), dict):
-        nodes = {n["id"]: n for n in doc["graph"]["nodes"]}
-        for _guid_key, gmeta in meta["generators"].items():
-            if not isinstance(gmeta, dict) or gmeta.get("node") not in nodes:
-                continue
-            node = nodes[gmeta["node"]]
-            bindings = gmeta.get("bindings")
-            if not isinstance(bindings, dict):
-                continue
-            for ask_param, binding in bindings.items():
-                if not isinstance(binding, dict) or not isinstance(binding.get("inv"), dict):
-                    continue
-                inv = binding["inv"]
-                op, factor = inv.get("op"), inv.get("factor")
-                was = binding.get("was")
-                if op not in ("mul", "div") or isinstance(factor, bool) or not isinstance(factor, (int, float)) \
-                        or factor == 0 or isinstance(was, bool) or not isinstance(was, (int, float)):
-                    continue
-                current = node.get("params", {}).get(ask_param)
-                if isinstance(current, dict) and current.get("curve") is not None:
-                    continue
-                new_st = float(was) * 1.25 if abs(float(was)) > 0.05 else float(was) + 0.5
-                new_ask = new_st / factor if op == "mul" else new_st * factor
-                params = node.setdefault("params", {})
-                if isinstance(current, dict):
-                    params[ask_param] = {**current, "value": new_ask}
-                else:
-                    params[ask_param] = new_ask
-                mutated = (gmeta.get("node"), ask_param)
-                break
-            if mutated is not None:
-                break
-
-    out = tmp_path / "patched.spm"
-    report = spm_write.patch(doc, str(out))
-    assert report["mode"] == "patch"
-    source_model = spm.load(str(src))
-    out_model = spm.load(str(out))
-    assert len(out_model.generators) == len(source_model.generators)
-    assert len(out_model.nodes) == len(source_model.nodes)
-    if mutated is not None:
-        assert any(c["node"] == mutated[0] and c["param"] == mutated[1] for c in report["changed"]), report
-    else:
-        assert report["changed"] == []
-
-
 # ---- synthesize ----------------------------------------------------------------------------------------------------
 
 
@@ -608,7 +546,7 @@ def test_synthesize_broadleaf_roundtrip(tmp_path):
     assert report["mode"] == "new"
     assert report["out"] == os.path.abspath(out)
     assert report["skipped"] == []
-    assert any("experimental" in w for w in report["warnings"])
+    assert any("its own draws" in w for w in report["warnings"])
     assert any(g["node"] == "trunk" and g["type"] == "Branch" and g["name"] == "Trunk"
                for g in report["generators"])
     assert [g["type"] for g in report["generators"]] == ["Tree", "Branch", "Branch", "Branch", "Leaf Mesh"]
@@ -668,6 +606,17 @@ def test_synthesize_broadleaf_roundtrip(tmp_path):
     assert trunk_out["params"]["tip_radius_ratio"] == pytest.approx(0.15, abs=0.01)
 
 
+def test_synthesize_writes_the_colour_as_srgb(tmp_path):
+    doc = api.new_project("broadleaf")
+    mat = next(n for n in doc["graph"]["nodes"] if n["type"] == "pbr_material")
+    mat["params"]["base_color_factor"] = [0.214, 1.0, 0.0, 1.0]  # linear; 0.214 is sRGB 0.5
+    out = tmp_path / "colour.spm"
+    spm_write.synthesize(doc, out)
+    root = ET.fromstring(gzip.decompress(out.read_bytes()).decode("utf-8"))
+    written = [[float(m.findtext(f"Color{k}")) for k in "XYZ"] for m in root.iter("Map") if m.get("Name") == "Color"]
+    assert any(rgb == pytest.approx([0.5, 1.0, 0.0], abs=0.001) for rgb in written)
+
+
 def test_synthesize_is_deterministic(tmp_path):
     doc = api.new_project("broadleaf")
     out1, out2 = tmp_path / "a.spm", tmp_path / "b.spm"
@@ -684,7 +633,7 @@ def test_synthesize_lsystem_preset_reports_skipped(tmp_path):
     skipped = {(s["node"], s["type"]) for s in report["skipped"]}
     assert ("lsys", "lsystem") in skipped
     assert any("lsystem" in w for w in report["warnings"])
-    assert any("experimental" in w for w in report["warnings"])
+    assert any("its own draws" in w for w in report["warnings"])
     assert [g["type"] for g in report["generators"]] == ["Tree"]
     model = spm.load(out)
     assert list(model.generators.values())[0].type == "Tree"
@@ -810,3 +759,29 @@ def test_synthesize_rejects_bad_documents(tmp_path):
     with pytest.raises(spm_write.SpmWriteError):
         spm_write.synthesize(doc, tmp_path / "b.spm")
     assert not os.path.exists(tmp_path / "b.spm")
+
+
+def test_a_new_file_has_what_it_needs_to_open(tmp_path):
+    """A window, the root node, counted material lists, a card for the leaves."""
+    import gzip
+    import json
+    import xml.etree.ElementTree as ET
+
+    from treegen import spm_write
+
+    here = os.path.join(os.path.dirname(__file__), "..", "samples", "library", "broadleaf")
+    with open(os.path.join(here, "english_oak.askrgarden"), encoding="utf-8") as fh:
+        doc = json.load(fh)
+    out = tmp_path / "oak.spm"
+    spm_write.synthesize(doc, str(out), base_dir=here)
+    root = ET.fromstring(gzip.decompress(out.read_bytes()))
+    assert root.find("Window/Extra/Projection_Upper_Right/Camera") is not None
+    tree = [g for g in root.find("Generators") if g.get("Type") == "Tree"][0]
+    assert [n.findtext("GeneratorGUID") for n in root.find("Nodes")] == [tree.findtext("GUID")]
+    lists = {p.findtext("Name"): p.findtext("MultiPropertyChildren") for p in root.iter("Property")}
+    assert lists["Materials:Branch"] == lists["Leaves:Type"] == "1"
+    colours = [m.findtext("TexFilename") for m in root.iter("Map") if m.get("Name") == "Color"]
+    assert len(colours) == 2 and all(colours)
+    mesh = root.find("Assets/Mesh")
+    assert (tmp_path / mesh.findtext("Filename")).is_file()
+    assert mesh.get("ID") in [m.findtext("CutoutMeshID") for m in root.iter("Material_v8")]

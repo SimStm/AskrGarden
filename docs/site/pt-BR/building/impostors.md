@@ -29,8 +29,19 @@ substituem milhares de triângulos. O AskrGarden gera um impostor **octaédrico*
 
 ![Atlas de normal (RGB) da mesma geração](/images/export/Impostor_NormalDepth.png)
 
-A geração roda na CPU, no renderizador próprio do AskrGarden: sem GPU e sem programa extra. Leva cerca de 10 a 25 s
-para uma grade de 8 × 8 com 256 px por vista, e a mesma árvore sempre gera os mesmos bytes de atlas.
+A placa de vídeo desenha as vistas: cerca de um segundo para uma grade 8 × 8, mais alguns segundos para abrir a placa na primeira vez.
+Sem uma placa compatível, o processador as desenha, em cerca de 10 a 25 s com 256 px por vista ([Placa de vídeo](#card)).
+
+## Placa de vídeo {#card}
+
+Os impostores são desenhados pela placa de vídeo por padrão; todo o resto roda no processador. Se a placa faltar ou parar, o
+processador desenha aquele impostor, uma janela explica o motivo, e a opção é desligada e salva. Ligue de novo em **Preferências →
+Geral → Desenhar impostores com a placa de vídeo**.
+
+![A janela mostrada quando não há placa de vídeo compatível](/images/editor/gpu-notice.png)
+
+- Alguns pixels de borda mudam de uma placa para outra. Para ter os mesmos arquivos em todo computador, defina `TREEGEN_GPU=0`.
+- Pelo código-fonte, a placa precisa de `pip install -r requirements-gpu.txt`. Os instaladores já a trazem.
 
 ## Configurações {#settings}
 
@@ -124,4 +135,3 @@ aramado ciano na vista 3D.
 - Um impostor não balança: o vento deve ser apagado aos poucos antes da troca para ele.
 - A iluminação no preview é ajustada para parecer com o preview da malha, sem sombras, então parece um pouco mais
   chapada.
-- A geração é só na CPU; um caminho por GPU seria um extra opcional.

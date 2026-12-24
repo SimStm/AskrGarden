@@ -87,7 +87,7 @@ Forge usam o AskrGarden assim (o *contrato dos apps do Forge*), e os seus script
 ```powershell
 askrgarden-cli manifest                                    # nome, versão e cada ferramenta com seus argumentos
 askrgarden-cli call list_presets                           # roda uma ferramenta e mostra o resultado em JSON
-askrgarden-cli call new_project --args "{\"path\": \"C:/arvores/carvalho.treegen.json\", \"preset\": \"broadleaf\"}"
+askrgarden-cli call new_project --args "{\"path\": \"C:/arvores/carvalho.askrgarden\", \"preset\": \"broadleaf\"}"
 askrgarden-cli call export_project --args @export.json     # os argumentos num arquivo
 ```
 

@@ -27,6 +27,7 @@ DATAS = [
     (os.path.join(ROOT, "samples"), "samples"),
     (os.path.join(ROOT, "engine"), "engine"),
     (os.path.join(ROOT, "treegen", "layouts.json"), "treegen"),
+    (os.path.join(ROOT, "treegen", "spm_seeds.bin"), "treegen"),
     (os.path.join(ROOT, "treegen", "schema"), os.path.join("treegen", "schema")),
 ]
 DATAS += copy_metadata("numpy")

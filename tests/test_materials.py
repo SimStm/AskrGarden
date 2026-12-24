@@ -4,10 +4,11 @@ import json
 import os
 
 import numpy as np
+import pytest
 
 from treegen import api, imageio, project
 from treegen.io import gltf
-from treegen.material import Material, read_manifest, texture_ref
+from treegen.material import Material, TextureRef, read_manifest, texture_ref
 from treegen.textures import TextureExporter
 
 from .helpers import node, sample
@@ -89,7 +90,7 @@ def test_engine_profile_packed_map_and_directx_normal(tmp_path):
 
 
 def test_material_node_reads_manifest_and_explicit_slot_wins():
-    doc = project.load(os.path.join(SAMPLES, "broadleaf_textured.treegen.json"))
+    doc = project.load(os.path.join(SAMPLES, "broadleaf_textured.askrgarden"))
     r = api.build(doc, base_dir=SAMPLES, lods=[0], cache=None)
     bark = next(m for m in r.lods[0].meshes if m.kind == "bark").material
     leaves = next(m for m in r.lods[0].meshes if m.kind == "leaves").material
@@ -165,7 +166,7 @@ def test_opacity_goes_into_base_colour_alpha(tmp_path):
 
 
 def test_textured_glb_embeds_images_with_right_samplers(tmp_path):
-    doc = project.load(os.path.join(SAMPLES, "broadleaf_textured.treegen.json"))
+    doc = project.load(os.path.join(SAMPLES, "broadleaf_textured.askrgarden"))
     info = api.export(doc, "glb", str(tmp_path), base_dir=SAMPLES)
     d, _ = gltf.load(next(f for f in info["files"] if f.endswith(".glb")))
     assert len(d["images"]) >= 5 and all("bufferView" in im for im in d["images"])
@@ -177,3 +178,45 @@ def test_textured_glb_embeds_images_with_right_samplers(tmp_path):
     assert d["samplers"][samp(bark, "baseColorTexture")]["wrapS"] == 10497  # repeat
     assert d["samplers"][samp(leaves, "baseColorTexture")]["wrapS"] == 33071  # clamp
     assert leaves["alphaMode"] == "MASK"
+
+
+def test_png_filters_match_the_format_definition():
+    """Every row filter, alone and mixed, against the scalar rule of the PNG specification."""
+    def slow(raw, h, stride, bpp):
+        out = np.zeros((h, stride), int)
+        for y in range(h):
+            kind, *line = raw[y * (stride + 1):(y + 1) * (stride + 1)]
+            for i, v in enumerate(line):
+                a = out[y, i - bpp] if i >= bpp else 0
+                b = out[y - 1, i] if y else 0
+                c = out[y - 1, i - bpp] if y and i >= bpp else 0
+                paeth = min((abs(b - c), 0, a), (abs(a - c), 1, b), (abs(a + b - 2 * c), 2, c))[2]
+                out[y, i] = (v + (0, a, b, (a + b) // 2, paeth)[kind]) % 256
+        return out
+
+    rng = np.random.default_rng(3)
+    for h, w, bpp in ((1, 1, 1), (1, 7, 3), (9, 1, 4), (13, 17, 1), (12, 5, 4), (6, 9, 8)):
+        for kinds in ([0] * h, [1] * h, [2] * h, [3] * h, [4] * h, rng.integers(0, 3, h), rng.integers(0, 5, h)):
+            raw = np.column_stack([kinds, rng.integers(0, 256, (h, w * bpp))]).astype(np.uint8).tobytes()
+            assert np.array_equal(imageio._unfilter(raw, h, w * bpp, bpp), slow(raw, h, w * bpp, bpp))
+    with pytest.raises(imageio.ImageError, match="truncated"):
+        imageio._unfilter(b"\0\0", 4, 8, 4)
+
+
+def test_maps_are_remembered_between_builds_and_follow_the_file(tmp_path, monkeypatch):
+    path = tmp_path / "n.png"
+    imageio.write_png(path, np.full((4, 4, 3), 0.25))
+    mat = Material(name="m", textures={"normal": TextureRef(slot="normal", path="n.png", abs_path=str(path),
+                                                            color_space="linear", normal_convention="directx")})
+
+    def made():
+        tex = TextureExporter("p", "gltf")
+        return tex.files[tex.normal(mat, "opengl")]
+
+    first = made()
+    encode = imageio.encode_png
+    monkeypatch.setattr(imageio, "encode_png", lambda *a, **k: pytest.fail("encoded again"))
+    assert made() == first
+    monkeypatch.setattr(imageio, "encode_png", encode)
+    imageio.write_png(path, np.full((8, 4, 3), 0.75))
+    assert imageio.decode_png(made()).shape == (8, 4, 3)

@@ -51,7 +51,7 @@ globals) and compile with `DOTS_INSTANCING_ON` for the GPU Resident Drawer. Shar
   `_Smoothness`, `_Metallic`, `_OcclusionStrength`, `_VertexOcclusion`, `_HueVariation`, `_Wind`, `_SwayAmp`,
   `_SwayFreq`, `_BranchAmp`, `_BranchFreq`, `_FlutterAmp`, `_FlutterFreq`, `_TreeHeight`, `_AxisSign`; `_AlphaClip`
   and `_Cull` (in the graph these two come from URP's "Allow Material Override"). Shader only: `_Translucency`,
-  `_TranslucencyColor`, `_AlphaToMask`.
+  `_TranslucencyColor`, `_TranslucencyMapOn` + `_TranslucencyMap` (replaces leaf colour × `_TranslucencyColor`), `_AlphaToMask`.
 - **Impostor material properties**: `_BaseMap`, `_NormalDepthMap`, `_StripsMap`, `_BaseColor`, `_Cutoff`,
   `_Smoothness`, `_AskrQuality` (0 high, 1 medium, 2 low), `_Strips` (8, 4, 2, 1), `_StripMargin`, and the bake data
   `_Centre`, `_Radius`, `_Grid`, `_FramePx`, `_Hemi`, `_MeshStrips`, `_AxisSign`. Shader only: `_Translucency`,
@@ -66,7 +66,7 @@ Tree`. From `<name>_export.json` it:
 
 1. creates `<name>_Materials/<material>.mat` per described material: colour factors, alpha mode and cutoff, double
    sided, roughness and metallic factors, textures by slot (the model format's own textures first), wind on when the
-   export has wind data, tree height;
+   export has wind data, the tree's own wind numbers (`wind.profile`, `engine-data.md`), tree height;
 2. packs occlusion, roughness and metallic maps into `<name>_<material>_ORM.png` (linear);
 3. sets texture import options (sRGB or linear, normal map, coverage-preserving mips for cutout leaves);
 4. builds the impostor material, and `<name>_ImpostorCard.asset`: a copy of the card mesh whose bounds are the capture
@@ -109,11 +109,16 @@ Runs Unity in batch mode on a throw-away project in `.cache/unity-askr-check` th
 | `AskrCheck.Render --tree <export folder>` | the export imports, the importer builds the prefab, and the mesh LOD0 and the impostor render from 6 views; reports the mean difference |
 | `AskrCheck.RenderGraph --tree …` | the same with the Shader Graph shaders |
 | `AskrCheck.RunHdrp --package com.unity.render-pipelines.high-definition=17.6.0` | the HDRP passes of the two graphs compile (11 passes each: shadow, depth, motion vectors, GBuffer, Forward, ray tracing prepass…); creates an HDRP asset for the run |
+| `AskrBonesCheck.Run --tree DIR` (FBX with bones) | the physics and sway prefabs, simulated and drawn |
+| `AskrBonesCheck.Wind --tree DIR` | the shader wind over 3 s: still at strength 0, more motion at 0.3 and 1 |
+| `AskrCheck.Forest --tree …` | nine trees drawn by `AskrGpuForest` cover the same pixels as the same trees as GameObjects, as meshes and as impostors (`askr_forest_*.png`) |
 | `AskrGraphGen.Run` | regenerates the graphs (adds HDRP to the project for that run) |
 
 `Shader.globalRenderPipeline` must be set by hand in batch mode, or shaders tagged for URP fall back to nothing.
 For HDRP that is not enough: a real `HDRenderPipelineAsset` must be the active pipeline, or Unity picks a one-pass
 fallback and the check proves nothing (`RunHdrp` fails when it sees fewer than 5 passes).
+
+Run without `--nographics` to see the compiler messages; with it Unity only answers `ShaderHasError`.
 
 ## Not checked yet
 

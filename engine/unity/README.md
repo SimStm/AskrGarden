@@ -32,7 +32,7 @@ For a local installation pick one:
 
 ## Use
 
-1. Export a tree with the impostor: `askrgarden-cli export oak.treegen.json -f fbx -o out/oak --impostor` (or the export
+1. Export a tree with the impostor: `askrgarden-cli export oak.askrgarden -f fbx -o out/oak --impostor` (or the export
    dialog with **Include impostor**).
 2. Copy the whole export folder into `Assets/`: the model, `oak_export.json` and every texture.
 3. The package sets the tree up when it is imported (turn that off in `Tools > AskrGarden > Set Up Trees When They
@@ -54,6 +54,7 @@ For a local installation pick one:
 | `Shaders/AskrVegetationGraph.hlsl`, `AskrImpostorGraph.hlsl` | The Custom Function entry points the graphs call. |
 | `Runtime/AskrWind.cs` | The scene wind component. |
 | `Editor/AskrTreeSetup.cs` | The importer described above. |
+| `Editor/AskrBoneSetup.cs`, `Runtime/AskrBones.cs` | For a tree exported with bones: `Assets > AskrGarden > Make Physics And Sway Prefabs` gives a tree of rigid bodies (push it, fell it) and one with a looping sway. |
 
 ## HLSL or Shader Graph?
 

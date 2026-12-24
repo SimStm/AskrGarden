@@ -8,7 +8,7 @@ import zipfile
 import numpy as np
 import pytest
 
-from treegen import api, bundle, project
+from treegen import api, bundle, imageio, project
 from treegen.io import blender, fbx, obj, read_mesh
 
 from .helpers import node, sample
@@ -98,7 +98,7 @@ def test_fbx_structure_and_round_trip(exported, built):
 
 
 def test_fbx_textures_link_to_materials(tmp_path):
-    doc = project.load(os.path.join(ROOT, "samples", "broadleaf_textured.treegen.json"))
+    doc = project.load(os.path.join(ROOT, "samples", "broadleaf_textured.askrgarden"))
     info = api.export(doc, "fbx", str(tmp_path), base_dir=os.path.join(ROOT, "samples"))
     path = next(f for f in info["files"] if f.endswith(".fbx"))
     nodes = {n.name: n for n in fbx.parse(open(path, "rb").read())}
@@ -109,6 +109,23 @@ def test_fbx_textures_link_to_materials(tmp_path):
         assert (tmp_path / fname).is_file(), fname
     slots = {c.props[3] for c in nodes["Connections"].children if c.props[0] == "OP"}
     assert {"DiffuseColor", "NormalMap"} <= slots
+
+
+def test_fbx_brings_the_maps_it_has_no_slot_for(tmp_path):
+    """Occlusion and light through the leaf are read by the engine packages from the sidecar, so they must be there."""
+    pic = np.zeros((8, 8, 4), np.uint8)
+    pic[..., 1], pic[..., 3] = 120, 255
+    for name in ("leaf", "through", "ao"):
+        (tmp_path / f"{name}.png").write_bytes(imageio.encode_png(pic))
+    doc = sample()
+    leaf = next(n for n in doc["graph"]["nodes"] if n["id"] == "leaf_mat")
+    leaf["params"].update(base_color={"path": "leaf.png"}, translucency={"path": "through.png"}, occlusion={"path": "ao.png"})
+    out = tmp_path / "out"
+    api.export(doc, "fbx", str(out), base_dir=str(tmp_path))
+    side = json.load(open(next(out.glob("*_export.json")), encoding="utf-8"))
+    files = {t["slot"]: t["file"] for t in side["textures"]}
+    assert {"occlusion", "translucency"} <= set(files)
+    assert all((out / f).is_file() for f in files.values())
 
 
 def test_formats_are_deterministic(tmp_path, built):
@@ -142,7 +159,7 @@ def test_mesh_input_reads_every_format(exported, built, tmp_path):
 
 
 def test_bundle_pack_and_unpack(tmp_path):
-    src = os.path.join(ROOT, "samples", "broadleaf_textured.treegen.json")
+    src = os.path.join(ROOT, "samples", "broadleaf_textured.askrgarden")
     out = bundle.pack(src, str(tmp_path / "tree.treegenz"))
     again = bundle.pack(src, str(tmp_path / "tree2.treegenz"))
     assert open(out, "rb").read() == open(again, "rb").read()

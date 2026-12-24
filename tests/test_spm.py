@@ -11,21 +11,19 @@ import os
 import shutil
 import struct
 import time
+import xml.etree.ElementTree as ET
 import zlib
 
+import numpy as np
 import pytest
 
-from treegen import api, cli, graph, io as tg_io, project, spm
+from treegen import api, cli, graph, imageio, io as tg_io, project, spm
 
 from .helpers import node
 
 HERE = os.path.dirname(__file__)
 FIXTURE = os.path.join(HERE, "fixtures", "spm", "minimal.spm")
 
-ST_ROOT = r"G:\Tools\SpeedTree\SpeedTree Modeler v10.2.1"
-ST_TEMPLATES = os.path.join(ST_ROOT, "tree_templates", "Games")
-ST_SAMPLE_DIR = os.path.join(ST_ROOT, "samples", "Games", "Broadleaf")
-ST_PALM_SAMPLE = os.path.join(ST_ROOT, "samples", "Games", "Palm", "Palm_Desktop.spm")
 
 
 # ---- synthetic fixture helpers -------------------------------------------------------------------------------
@@ -394,14 +392,15 @@ def test_rich_spm_assets_out_dir_textures_meshes_and_build(tmp_path):
     by_mat_name = {m["params"]["name"]: m for m in mats}
     leaf_mat = by_mat_name["Leaf Group"]["params"]
     bark_mat = by_mat_name["Bark Mat"]["params"]
-    assert leaf_mat["base_color_factor"][0] == pytest.approx(1.1, abs=1e-4)
+    assert leaf_mat["base_color_factor"] == [1.0, 1.0, 1.0, 1.0]  # the tint is in the pixels
+    assert leaf_mat["base_color"]["path"].endswith("leaf_col_base_color_adjusted.png")
     assert leaf_mat["base_color"]["channel"] == "rgba"
     assert leaf_mat["base_color"]["color_space"] == "srgb"
     assert leaf_mat["normal"]["normal_convention"] == "opengl"
     assert leaf_mat["opacity"]["color_space"] == "linear"
     assert leaf_mat["roughness"]["invert"] is True  # Gloss is smoothness
     assert leaf_mat["translucency"]["color_space"] == "srgb"
-    assert leaf_mat["translucency_factor"] == pytest.approx(0.5)
+    assert leaf_mat["translucency_factor"] == pytest.approx(0.5 * 120 / 255, abs=1e-4)  # half of the mean amount
     assert leaf_mat["alpha_mode"] == "mask" and leaf_mat["double_sided"] is True
     assert leaf_mat["height"] is None  # disabled Height map ignored
     assert bark_mat["roughness"].get("invert", False) is False  # SpeedTree already inverted the roughness texture
@@ -420,7 +419,7 @@ def test_rich_spm_assets_out_dir_textures_meshes_and_build(tmp_path):
     tex_root = out_dir / "rich_textures"
     assert tex_root.is_dir()
     copied_names = {p.name for p in tex_root.rglob("*.png")}
-    assert "leaf_col.png" in copied_names and "bark_rough.png" in copied_names
+    assert "leaf_n.png" in copied_names and "bark_rough.png" in copied_names
     assert "disabled_h.png" not in copied_names
     assert len(report["textures"]) == 10
     assert all(t["copied"] and t["path"] for t in report["textures"])
@@ -484,12 +483,9 @@ def test_rich_spm_assets_out_dir_textures_meshes_and_build(tmp_path):
     assert length_b["was"] == pytest.approx(30.0)
     branches_entry = spm_block["generators"]["branches"]
     angle_b = branches_entry["bindings"]["angle"]
-    assert angle_b["inv"]["op"] == "ang90"
-    assert angle_b["inv"]["factor"] == pytest.approx(1.0)
+    assert angle_b["inv"] == {"op": "div", "factor": 180.0}  # a fraction of a half turn
     assert angle_b["was"] == pytest.approx(0.5)
-    # ST = pi/2 - ask (degrees -> radians): Start angle 0.5 rad maps to 90 - 28.6479 degrees
-    assert node(doc, "branches")["params"]["angle"] == pytest.approx(90.0 - math.degrees(0.5), abs=1e-3)
-    assert math.pi / 2.0 - math.radians(node(doc, "branches")["params"]["angle"]) == pytest.approx(0.5, rel=1e-4)
+    assert node(doc, "branches")["params"]["angle"] == pytest.approx(90.0)
     assert length_b["was"] * length_b["inv"]["factor"] == pytest.approx(
         node(doc, "trunk")["params"]["length"], rel=1e-4)
     cap_b = spm_block["generators"]["cap"]["bindings"]
@@ -508,8 +504,8 @@ def test_rich_spm_assets_out_dir_textures_meshes_and_build(tmp_path):
     # deterministic: same out_dir gives the same document and report
     doc2, report2 = spm.convert(path, out_dir=str(out_dir))
     assert doc2 == doc and report2 == report
-    a = tmp_path / "a.treegen.json"
-    b = tmp_path / "b.treegen.json"
+    a = tmp_path / "a.askrgarden"
+    b = tmp_path / "b.askrgarden"
     project.save(doc, a)
     project.save(doc2, b)
     assert a.read_bytes() == b.read_bytes()
@@ -537,10 +533,107 @@ def test_rich_spm_without_out_dir_emits_no_unavailable_assets(tmp_path):
     leaf = next(n for n in doc["graph"]["nodes"] if n["type"] == "pbr_material"
                 and n["params"]["name"] == "Leaf Group")["params"]
     assert leaf["alpha_mode"] == "mask" and leaf["double_sided"] is True
-    assert leaf["base_color_factor"][0] == pytest.approx(1.1, abs=1e-4)
+    assert leaf["base_color_factor"] == [1.0, 1.0, 1.0, 1.0]
     assert leaf["translucency_factor"] == pytest.approx(0.5)
     assert doc["source"]["spm"]["scale"] == pytest.approx(0.3048)
     assert all("bindings" in e for e in doc["source"]["spm"]["generators"].values())
+
+
+# colours (0-255) that these sliders give on a colour chart
+@pytest.mark.parametrize("sliders,seen", [
+    (dict(brightness=0.25), {(51, 51, 51): (115, 115, 115), (46, 106, 174): (110, 170, 237)}),
+    (dict(contrast=0.4), {(102, 102, 102): (61, 61, 61), (160, 101, 104): (211, 58, 66)}),
+    (dict(contrast=-0.4), {(0, 0, 0): (51, 51, 51), (240, 126, 194): (196, 126, 168)}),
+    (dict(saturation=0.5), {(128, 128, 128): (128, 128, 128), (46, 106, 174): (21, 111, 213)}),
+    (dict(tint=(0.2, -0.3, 0.05)), {(128, 128, 128): (211, 19, 154), (52, 127, 6): (135, 19, 31)}),
+    (dict(tint=(0.4, 0.4, 0.4)), {(128, 128, 128): (128, 128, 128)}),
+    (dict(tex_min=0.2, tex_max=0.7), {(0, 0, 0): (51, 51, 51), (255, 128, 0): (178, 115, 51)}),
+    (dict(invert=True, brightness=0.2, tex_min=0.1, tex_max=0.6), {(0, 0, 0): (179, 179, 179),
+                                                                  (255, 255, 255): (51, 51, 51)}),
+    (dict(invert_rgb=(True, False, True), contrast=0.2, tint=(0.1, 0, 0)), {(128, 128, 128): (153, 116, 114)}),
+    (dict(brightness=-0.2, contrast=-0.49, saturation=-0.4, tint=(0.04, 0.018, 0)),
+     {(0, 0, 0): (44, 36, 29), (236, 55, 188): (142, 78, 112)}),
+    (dict(brightness=0.12, contrast=0.3, saturation=0.3, tint=(-0.2, 0, 0), tex_min=0.1, tex_max=0.8),
+     {(0, 0, 0): (25, 25, 25), (128, 128, 128): (127, 180, 181), (212, 84, 74): (255, 95, 76)}),
+])
+def test_map_sliders(sliders, seen):
+    img = np.array([list(seen)], np.float32) / 255.0
+    out = spm.adjust_map(img, spm.SpmMap("Color", **sliders)) * 255.0
+    assert np.abs(out[0] - np.array(list(seen.values()))).max() < 2.0
+
+
+def test_map_sliders_keep_alpha_and_grey():
+    mp = spm.SpmMap("Gloss", brightness=0.1)
+    assert spm.adjust_map(np.full((2, 2, 1), 0.5, np.float32), mp).shape == (2, 2, 1)
+    out = spm.adjust_map(np.full((2, 2, 4), 0.5, np.float32), mp)
+    assert np.allclose(out[..., :3], 0.6) and np.allclose(out[..., 3], 0.5)
+    tinted = spm.adjust_map(np.full((2, 2, 2), 0.5, np.float32), spm.SpmMap("Color", tint=(0.1, 0.0, 0.0)))
+    assert tinted.shape == (2, 2, 4) and np.allclose(tinted[..., 3], 0.5)
+
+
+def test_adjusted_maps_are_written_and_solid_colours_are_srgb(tmp_path):
+    spm_dir = tmp_path / "spm"
+    spm_dir.mkdir()
+    imageio.write_png(spm_dir / "bark.png", np.full((4, 4, 3), 0.4, np.float32))
+    imageio.write_png(spm_dir / "gloss.png", np.full((4, 4, 1), 0.25, np.float32), 16)
+    xml = (
+        '<SpeedTree Version="8" VersionString="10.0.0"><TreeInfo />'
+        '<Assets><Material_v8 ID="1" Name="Bark"><TwoSided>false</TwoSided><CutoutMeshID>-1</CutoutMeshID>'
+        + _map_xml("Color", "bark.png", brightness=0.2, color=(0.5, 1.0, 1.0))
+        + _map_xml("Gloss", "gloss.png", brightness=0.1, invert=True)
+        + _map_xml("AO", "gloss.png", invert=True)
+        + '</Material_v8></Assets><Generators>'
+        + _gen_xml("Tree", "Tree", "tree", 0, [])
+        + _gen_xml("Branch", "Trunk", "trunk", 1, [_spline("Spine:Length:Absolute", 10),
+                                                    _spline("Skin:Radius:Absolute", 0.5),
+                                                    _prop("Materials:Branch:0:Material", 1)])
+        + '</Generators><Nodes>'
+        + _node_xml("Tree", "tree", "none", "n_tree")
+        + _node_xml("Branch", "trunk", "n_tree", "n_trunk")
+        + '</Nodes></SpeedTree>'
+    )
+    path = spm_dir / "sliders.spm"
+    path.write_bytes(gzip.compress(xml.encode("utf-8")))
+    out_dir = tmp_path / "out"
+    doc, report = spm.convert(path, out_dir=str(out_dir))
+    mat = next(n for n in doc["graph"]["nodes"] if n["type"] == "pbr_material")["params"]
+    assert mat["base_color_factor"] == [0.214, 1.0, 1.0, 1.0]
+    bark = imageio.read_png(out_dir / mat["base_color"]["path"])
+    assert np.allclose(bark, 0.6, atol=0.003)
+    gloss = imageio.read_png(out_dir / mat["roughness"]["path"])  # inverted, then brighter; roughness inverts it back
+    assert np.allclose(gloss, 0.85, atol=1e-4) and mat["roughness"]["invert"] is True
+    assert mat["occlusion"]["path"].endswith("/gloss.png") and mat["occlusion"]["invert"] is True
+    assert {t["slot"]: t["adjusted"] for t in report["textures"]} == {
+        "base_color": True, "roughness": True, "occlusion": False}
+    assert api.build(doc, base_dir=str(out_dir), lods=[0]).warnings == []
+
+
+def _light_xml(axis: str, angle: float, light_type: int = 1, sky: str = "ffeba578") -> str:
+    turn = [_prop(f"Transform:Rotation:Axis {k}", int(k == axis)) for k in "XYZ"]
+    return "<Light><Properties>" + "".join(turn + [
+        _prop("Light:Type", light_type), _prop("Transform:Rotation:Angle", angle),
+        _prop("Environment:Directional:Color", "1e203040"), _prop("Environment:Directional:Intensity", 2.5),
+        _prop("Environment:Ambient:Sky", sky), _prop("Environment:Ambient:Horizon", "ffffffff"),
+        _prop("Environment:Ambient:Ground", "ff000000"), _prop("Environment:Ambient:Intensity", 0.6),
+    ]) + "</Properties></Light>"
+
+
+@pytest.mark.parametrize("axis,angle,azimuth,elevation", [("X", 60, 0, 30), ("Y", 50, 90, 40), ("X", -45, 180, 45),
+                                                          ("Y", -70, 270, 20)])
+def test_light_of_the_file(axis, angle, azimuth, elevation):
+    light = spm._parse_light(ET.fromstring(f"<SpeedTree><Lights>{_light_xml(axis, angle)}</Lights></SpeedTree>"))
+    assert light["azimuth"] == pytest.approx(azimuth, abs=0.01)
+    assert light["elevation"] == pytest.approx(elevation, abs=0.01)
+    # alpha, blue, green, red; "1e203040" is a colour, not a number
+    assert light["color"] == [round(v / 255, 4) for v in (0x40, 0x30, 0x20)]
+    assert light["sky"] == [round(v / 255, 4) for v in (0x78, 0xA5, 0xEB)]
+    assert (light["horizon"], light["ground"]) == ([1.0] * 3, [0.0] * 3)
+    assert (light["intensity"], light["ambient"]) == (2.5, 0.6)
+
+
+@pytest.mark.parametrize("lights", ["", _light_xml("X", 60, light_type=2), _light_xml("X", 60, sky="blue")])
+def test_no_light_without_a_readable_sun(lights):
+    assert spm._parse_light(ET.fromstring(f"<SpeedTree>{lights}</SpeedTree>")) is None
 
 
 def test_missing_texture_warns_and_is_skipped(tmp_path):
@@ -633,19 +726,20 @@ def test_convert_minimal_fixture():
     assert branches["count"] == 8
     assert branches["range_start"] == pytest.approx(0.3)
     assert branches["range_end"] == pytest.approx(0.9)
-    assert branches["angle"] == pytest.approx(61.3521, abs=1e-3)  # 90 deg - 0.5 rad
+    assert branches["angle"] == pytest.approx(90.0)  # half of a half turn
     assert branches["limit_to_parent_rest"] is False and branches["segments"] == 4
     assert branches["length"]["value"] == pytest.approx(6 * 0.3048, abs=1e-3)
     assert branches["length"]["variance"] == pytest.approx(0.5 * 0.3048, abs=1e-3)
     assert branches["length_of_parent"]["value"] == pytest.approx(0.4)
-    assert branches["radius_ratio"] == pytest.approx(0.6)
-    assert branches["gravity"] == pytest.approx(0.05 * 180 / 3.141592653589793, abs=1e-3)
+    assert branches["radius_ratio"] == {"value": pytest.approx(0.6 * spm.PARENT_RADIUS), "variance": pytest.approx(0.017)}
+    assert branches["gravity"] == 0.0
+    assert branches["up_bend"] == pytest.approx(0.05 * spm.GRAVITY_DEGREES)  # negative gravity lifts the tips
 
     leaves = node(doc, "leaves")["params"]
     assert leaves["select"] == "level_1"
     assert leaves["count"] == 2  # 16 leaf instances / 8 branch parents
     assert leaves["placement"] == "random"
-    assert leaves["orientation"] == "face_up"
+    assert leaves["orientation"] == "follow_stem"
     assert leaves["range_start"] == pytest.approx(0.4)
     assert leaves["range_end"] == pytest.approx(1.0)
     assert leaves["size"] == pytest.approx(6.87 * 0.3048, abs=1e-3)  # feet -> meters
@@ -704,8 +798,8 @@ def test_convert_is_deterministic(tmp_path):
     doc2, report2 = spm.convert(FIXTURE)
     assert doc1 == doc2
     assert report1 == report2
-    a = tmp_path / "a.treegen.json"
-    b = tmp_path / "b.treegen.json"
+    a = tmp_path / "a.askrgarden"
+    b = tmp_path / "b.askrgarden"
     project.save(doc1, a)
     project.save(doc2, b)
     assert a.read_bytes() == b.read_bytes()
@@ -882,7 +976,7 @@ def _write_branch_frond_fixture(tmp_path):
     return path
 
 
-def test_branch_angle_complement_limit_and_units(tmp_path):
+def test_branch_angle_and_units(tmp_path):
     gen = spm.SpmGenerator(guid="g", type="Leaf Mesh", name="L", level=0, hidden=False,
                            properties={"Leaves:Size": {"value": 4.0, "variance": 0.5}})
     size, variance, source = spm._leaf_size(gen)
@@ -902,15 +996,15 @@ def test_branch_angle_complement_limit_and_units(tmp_path):
     assert trunk["segments"] == 10
 
     branches = nodes["shoots"]["params"]
-    assert branches["angle"] == pytest.approx(90.0 - math.degrees(0.472), abs=1e-3)  # 0.472 rad -> ~63 deg
-    assert branches["angle"] == pytest.approx(62.956, abs=1e-2)
+    assert branches["angle"]["value"] == pytest.approx(0.472 * 180.0, abs=1e-3)
+    assert branches["angle"]["variance"] == pytest.approx(0.06 * 180.0, abs=1e-3)
     assert branches["limit_to_parent_rest"] is False
     assert branches["segments"] == 4
 
     gen_meta = doc["source"]["spm"]["generators"]["shoots"]
     angle_b = gen_meta["bindings"]["angle"]
     assert angle_b["prop"] == "Spine:Orientation:Start angle"
-    assert angle_b["inv"] == {"op": "ang90", "factor": 1.0}
+    assert angle_b["inv"] == {"op": "div", "factor": 180.0}
     assert angle_b["was"] == pytest.approx(0.472)
 
     leaves = nodes["leaves"]["params"]
@@ -936,7 +1030,7 @@ def test_branch_angle_complement_limit_and_units(tmp_path):
 
 
 def test_cli_import_speedtree(tmp_path, capsys):
-    out = tmp_path / "converted.treegen.json"
+    out = tmp_path / "converted.askrgarden"
     assert cli.main(["import", FIXTURE, "-o", str(out)]) == 0
     printed = json.loads(capsys.readouterr().out)
     assert printed["path"] == str(out)
@@ -952,9 +1046,9 @@ def test_cli_import_speedtree(tmp_path, capsys):
     assert any(g["mapped_to"] == "trunk" for g in info["converted"]["generators"])
     assert any(g["mapped_to"] == "cap" for g in info["converted"]["generators"])
 
-    assert cli.main(["import", FIXTURE, "-o", str(tmp_path / "scaled.treegen.json"), "--scale", "1.0"]) == 0
+    assert cli.main(["import", FIXTURE, "-o", str(tmp_path / "scaled.askrgarden"), "--scale", "1.0"]) == 0
     capsys.readouterr()
-    scaled = project.load(tmp_path / "scaled.treegen.json")
+    scaled = project.load(tmp_path / "scaled.askrgarden")
     assert node(scaled, "trunk")["params"]["length"]["value"] == pytest.approx(30.0, abs=1e-3)
 
     bad = tmp_path / "bad.spm"
@@ -966,13 +1060,13 @@ def test_cli_import_speedtree(tmp_path, capsys):
 def test_cli_import_speedtree_error_is_reported(tmp_path, capsys):
     bad = tmp_path / "bad.spm"
     bad.write_bytes(b"nope")
-    assert cli.main(["import", str(bad), "-o", str(tmp_path / "x.treegen.json")]) == 1
+    assert cli.main(["import", str(bad), "-o", str(tmp_path / "x.askrgarden")]) == 1
     assert "error:" in capsys.readouterr().err
 
 
 def test_cli_import_speedtree_with_out_copies_assets_and_names_from_file(tmp_path, capsys):
     path = _write_rich_fixture(tmp_path)
-    out = tmp_path / "cli_import" / "my_oak.treegen.json"
+    out = tmp_path / "cli_import" / "my_oak.askrgarden"
     assert cli.main(["import", str(path), "-o", str(out)]) == 0
     printed = json.loads(capsys.readouterr().out)
     assert printed["path"] == str(out)
@@ -1000,7 +1094,7 @@ def _trunk_length_ft(path) -> float:
 
 
 def test_cli_export_spm_synthesize_and_combined(tmp_path, capsys):
-    proj = tmp_path / "preset.treegen.json"
+    proj = tmp_path / "preset.askrgarden"
     assert cli.main(["new", str(proj), "--preset", "broadleaf"]) == 0
     capsys.readouterr()
     out = tmp_path / "spm_out"
@@ -1008,7 +1102,7 @@ def test_cli_export_spm_synthesize_and_combined(tmp_path, capsys):
     streams = capsys.readouterr()
     files = [ln.strip() for ln in streams.out.splitlines() if ln.strip().endswith(".spm")]
     assert len(files) == 1 and "1 files" in streams.out
-    assert "experimental" in streams.err
+    assert "its own draws" in streams.err
     target = out / "broadleaf.spm"
     assert os.path.isfile(files[0]) and os.path.samefile(files[0], target)
     assert target.read_bytes()[:2] == b"\x1f\x8b" and spm.load(target).root_name == "Tree"
@@ -1030,7 +1124,7 @@ def test_cli_export_spm_patches_imported_project_and_can_write_back(tmp_path, ca
     src = tmp_path / "original.spm"
     shutil.copyfile(FIXTURE, src)
     before = src.read_bytes()
-    proj = tmp_path / "conv" / "oak.treegen.json"
+    proj = tmp_path / "conv" / "oak.askrgarden"
     assert cli.main(["import", str(src), "-o", str(proj)]) == 0
     capsys.readouterr()
     doc = project.load(proj)
@@ -1048,7 +1142,7 @@ def test_cli_export_spm_patches_imported_project_and_can_write_back(tmp_path, ca
     wb = tmp_path / "wb.spm"
     shutil.copyfile(FIXTURE, wb)
     wb_before = wb.read_bytes()
-    wb_proj = tmp_path / "wbconv" / "wb.treegen.json"
+    wb_proj = tmp_path / "wbconv" / "wb.askrgarden"
     assert cli.main(["import", str(wb), "-o", str(wb_proj)]) == 0
     capsys.readouterr()
     wb_doc = project.load(wb_proj)
@@ -1065,7 +1159,7 @@ def test_cli_spm_patch_command(tmp_path, capsys):
     src = tmp_path / "source.spm"
     shutil.copyfile(FIXTURE, src)
     before = src.read_bytes()
-    proj = tmp_path / "work" / "oak.treegen.json"
+    proj = tmp_path / "work" / "oak.askrgarden"
     assert cli.main(["import", str(src), "-o", str(proj)]) == 0
     capsys.readouterr()
     doc = project.load(proj)
@@ -1079,17 +1173,17 @@ def test_cli_spm_patch_command(tmp_path, capsys):
     assert src.read_bytes() == before
     assert _trunk_length_ft(out) == pytest.approx(15.0 / 0.3048, rel=1e-4)
 
-    # default output: <project folder>/<project stem>_speedtree.spm
+    # default output: <project folder>/<project stem>_edited.spm
     assert cli.main(["spm-patch", str(src), str(proj)]) == 0
     report = json.loads(capsys.readouterr().out)
-    default_out = proj.parent / "oak_speedtree.spm"
+    default_out = proj.parent / "oak_edited.spm"
     assert report["out"] == os.path.abspath(default_out) and default_out.is_file()
 
     # --in-place overwrites the original file
     inplace = tmp_path / "inplace.spm"
     shutil.copyfile(FIXTURE, inplace)
     inplace_before = inplace.read_bytes()
-    inplace_proj = tmp_path / "inplace_work" / "inplace_proj.treegen.json"
+    inplace_proj = tmp_path / "inplace_work" / "inplace_proj.askrgarden"
     assert cli.main(["import", str(inplace), "-o", str(inplace_proj)]) == 0
     capsys.readouterr()
     inplace_doc = project.load(inplace_proj)
@@ -1107,170 +1201,3 @@ def test_cli_spm_patch_command(tmp_path, capsys):
     bad.write_bytes(b"nope")
     assert cli.main(["spm-patch", str(bad), str(proj), "-o", str(tmp_path / "never.spm")]) == 1
     assert "error:" in capsys.readouterr().err
-
-
-# ---- real SpeedTree installation (optional; skipped when not installed) ------------------------------------------
-
-needs_speedtree = pytest.mark.skipif(not os.path.isdir(ST_TEMPLATES), reason="SpeedTree not installed")
-
-
-def _template(name: str) -> str:
-    return os.path.join(ST_TEMPLATES, name)
-
-
-@needs_speedtree
-@pytest.mark.parametrize("filename", ["Blank.spm", "Broadleaf.spm", "Palm.spm", "Grass.spm", "Conifer.spm",
-                                      "Plant.spm", "Vine.spm", "Stump.spm", "Cluster.spm"])
-def test_real_template_convert_validate_and_build(filename):
-    path = _template(filename)
-    info = spm.describe(path)
-    assert info["format"] == "speedtree" and info["generators"] and info["nodes"] > 0
-    doc, report = spm.convert(path)
-    check = api.validate(doc)
-    assert check["ok"], check["errors"]
-    assert check["warnings"] == []
-    assert report["format"] == "speedtree"
-    assert report["file"] == filename
-    assert doc["source"]["tool"] == "SpeedTree Modeler"
-    assert doc["source"]["file"] == filename
-    assert doc["source"]["spm"]["scale"] == pytest.approx(0.3048)
-    result = api.build(doc, lods=[0])
-    assert result.stats["stems"] > 0
-    assert result.stats["levels"] >= 1
-    if filename == "Blank.spm":
-        assert any("no branch generators" in w for w in report["warnings"])
-        assert node(doc, "trunk")["params"]["length"] == 8.0
-        assert all(n["type"] != "leaves" for n in doc["graph"]["nodes"])
-        assert any(n["type"] == "bark_mesher" for n in doc["graph"]["nodes"])
-    if filename == "Broadleaf.spm":
-        assert node(doc, "trunk")["params"]["length"]["value"] == pytest.approx(45 * 0.3048, abs=1e-2)
-        assert node(doc, "trunk")["params"]["base_radius"] == pytest.approx(1.8 * 0.3048, abs=1e-2)
-        assert node(doc, "branch_1")["params"]["count"] == 16  # Branch 1: 16 nodes on one trunk
-        assert any(g["type"] == "Leaf Mesh" and g["mapped_to"] for g in report["generators"])
-        assert report["warnings"]
-    if filename == "Palm.spm":
-        by_name = {g["name"]: g for g in report["generators"]}
-        assert by_name["Trunk"]["mapped_to"] == "trunk"
-        assert node(doc, "trunk")["params"]["base_radius"] >= 0.005
-        assert any(g["type"] == "Cap" and g["mapped_to"] for g in report["generators"])
-        assert any(g["type"] == "Frond" and g["mapped_to"] for g in report["generators"])
-        assert any(n["type"] == "fronds" for n in doc["graph"]["nodes"])
-        assert any(n["type"] == "cap" for n in doc["graph"]["nodes"])
-    if filename == "Grass.spm":
-        assert node(doc, "trunk")["params"]["count"] == 6
-        assert any(g["type"] == "Frond" and g["mapped_to"] for g in report["generators"])
-        assert any(n["type"] == "fronds" for n in doc["graph"]["nodes"])
-
-
-@needs_speedtree
-def test_real_games_templates_smoke_convert_validate():
-    files = sorted(f for f in os.listdir(ST_TEMPLATES) if f.lower().endswith(".spm"))
-    assert len(files) >= 5
-    for filename in files:
-        doc, report = spm.convert(_template(filename))
-        check = api.validate(doc)
-        assert check["ok"], (filename, check["errors"])
-        assert check["warnings"] == [], (filename, check["warnings"])
-        assert report["stats"]["stems"] > 0, filename
-
-
-@needs_speedtree
-def test_real_sample_describe_is_fast_and_sapling_converts():
-    sample = os.path.join(ST_SAMPLE_DIR, "Oak_Hero_Field.spm")
-    if os.path.isfile(sample):
-        t0 = time.perf_counter()
-        info = spm.describe(sample)
-        elapsed = time.perf_counter() - t0
-        assert info["nodes"] > 10000
-        assert len(info["generators"]) > 10
-        assert info["material_assets"] and info["meshes"]
-        assert elapsed < 5.0
-    sapling = os.path.join(ST_SAMPLE_DIR, "Oak_Sapling.spm")
-    if os.path.isfile(sapling):
-        doc, report = spm.convert(sapling)
-        check = api.validate(doc)
-        assert check["ok"], check["errors"]
-        assert check["warnings"] == []
-        result = api.build(doc, lods=[0])
-        assert result.stats["stems"] > 0
-        assert any(g["type"] == "Cap" for g in report["generators"])
-
-
-@needs_speedtree
-@pytest.mark.parametrize("sample", [ST_PALM_SAMPLE, os.path.join(ST_SAMPLE_DIR, "Oak_Sapling.spm")])
-def test_real_samples_convert_with_out_dir_and_build(tmp_path, sample):
-    if not os.path.isfile(sample):
-        pytest.skip("SpeedTree sample not installed")
-    name = os.path.splitext(os.path.basename(sample))[0]
-    out = tmp_path / name
-    out.mkdir()
-    doc, report = spm.convert(sample, name=name, out_dir=str(out))
-    check = api.validate(doc)
-    assert check["ok"], check["errors"]
-    assert check["warnings"] == []
-    assert report["stats"]["materials"] >= 2
-    assert report["stats"]["textures_copied"] > 0
-    assert report["stats"]["meshes_written"] > 0
-    assert any((out / f"{name}_textures").rglob("*.png"))
-    assert any((out / f"{name}_meshes").rglob("*.obj"))
-    # no absolute paths in node params and every referenced file exists
-    for n in doc["graph"]["nodes"]:
-        for key, value in n["params"].items():
-            if isinstance(value, dict) and isinstance(value.get("path"), str):
-                assert not os.path.isabs(value["path"])
-                assert (out / value["path"]).is_file()
-            if key == "path" and isinstance(value, str):
-                assert not os.path.isabs(value)
-                assert (out / value).is_file()
-    project.save(doc, out / f"{name}.treegen.json")
-    res = api.build(doc, base_dir=str(out), lods=[0])
-    assert res.stats["stems"] > 0 and len(res.lods[0].meshes) >= 1
-    assert all("not found" not in w["message"] for w in res.warnings)
-
-
-@pytest.mark.skipif(not os.path.isfile(ST_PALM_SAMPLE), reason="SpeedTree Palm sample not installed")
-def test_palm_sample_matches_speedtree_scale(tmp_path):
-    out = tmp_path / "palm"
-    out.mkdir()
-    doc, report = spm.convert(ST_PALM_SAMPLE, name="palm", out_dir=str(out))
-    check = api.validate(doc)
-    assert check["ok"], check["errors"]
-    assert check["warnings"] == []
-    assert report["stats"]["leaves"] == 25 + 14 + 119 + 78
-
-    nodes = doc["graph"]["nodes"]
-    frond_nodes = [n for n in nodes if n["type"] == "fronds"]
-    leaf_nodes = [n for n in nodes if n["type"] == "leaves"]
-    assert len(frond_nodes) == 2
-    assert all(n["params"]["style"] == "spine" for n in frond_nodes)
-    assert {n["params"]["source_node"] for n in frond_nodes} == {"frond_shoots", "frond_shoots_2"}
-    assert all(n["params"]["source_node"] == "trunk" for n in leaf_nodes)
-    assert all(n["params"]["tip_cluster"] == 0 for n in leaf_nodes)
-    # both Frond Shoots branches are Skin:Type 3 (spine-only): no bark tube for level 1, trunk only remains
-    bark = next(n for n in nodes if n["type"] == "bark_mesher")
-    assert bark["params"]["levels"] == "0"
-    assert bark["params"]["radial_segments_min"] == 3 and bark["params"]["radial_segments_max"] == 6
-    assert bark["params"]["length_resolution"] == 0.5 and bark["params"]["caps"] is False
-    for n in nodes:
-        if n["type"] == "branches":
-            assert n["params"]["limit_to_parent_rest"] is False
-            assert n["params"]["segments"] == 4
-
-    result = api.build(doc, base_dir=str(out), lods=[0])
-    assert result.warnings == []
-    assert 7800 <= result.lods[0].triangles <= 9600  # SpeedTree reports 8498
-    assert result.lods[0].vertices < 14000
-    assert 10.5 <= result.metadata["height_m"] <= 13.0
-    bounds = result.metadata["bounds"]
-    span_x = bounds["max"][0] - bounds["min"][0]
-    span_z = bounds["max"][2] - bounds["min"][2]
-    assert max(span_x, span_z) >= 6.0
-    bark_tris = sum(m.triangle_count for m in result.lods[0].meshes if m.kind == "bark")
-    assert bark_tris <= 400  # SpeedTree draws trunk only (312 branch triangles)
-
-    res, _ = graph.evaluate(doc, base_dir=str(out), cache=None, options={"detail": 1.0})
-    frond_counts = sorted(res[n["id"]]["foliage"].count for n in frond_nodes)
-    assert frond_counts == [14, 25]  # one whole frond card per frond-shoot stem
-    leaf_counts = sorted(res[n["id"]]["foliage"].count for n in leaf_nodes)
-    assert leaf_counts == [78, 119]
-    assert sum(leaf_counts) == 197  # Palmetto cards

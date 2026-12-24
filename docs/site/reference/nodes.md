@@ -8,7 +8,7 @@ title: Node reference
 This page is generated from the node registry by `scripts/docs_nodes.py`. The editor shows the same labels and help in the Properties panel (the info button beside each field) and in the tooltip of each node in the Nodes panel. From the command line: `askrgarden-cli nodes -v` or `askrgarden-cli nodes --json`.
 :::
 
-Each node below lists its ports (what it receives and what it gives) and its parameters. The parameter name in bold is what the editor shows; the key in code is what the `.treegen.json` file stores.
+Each node below lists its ports (what it receives and what it gives) and its parameters. The parameter name in bold is what the editor shows; the key in code is what the `.askrgarden` file stores.
 
 ## Value types on links {#value-types}
 
@@ -40,10 +40,13 @@ Grows the stems that come out of the ground (one trunk or several).
 
 | Parameter | Kind | Default | Range / options | Group | What it does |
 | --- | --- | --- | --- | --- | --- |
+| **Placement** `placement` | `enum` | `"ring"` | `ring`, `saved` | Main | ring = around the centre; saved = where an imported file had them. |
 | **Stems** `count` | `int` | `1` | `1 … 12` | Main | How many stems grow from the ground. |
 | **Height** `length` | `float` (takes ± variance or a curve) | `8` | `0.1 … 80` | Main | Length of each trunk stem in meters. |
 | **Base radius** `base_radius` | `float` (takes ± variance or a curve) | `0.25` | `0.005 … 4` | Main | Radius at the ground, in meters. |
 | **Tip radius** `tip_radius_ratio` | `float` | `0.15` | `0 … 1` | Main | Radius at the top as a fraction of the base radius. |
+| **Radius profile** `radius_profile` | `list` | `[]` | — | Main | [position 0-1, multiplier] points that shape the base radius along the stem; empty = straight taper to the tip radius. |
+| **Stubby stems stay thick** `stubby` | `float` | `0` | `0 … 10` | Advanced | Above 0, stems that are short for their radius lose less of it toward the tip; 1 = the full effect. Needs a radius profile. |
 | **Segments** `segments` | `int` | `16` | `2 … 200` | Main | Points along the stem; more follow curves better. |
 | **Lean** `lean_angle` | `float` (takes ± variance or a curve) | `0` | `0 … 80` | Main | Lean from vertical, in degrees. |
 | **Lean direction** `lean_direction` | `float` | `0` | `-360 … 360` | Main | Compass direction of the lean, in degrees. |
@@ -53,6 +56,9 @@ Grows the stems that come out of the ground (one trunk or several).
 | **Flare height** `flare_height` | `float` | `0.6` | `0.01 … 10` | Main | Height in meters over which the flare fades out. |
 | **Spread** `spread` | `float` | `0.3` | `0 … 10` | Several stems | With several stems: distance of each base from the centre, meters. |
 | **Spread angle** `spread_angle` | `float` | `12` | `0 … 80` | Several stems | With several stems: extra outward lean, degrees. |
+| **Saved positions** `saved` | `list` | `[]` | — | Advanced | Attachment points kept from an imported file, used when placement is saved: parent, then x, y, z in meters. |
+| **Saved draws** `saved_draws` | `list` | `[]` | — | Advanced | Numbers drawn by the program the file came from, used when placement is saved: the name of a param, then one number in 0-1 per saved row, in place of this node's own draws. |
+| **Hand edits** `edits` | `list` | `[]` | — | Advanced | Branches moved, hidden or drawn by hand in the 3D view, one row each; the rules still make the rest. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
 ### Branches {#branches}
@@ -73,7 +79,8 @@ Grows child stems on the selected stems: placement, angle, length and radius may
 | Parameter | Kind | Default | Range / options | Group | What it does |
 | --- | --- | --- | --- | --- | --- |
 | **Grow on** `select` | `enum` | `"newest_level"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Main | Which stems receive children (default: the newest level). |
-| **Placement** `placement` | `enum` | `"spiral"` | `spiral`, `alternate`, `opposite`, `whorled`, `random` | Main | spiral = golden angle; alternate; opposite pairs; whorled rings; random. |
+| **Source node** `source_node` | `string` | `""` | — | Main | Only grow on stems made by this node id; empty = any. |
+| **Placement** `placement` | `enum` | `"spiral"` | `spiral`, `alternate`, `opposite`, `whorled`, `random`, `saved` | Main | spiral = golden angle; alternate; opposite pairs; whorled rings; random; saved = as imported. |
 | **Count** `count` | `float` (takes ± variance or a curve) | `12` | `0 … 500` | Main | Children per parent stem (used when density is 0). |
 | **Density** `density` | `float` | `0` | `0 … 200` | Main | Children per meter of parent; overrides count when above 0. |
 | **Per whorl** `per_whorl` | `int` | `3` | `2 … 12` | Main | Children per ring when placement is whorled. |
@@ -85,15 +92,25 @@ Grows child stems on the selected stems: placement, angle, length and radius may
 | **Length** `length` | `float` (takes ± variance or a curve) | `0` | `0 … 60` | Main | Absolute part of the child length, meters. |
 | **Length of parent** `length_of_parent` | `float` (takes ± variance or a curve) | `0.4` | `0 … 3` | Main | Part of the child length as a fraction of the parent length. |
 | **Shorter near tip** `limit_to_parent_rest` | `bool` | `true` | — | Main | Limit children near the parent tip to the parent length left above them. |
-| **Radius ratio** `radius_ratio` | `float` | `0.55` | `0.01 … 1` | Main | Child base radius as a fraction of the parent radius where it starts. |
+| **Ball radius** `ball_radius` | `float` | `0` | `0 … 3` | shape | Above 0, children stop on a ball around their parent instead of having a length of their own; a fraction of the parent length. |
+| **Ball position** `ball_position` | `float` | `0.75` | `0 … 1` | shape | Where the middle of the ball is on the parent (0 base, 1 tip). |
+| **Ball fill** `ball_fill` | `float` | `1` | `0.05 … 1.5` | shape | Part of the way to the ball that children fill; leave room for what grows on them. |
+| **Radius ratio** `radius_ratio` | `float` (takes ± variance or a curve) | `0.55` | `0 … 2` | Main | Child base radius as a fraction of the parent radius where it starts. |
+| **Radius** `radius` | `float` (takes ± variance or a curve) | `0` | `0 … 4` | Main | Fixed part of the child base radius, meters, added to the ratio. |
 | **Tip radius** `tip_radius_ratio` | `float` | `0.15` | `0 … 1` | Main | Child tip radius as a fraction of its base radius. |
+| **Radius profile** `radius_profile` | `list` | `[]` | — | Main | [position 0-1, multiplier] points that shape the base radius along the stem; empty = straight taper to the tip radius. |
+| **Stubby stems stay thick** `stubby` | `float` | `0` | `0 … 10` | Advanced | Above 0, stems that are short for their radius lose less of it toward the tip; 1 = the full effect. Needs a radius profile. |
 | **Bend up** `up_bend` | `float` (takes ± variance or a curve) | `15` | `-180 … 180` | Main | Total bend toward the sky along the child, degrees. |
 | **Gravity** `gravity` | `float` (takes ± variance or a curve) | `10` | `0 … 180` | Main | Total bend toward the ground along the child, degrees. |
 | **Wobble** `wobble` | `float` | `0.12` | `0 … 1` | Main | How much children wander sideways. |
 | **Wobble frequency** `wobble_frequency` | `float` | `0.8` | `0 … 10` | Main | Wobble waves per meter. |
 | **Segments** `segments` | `int` | `8` | `1 … 100` | Main | Points along each child. |
 | **Min radius** `min_radius` | `float` | `0` | `0 … 1` | Main | Children thinner than this at their base are not grown. |
+| **Room around** `clearance` | `float` | `0` | `0 … 2` | Main | Above 0, a branch that comes closer than this to another one is left out: the older stays, then the thicker. 0 lets branches cross. |
 | **Fork tips** `split_tip` | `float` | `0` | `0 … 1` | Main | Chance that a child forks into two short stems at its tip. |
+| **Saved positions** `saved` | `list` | `[]` | — | Advanced | Attachment points kept from an imported file, used when placement is saved: parent, then x, y, z in meters. |
+| **Saved draws** `saved_draws` | `list` | `[]` | — | Advanced | Numbers drawn by the program the file came from, used when placement is saved: the name of a param, then one number in 0-1 per saved row, in place of this node's own draws. |
+| **Hand edits** `edits` | `list` | `[]` | — | Advanced | Branches moved, hidden or drawn by hand in the 3D view, one row each; the rules still make the rest. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
 ### Space colonization {#space_colonization}
@@ -125,6 +142,7 @@ Grows branches toward points scattered in a volume, competing for space (Runions
 | **Start at** `start_at` | `float` | `0.5` | `0 … 1` | Main | Only points above this fraction of each start stem may sprout. |
 | **Pipe exponent** `grow_radius_by` | `float` | `2.3` | `1.5 … 3.5` | Main | Pipe model exponent: parent radius^e = sum of child radius^e (2 to 3). |
 | **Tip radius** `tip_radius` | `float` | `0.008` | `0.0005 … 0.2` | Main | Radius of the finest twigs, meters. |
+| **Hand edits** `edits` | `list` | `[]` | — | Advanced | Branches moved, hidden or drawn by hand in the 3D view, one row each; the rules still make the rest. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
 ### L-system {#lsystem}
@@ -157,6 +175,7 @@ Grows a branching plant from a Lindenmayer system (L-system) turtle: ferns, bush
 | **Bend up** `up_bend` | `float` | `0` | `-60 … 60` | Main | Total bend toward the sky along each stem, degrees; 0 = raw turtle. |
 | **Wobble** `wobble` | `float` | `0` | `0 … 1` | Main | How much the stems wander sideways. |
 | **Wobble frequency** `wobble_frequency` | `float` | `0.8` | `0 … 10` | Main | Wobble waves per meter. |
+| **Hand edits** `edits` | `list` | `[]` | — | Advanced | Branches moved, hidden or drawn by hand in the 3D view, one row each; the rules still make the rest. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
 ### Volume {#volume_shape}
@@ -248,6 +267,7 @@ Rebuilds every radius from the tips down with the pipe model, so parents are as 
 
 | Parameter | Kind | Default | Range / options | Group | What it does |
 | --- | --- | --- | --- | --- | --- |
+| **Method** `method` | `enum` | `"pipe"` | `pipe`, `keep` | Main | pipe = thickness from the children; keep = the thickness each generator gave. |
 | **Exponent** `exponent` | `float` | `2.3` | `1.5 … 3.5` | Main | 2 = da Vinci's rule; 2-3 in practice. Higher makes parents thinner. |
 | **Min tip radius** `min_tip_radius` | `float` | `0.004` | `0.0005 … 0.2` | Main | Smallest radius at any tip, meters. |
 | **Taper** `taper` | `float` (takes ± variance or a curve) | `1` | `0.05 … 4` | Main | Multiplier along each stem (use a curve over along_stem). |
@@ -312,6 +332,54 @@ Cuts the selected stems and splits each into several co-dominant limbs that star
 | **Segments** `segments` | `int` | `6` | `1 … 60` | Main | Points along each limb. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
+### Age {#age}
+
+`age` · Category: Modifiers
+
+The same tree when it was younger: shorter and thinner, without the branches that were not born yet. Put it after the last branches and before the leaves.
+
+**Ports**
+
+| Port | Direction | Type | What it does |
+| --- | --- | --- | --- |
+| `skeleton` | input | `skeleton` | The grown tree. |
+| `skeleton` | output | `skeleton` | The tree at that age. |
+
+**Parameters**
+
+| Parameter | Kind | Default | Range / options | Group | What it does |
+| --- | --- | --- | --- | --- | --- |
+| **Age** `age` | `float` | `0.5` | `0.02 … 1` | Main | 0 = just sprouted, 1 = as the other nodes made it. |
+| **Height first** `height_first` | `float` | `0.6` | `0.1 … 1` | Main | Part of its life a stem takes to get its full length; after it, only the thickness grows. |
+| **Thickness** `thickness` | `float` | `1` | `0.2 … 3` | Main | How late stems thicken: above 1 a young tree is more slender. |
+| **Crown rises** `crown_rises` | `float` | `0.8` | `0 … 1` | Main | 0 = branches appear where they will stay, 1 = they are there from the start and climb with the trunk. |
+| **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
+
+### Force {#force}
+
+`force` · Category: Modifiers
+
+Something outside the tree that pulls on the selected stems as they grow, step by step. Chain several for a more complex shape.
+
+**Ports**
+
+| Port | Direction | Type | What it does |
+| --- | --- | --- | --- |
+| `skeleton` | input | `skeleton` | Stems to pull on. |
+| `skeleton` | output | `skeleton` | The stems after the pull. |
+
+**Parameters**
+
+| Parameter | Kind | Default | Range / options | Group | What it does |
+| --- | --- | --- | --- | --- | --- |
+| **Kind** `kind` | `enum` | `"direction"` | `direction`, `magnet`, `planar`, `gnarl`, `curl` | Main | direction = along the arrow; magnet = to a point; planar = flat, square to the arrow; gnarl = round the arrow; curl = rolls each stem over its own top face. |
+| **Strength** `strength` | `float` (takes ± variance or a curve) | `1` | `-20 … 20` | Main | Pull over the whole stem; 1 is a clear bend, negative pushes away. A curve along the stem or the parent shapes it. |
+| **Direction** `direction` | `vec3` | `[0.0, 1.0, 0.0]` | — | Main | The arrow used by direction, planar and gnarl. |
+| **Position** `position` | `vec3` | `[0.0, 5.0, 0.0]` | — | Main | The point used by magnet, meters. |
+| **Stems** `select` | `enum` | `"newest_level"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Main | Which stems are pulled; what grows on them moves along. |
+| **Source node** `source_node` | `string` | `""` | — | Main | Only stems made by this node id; empty = any. |
+| **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
+
 ## Foliage {#foliage}
 
 ### Leaves {#leaves}
@@ -325,6 +393,7 @@ Places leaf cards on the selected stems.
 | Port | Direction | Type | What it does |
 | --- | --- | --- | --- |
 | `skeleton` | input | `skeleton` | Stems that carry leaves. |
+| `parents` | input (optional) | `foliage` | Leaves that carry these leaves, when placement is on_leaves. |
 | `foliage` | output | `foliage` | Leaf placements. |
 
 **Parameters**
@@ -333,17 +402,36 @@ Places leaf cards on the selected stems.
 | --- | --- | --- | --- | --- | --- |
 | **Grow on** `select` | `enum` | `"newest_level"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Main | Which stems carry leaves. |
 | **Source node** `source_node` | `string` | `""` | — | Main | Only use stems grown by this node id; empty = any. |
-| **Placement** `placement` | `enum` | `"random"` | `spiral`, `alternate`, `opposite`, `whorled`, `random` | Main | How leaves are spread along a stem; random uses a low-discrepancy sequence. |
+| **Placement** `placement` | `enum` | `"random"` | `spiral`, `alternate`, `opposite`, `whorled`, `random`, `saved`, `on_leaves` | Main | How leaves are spread along a stem; random uses a low-discrepancy sequence; saved = as imported; on_leaves = on the anchors of other leaves. |
 | **Count** `count` | `float` (takes ± variance or a curve) | `10` | `0 … 500` | Main | Leaves per stem (used when density is 0). |
 | **Density** `density` | `float` | `0` | `0 … 500` | Main | Leaves per meter of stem; overrides count when above 0. |
 | **Start** `range_start` | `float` | `0.2` | `0 … 1` | Main | Where leaves start on the stem. |
 | **End** `range_end` | `float` | `1` | `0 … 1` | Main | Where leaves end on the stem. |
 | **Size** `size` | `float` (takes ± variance or a curve) | `{"value": 0.35, "variance": 0.08}` | `0.005 … 10` | Main | Card height, meters. |
 | **Angle** `angle` | `float` (takes ± variance or a curve) | `55` | `0 … 180` | Main | Angle between leaf and stem, degrees. |
-| **Facing** `orientation` | `enum` | `"face_up"` | `follow_stem`, `face_up`, `face_out` | Main | follow_stem keeps the stem in the card plane; face_up turns cards to the sky; face_out away from the stem. |
+| **Facing** `orientation` | `enum` | `"face_up"` | `follow_stem`, `face_up`, `face_out`, `posed` | Main | follow_stem keeps the stem in the card plane; face_up turns cards to the sky; face_out away from the stem; posed starts square to the stem and applies the Pose values. |
 | **Tilt jitter** `tilt` | `float` | `25` | `0 … 90` | Main | Random turn of each card around its own axis, degrees. |
 | **Atlas variants** `atlas_variants` | `list` | `[1.0]` | — | Main | Weight of each atlas region (one number per region of the leaf material). |
 | **Tip cluster** `tip_cluster` | `int` | `2` | `0 … 30` | Main | Extra leaves at the tip of each stem. |
+| **Room between leaves** `spacing` | `float` | `0` | `0 … 2` | Main | Above 0, leaves closer to each other than this part of their size are thinned out: fewer cards inside each other, same crown. 0 keeps them all. |
+| **Keep out of the bark** `clear_of_bark` | `bool` | `false` | — | Main | Leaves whose middle is inside another branch or the trunk are left out. |
+| **Turn to the sky** `to_sky` | `float` (takes ± variance or a curve) | `0` | `-2 … 2` | pose | How far the card face turns to the sky before the other turns: 0 = not at all, 1 = fully. Used when facing is posed. |
+| **Fold to the sky** `sky_fold` | `float` (takes ± variance or a curve) | `0` | `-2 … 2` | pose | Lifts each side of the stem toward the sky, like a twig folded in V. Used when facing is posed. |
+| **Face the tip** `face` | `float` (takes ± variance or a curve) | `0` | `-720 … 720` | pose | Turns the card around its own length, mirrored on the two sides of the stem, degrees. Used when facing is posed. |
+| **Turn to the stem** `to_stem` | `float` (takes ± variance or a curve) | `0` | `-2 … 2` | pose | How far the card face turns to where the stem points. Used when facing is posed. |
+| **Level** `level` | `float` (takes ± variance or a curve) | `0` | `-2 … 2` | pose | Rolls the card around its own length until it lies flat to the sky: 1 = fully. Used when facing is posed. |
+| **Pitch** `pitch` | `float` (takes ± variance or a curve) | `0` | `-720 … 720` | pose | Lifts the tip of the card, degrees. Used when facing is posed. |
+| **Yaw** `yaw` | `float` (takes ± variance or a curve) | `0` | `-720 … 720` | pose | Turns the card in its own plane, away from the stem tip, degrees. Used when facing is posed. |
+| **Spin** `spin` | `float` (takes ± variance or a curve) | `0` | `-720 … 720` | pose | Turns the card around its own length at the end, mirrored on the two sides, degrees. Used when facing is posed. |
+| **Sink** `sink` | `float` (takes ± variance or a curve) | `0` | `-10 … 10` | pose | Moves the card into the stem, meters; negative moves it out. Used when facing is posed. |
+| **Fold** `fold` | `float` (takes ± variance or a curve) | `0` | `-3 … 3` | shape | Bends the card across its width as an arc; 1 is a full circle per card height. |
+| **Curl** `curl` | `float` (takes ± variance or a curve) | `0` | `-3 … 3` | shape | Bends the card along its length as an arc; 1 is a full circle. |
+| **Twist** `twist` | `float` (takes ± variance or a curve) | `0` | `-8 … 8` | shape | Twists the card from base to tip, in quarter turns. |
+| **Card width** `card_width` | `float` (takes ± variance or a curve) | `1` | `0.01 … 10` | shape | Factor on the card's width. |
+| **Card length** `card_length` | `float` (takes ± variance or a curve) | `1` | `0.01 … 10` | shape | Factor on the card's length. |
+| **Anchors** `anchors` | `list` | `[]` | — | Advanced | Places on the parent leaf where these leaves grow (placement on_leaves): x, y on the card and the direction x, y. The card is 1 high and starts at y = 0. |
+| **Saved positions** `saved` | `list` | `[]` | — | Advanced | Attachment points kept from an imported file, used when placement is saved: parent, then x, y, z in meters. |
+| **Saved draws** `saved_draws` | `list` | `[]` | — | Advanced | Numbers drawn by the program the file came from, used when placement is saved: the name of a param, then one number in 0-1 per saved row, in place of this node's own draws. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
 ### Fronds {#fronds}
@@ -365,7 +453,7 @@ Places paired leaflet cards along the selected stems (pairs) or one whole card p
 | Parameter | Kind | Default | Range / options | Group | What it does |
 | --- | --- | --- | --- | --- | --- |
 | **Grow on** `select` | `enum` | `"newest_level"` | `newest_level`, `all`, `not_trunk`, `level_0`, `level_1`, `level_2`, `level_3`, `level_4` | Main | Which stems carry fronds. |
-| **Style** `style` | `enum` | `"pairs"` | `pairs`, `spine` | Main | pairs = paired leaflet cards; spine = one whole card per selected stem, stretched along it and bent with it (a palm/fern frond or a SpeedTree frond). |
+| **Style** `style` | `enum` | `"pairs"` | `pairs`, `spine` | Main | pairs = paired leaflet cards; spine = one whole card per selected stem, stretched along it and bent with it (a palm or fern frond). |
 | **Source node** `source_node` | `string` | `""` | — | Main | Only use stems grown by this node id; empty = any. |
 | **Pairs** `pairs` | `float` (takes ± variance or a curve) | `12` | `0 … 200` | Main | Leaflet pairs per selected stem (0 = no leaflets); pairs style only. |
 | **Start** `range_start` | `float` | `0.08` | `0 … 0.99` | Main | Where the leaflets start on the stem (0 base, 1 tip). |
@@ -376,6 +464,19 @@ Places paired leaflet cards along the selected stems (pairs) or one whole card p
 | **Droop** `droop` | `float` | `0.25` | `0 … 1` | Main | Bends each leaflet toward the ground. |
 | **Tip leaflet** `tip_leaf` | `bool` | `false` | — | Main | Adds one leaflet card at the stem tip continuing forward. |
 | **Atlas variants** `atlas_variants` | `list` | `[1.0]` | — | Main | Weight of each atlas region (one number per region of the leaf material). |
+| **Fold** `fold` | `float` (takes ± variance or a curve) | `0` | `-2 … 2` | shape | Lifts both halves of the frond about its stem, like a V: 1 closes them. A curve runs from base to tip. Spine style only. |
+| **Roll** `roll` | `float` (takes ± variance or a curve) | `0` | `-8 … 8` | shape | Turns the frond around its stem, in half turns. A curve from 0 to a value twists it from base to tip. Spine style only. |
+| **Turn** `turn` | `float` (takes ± variance or a curve) | `0` | `-720 … 720` | shape | Turns the whole frond around its stem, degrees. Spine style only. |
+| **Width** `width` | `float` (takes ± variance or a curve) | `1` | `0.01 … 10` | shape | Factor on the frond's width. A curve runs from base to tip. Spine style only. |
+| **Curl** `curl` | `float` (takes ± variance or a curve) | `0` | `-8 … 8` | shape | Rolls both halves up toward the top face, in turns. A curve runs from the middle to the edge. Spine style only. |
+| **Hang** `hang` | `float` (takes ± variance or a curve) | `0` | `-40 … 40` | shape | Pulls both halves to the ground as they leave the stem; negative lifts them. A curve runs from the middle to the edge. Spine style only. |
+| **Covers from** `cover_start` | `float` | `0` | `-1 … 1` | shape | Where the frond starts on its stem; below 0, behind it. Spine style only. |
+| **Covers to** `cover_end` | `float` | `1` | `0 … 1` | shape | Where the frond ends on its stem. Spine style only. |
+| **Mirrored** `mirror` | `float` | `0` | `0 … 1` | shape | Share of the fronds drawn mirrored, for variety. Spine style only. |
+| **Steps** `steps` | `int` | `19` | `1 … 60` | Advanced | Straight pieces from the middle of the frond to its edge that curl and hang turn. Spine style only. |
+| **Reach** `reach` | `float` | `0` | `0 … 10` | Advanced | Distance from the middle over which curl and hang grow, in frond lengths; 0 = half the card's width. Spine style only. |
+| **Only these stems** `saved` | `list` | `[]` | — | Advanced | Which of the chosen stems carry a frond, counted from 0; empty = all of them. Spine style only. |
+| **Saved draws** `saved_draws` | `list` | `[]` | — | Advanced | Numbers drawn by the program the file came from, used when placement is saved: the name of a param, then one number in 0-1 per saved row, in place of this node's own draws. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
 ### Decals {#decals}
@@ -455,12 +556,22 @@ Turns stems into bark tubes with tiling UVs (whole tiles around, true length alo
 | **Mesh name** `mesh_name` | `string` | `"bark"` | — | Main | Name of the mesh in exported files. |
 | **Sides (thin)** `radial_segments_min` | `int` | `4` | `3 … 64` | Main | Sides around the thinnest stems. |
 | **Sides (thick)** `radial_segments_max` | `int` | `12` | `3 … 64` | Main | Sides around the trunk. |
+| **Sides falloff** `radial_falloff` | `float` | `0.5` | `0.1 … 3` | Main | How fast thinner stems lose sides: 0.5 = slowly; 1 = in step with their radius. |
 | **Rings per meter** `length_resolution` | `float` | `3` | `0.2 … 50` | Main | Rings along each stem per meter (original points are always kept). |
 | **Tiles around** `uv_tiles_around` | `int` | `0` | `0 … 32` | Main | Texture tiles around each stem; 0 = automatic from the radius and the material tile size. |
 | **UV jitter** `uv_offset_jitter` | `float` | `1` | `0 … 1` | Main | Random UV offset per stem to hide repeats. |
 | **Close tips** `caps` | `bool` | `true` | — | Main | Close the tip of each tube. |
 | **Levels** `levels` | `string` | `""` | — | Main | Skeleton levels to mesh, comma separated (0,1,2); empty = all. |
+| **Source nodes** `source_nodes` | `string` | `""` | — | Main | Only mesh stems made by these node ids, comma separated; empty = all. |
 | **LOD stem drop** `lod_stem_power` | `float` | `1` | `0.2 … 4` | LODs | Lower LODs keep detail^power of the stems, thickest first. |
+| **Trunk relief** `trunk_relief` | `float` (takes ± variance or a curve) | `0` | `0 … 3` | shape | Lumps on the trunk, as a share of its radius; a curve sets where along the trunk. |
+| **Relief lumps** `trunk_relief_lumps` | `float` | `3` | `1 … 16` | shape | How many lumps go around the trunk. |
+| **Root flare** `root_flare` | `float` | `0` | `0 … 12` | shape | How much wider the trunk gets at the ground, as a share of its radius. |
+| **Flare height** `root_flare_height` | `float` | `0.25` | `0 … 1` | shape | Part of the trunk where the flare fades out. |
+| **Flare pinch** `root_flare_pinch` | `float` | `0.5` | `0 … 1` | shape | 0 = wide all around; 1 = only narrow ridges stand out. |
+| **Flare ridges** `root_flare_ridges` | `float` | `3` | `1 … 16` | shape | How many ridges go around the foot of the trunk. |
+| **Branch weld** `weld` | `float` | `0` | `0 … 2` | shape | Opens the foot of each branch onto the bark it leaves from, this many branch radii past it; 0 = off. |
+| **Weld above** `weld_above` | `float` | `0.1` | `0 … 1` | shape | Branches thinner than this share of the trunk are not welded. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
 ### Leaf mesher {#leaf_mesher}
@@ -495,7 +606,7 @@ Turns leaf placements into cards (quads, crossed quads or your own card mesh).
 | **Twist** `twist` | `float` | `0` | `-1 … 1` | Main | Twists the card around its midrib from base to tip (up to 90 degrees at the tip). Rows are raised to at least 3. |
 | **Shape variation** `shape_jitter` | `float` | `0` | `0 … 1` | Main | Random per-leaf variation of fold, curl, cup and twist (seeded, so builds are repeatable). Lower LODs use fewer subdivisions and clusters stay flat. |
 | **Clusters below** `cluster_below` | `float` | `0.15` | `0 … 1` | LODs | LODs with detail below this merge leaves into few large cards. |
-| **Bend along stem** `bend_along_stem` | `bool` | `false` | — | Main | Bend custom cards along the stem each grows on, from base to tip (like a SpeedTree frond). |
+| **Bend along stem** `bend_along_stem` | `bool` | `false` | — | Main | Bend custom cards along the stem each grows on, from base to tip (like a palm frond). |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
 ### Mesh input {#mesh_input}
@@ -545,6 +656,10 @@ Closes and flares the tips of the selected stems with a small dome (optional col
 | **Lip thickness** `lip_thickness` | `float` | `0` | `0 … 2` | Main | Collar widening as a fraction of the cap radius. |
 | **Slope** `slope` | `float` | `0` | `0 … 1` | Main | Flattens the dome: 0 = hemisphere-like, 1 = flatter cone-like. |
 | **Sides** `segments` | `int` | `8` | `3 … 24` | Main | Sides around each cap. |
+| **Rings** `rings` | `int` | `4` | `1 … 8` | Main | Bands from the rim to the top; 1 = a plain cone. |
+| **Closed bottom** `bottom` | `bool` | `true` | — | Main | Closes the underside. Turn it off on stem ends, where nobody sees it. |
+| **Source node** `source_node` | `string` | `""` | — | Main | Only cap stems grown by this node id; empty = any. |
+| **Only these stems** `saved` | `list` | `[]` | — | Advanced | Which of the chosen stems get a cap, counted from 0; empty = all of them. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
 ### Knots {#knots}
@@ -572,6 +687,8 @@ Adds burls and knot bumps to the selected stems.
 | **Size** `size` | `float` | `1` | `0.1 … 3` | Main | Bump radius as a multiplier of the local stem radius. |
 | **Height** `height` | `float` | `0.7` | `0.1 … 3` | Main | How far each bump protrudes, as a multiplier of its radius. |
 | **Sides** `segments` | `int` | `8` | `3 … 24` | Main | Sides around each bump. |
+| **Source node** `source_node` | `string` | `""` | — | Main | Only stems grown by this node id carry knots; empty = any. |
+| **Saved positions** `saved` | `list` | `[]` | — | Advanced | Places kept from an imported file: stem, then x, y, z in meters. They replace the count and the range. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
 ## Materials {#materials}
@@ -594,16 +711,16 @@ Textures and factors of one material (bark or leaves). Can be filled from a PBRG
 | --- | --- | --- | --- | --- | --- |
 | **Name** `name` | `string` | `""` | — | Main | Material name in the exported files (empty = node id). |
 | **PBRGenerator manifest** `pbrgen_manifest` | `path` | — | — | Main | A &lt;prefix&gt;_manifest.json from PBRGenerator; fills every slot with its colour space and normal convention. |
-| **base color** `base_color` | `texture` | — | — | Textures | Albedo (sRGB); its alpha cuts leaves out. |
-| **opacity** `opacity` | `texture` | — | — | Textures | Coverage when the alpha is not in the base colour (white = solid). |
-| **normal** `normal` | `texture` | — | — | Textures | Tangent-space normal map; set its convention (opengl or directx). |
-| **roughness** `roughness` | `texture` | — | — | Textures | Roughness, 1 = rough (a smoothness map with invert: true). |
-| **metallic** `metallic` | `texture` | — | — | Textures | Metallic, almost always empty for trees. |
-| **occlusion** `occlusion` | `texture` | — | — | Textures | Ambient occlusion, white = open. |
-| **height** `height` | `texture` | — | — | Textures | Height, white = high (16-bit kept). |
-| **translucency** `translucency` | `texture` | — | — | Textures | Light through the leaf (colour x amount). |
-| **tint mask** `tint_mask` | `texture` | — | — | Textures | Where per-instance tint applies (white = full). |
-| **emissive** `emissive` | `texture` | — | — | Textures | Emitted light (sRGB), rarely used. |
+| **Color map** `base_color` | `texture` | — | — | Textures | Albedo (sRGB); its alpha cuts leaves out. |
+| **Opacity map** `opacity` | `texture` | — | — | Textures | Coverage when the alpha is not in the base colour (white = solid). |
+| **Normal map** `normal` | `texture` | — | — | Textures | Tangent-space normal map; set its convention (opengl or directx). |
+| **Roughness map** `roughness` | `texture` | — | — | Textures | Roughness, 1 = rough (a smoothness map with invert: true). |
+| **Metallic map** `metallic` | `texture` | — | — | Textures | Metallic, almost always empty for trees. |
+| **Occlusion map** `occlusion` | `texture` | — | — | Textures | Ambient occlusion, white = open. |
+| **Height map** `height` | `texture` | — | — | Textures | Height, white = high (16-bit kept). |
+| **Translucency map** `translucency` | `texture` | — | — | Textures | Light through the leaf (colour x amount). |
+| **Tint mask** `tint_mask` | `texture` | — | — | Textures | Where per-instance tint applies (white = full). |
+| **Emission map** `emissive` | `texture` | — | — | Textures | Emitted light (sRGB), rarely used. |
 | **Colour** `base_color_factor` | `list` | `[1.0, 1.0, 1.0, 1.0]` | — | Main | RGBA multiplier (linear); the colour when there is no texture. |
 | **Roughness** `roughness_factor` | `float` | `1` | `0 … 1` | Main | Roughness multiplier. |
 | **Metallic** `metallic_factor` | `float` | `0` | `0 … 1` | Main | Metallic multiplier. |
@@ -615,6 +732,8 @@ Textures and factors of one material (bark or leaves). Can be filled from a PBRG
 | **Tile size** `tile_size_m` | `float` | `1` | `0.01 … 100` | Main | World size of one texture tile in meters (bark: sets UV density). |
 | **Tile size from manifest** `tile_size_from_manifest` | `bool` | `true` | — | Main | Use the manifest's physical tile size when it has one. |
 | **Atlas regions** `atlas` | `list` | `[[0.0, 0.0, 1.0, 1.0]]` | — | Main | Leaf regions [u0, v0, u1, v1] in the texture (v down, glTF); the leaf base is at v1. |
+| **Leaf cutouts** `cutouts` | `list` | `[]` | — | Main | The mesh of the card of each atlas region: an outline that hugs the leaf, so less empty space is drawn. Drawn in the Cutout and mesh panel of the materials workspace. Quad and cross cards use it. |
+| **Leaves by season** `seasons` | `object` | `{}` | — | season | How these leaves look in each season: another colour or picture, and the part of the leaves left. The season being built is chosen in the 3D view or in the tree output. |
 | **Translucency** `translucency_factor` | `float` | `0` | `0 … 1` | Main | How much light passes through (leaves). |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 
@@ -640,12 +759,26 @@ What gets built and exported: the meshes, the LOD chain, wind data and the impos
 | --- | --- | --- | --- | --- | --- |
 | **Name** `name` | `string` | `"tree"` | — | Main | Base name of exported files and meshes. |
 | **Species tag** `species` | `string` | `""` | — | Main | Free tag written into the export metadata (for scatter tools). |
+| **Season** `season` | `enum` | `"none"` | `none`, `spring`, `summer`, `autumn`, `winter` | Main | Season the tree is built and exported in. Each leaf material says how it looks in it. |
 | **LODs** `lods` | `list` | `[1.0, 0.5, 0.2]` | — | LODs | Detail fraction of each LOD, from 1.0 (everything) down. |
 | **Switch sizes** `lod_screen_sizes` | `list` | `[]` | — | LODs | Screen height fraction where each LOD ends (empty = suggested). |
 | **Wind data** `wind_data` | `bool` | `true` | — | Engine | Write wind data in vertex colour and UV2/UV3 (layout treegen_wind_v1). |
 | **Merge by material** `merge_by_material` | `bool` | `true` | — | Engine | One mesh part per material in each LOD. |
 | **Shadow proxies** `shadow_proxy` | `bool` | `false` | — | Engine | Also write a cheaper shadow-casting mesh per LOD. |
 | **Collision capsules** `collision` | `bool` | `true` | — | Engine | Write trunk and bough capsules into the export metadata. |
+| **Saved capsules** `collision_saved` | `list` | `[]` | — | Engine | Capsules written instead of the measured ones, one row each: x, y, z of both ends and the radius, in meters. An imported file fills it. Empty = measured from the trunk and boughs. |
+| **Export bones** `bones` | `bool` | `false` | — | bones | Also export a skeleton and the weight of each vertex (GLB, glTF and FBX), for engines that move the tree with physics or animation. The wind shader does not need it. |
+| **Down to level** `bone_levels` | `int` | `1` | `0 … 4` | bones | Deepest level of branches with bones of their own: 0 = only the trunk. The rest follows the place it grows on. |
+| **Bones per branch** `bones_per_stem` | `int` | `3` | `1 … 12` | bones | Bones on the longest stem; shorter ones get fewer. |
+| **At most** `bones_max` | `int` | `64` | `2 … 256` | bones | Bones in the whole tree; the biggest branches get theirs first. |
+| **Whole tree: distance** `wind_sway` | `float` | `3` | `0 … 30` | wind | How far the top of the tree leans in a full wind, in degrees. |
+| **Whole tree: frequency** `wind_sway_speed` | `float` | `0.25` | `0.02 … 3` | wind | Swings of the whole tree per second. Tall trees swing slowly, small plants fast. |
+| **Branches: distance** `wind_branch` | `float` | `12` | `0 … 60` | wind | How far the tip of a branch bends about its base in a full wind, in degrees. |
+| **Branches: frequency** `wind_branch_speed` | `float` | `0.6` | `0.02 … 5` | wind | Swings of a branch per second; thinner levels go a little faster. |
+| **Branches: independence** `wind_independence` | `float` | `0.35` | `0 … 1` | wind | 0 = every branch bends straight along the wind; 1 = each one goes its own way. |
+| **Leaves: tremble** `wind_flutter` | `float` | `0.03` | `0 … 0.3` | wind | How far leaf edges move up and down in a full wind, in metres. |
+| **Leaves: frequency** `wind_flutter_speed` | `float` | `2.5` | `0.1 … 12` | wind | Leaf movements per second. |
+| **Leaves: swing** `wind_twist` | `float` | `0` | `0 … 0.3` | wind | How far leaf edges swing sideways, within the plane of the leaf, in metres. |
 | **Impostor** `impostor` | `object` | `{"enabled": false, "grid": 8, "layout": "hemi", "frame_px…` | — | Impostor | Octahedral impostor: the tree photographed from many directions into one atlas, drawn far away as a single card that picks and blends the nearest views. It replaces thousands of triangles with a few. Each field below has its own explanation. |
 | **Re-roll** `seed_offset` | `int` | `0` | `0 … 1000000` | Advanced | Changes this node's random stream only; every other node keeps its result. |
 

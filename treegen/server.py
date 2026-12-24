@@ -37,19 +37,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, api, feedback, graph, pbrgen, project, texpack
+from . import __version__, api, draft as drafts, feedback, frames, gpu, graph, interop, pbrgen, project, texpack
+from .nodes.output import WIND_PROFILE
 
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 SKIP_DIRS = {".git", ".venv", ".cache", "node_modules", "__pycache__", "dist"}
 GALLERY_SKIP = SKIP_DIRS | {".trash", "out"}
 MAX_BODY = 64 * 1024 * 1024
-PROJECT_EXT = ".treegen.json"
-THUMB_EXT = ".treegen.png"  # the saved thumbnail of a project outside the library (and the old sidecar), beside it
-# Library layout (folders are created on demand): <kind>/<category>/<name>.treegen.json, plus the folders below
+PROJECT_EXT = project.EXT
+THUMB_EXT = ".treegen.png"  # a thumbnail older versions kept beside a project
+# Library layout (folders are created on demand): <kind>/<category>/<name>.askrgarden, plus the folders below
 LIBRARY_KINDS = ("trees", "bushes", "grass")
 LIBRARY_RESERVED = ("textures", "exports", "layouts", "thumbnails")  # never hold trees: the gallery skips them
-THUMB_DIR = "thumbnails"  # <library>/thumbnails/<relative path of the project without .treegen.json>.png
+THUMB_DIR = "thumbnails"  # older versions: <library>/thumbnails/<relative path without the extension>.png
 CATEGORY_SUGGESTIONS = {
     "trees": ["broadleaf", "conifer", "palm", "exotic", "fruit", "tropical", "swamp", "dead", "stylized"],
     "bushes": ["shrub", "hedge", "topiary", "flowering", "fruit", "tropical"],
@@ -254,6 +255,10 @@ class State:
                 self.settings = data
         except (OSError, ValueError):
             pass
+        self.use_cores()
+        gpu.chosen = self.settings.get("gpu") is not False  # on unless the person or a failure turned it off
+        gpu.on_give_up = self.gpu_gave_up
+        self.gpu_notice: dict | None = None  # why impostors left the graphics card, until the page says it was read
         self.thumb_jobs: dict[str, int] = {}  # project path -> latest save number (older jobs give up)
         self.lock = threading.Lock()  # the graph cache is not thread-safe: one build at a time
         self.thumb_slots = threading.Semaphore(2)  # thumbnails use a private cache; cap parallel renders
@@ -300,10 +305,65 @@ class State:
             self.settings.pop("pbrgen", None)
         self.save_settings()
 
+    def set_cores(self, count) -> None:
+        """How many processes may draw impostors at once (0 = the app decides)."""
+        if not isinstance(count, int) or isinstance(count, bool) or not 0 <= count <= 256:
+            raise ApiError(400, "cores must be a whole number, 0 to let the app decide")
+        if count:
+            self.settings["cores"] = count
+        else:
+            self.settings.pop("cores", None)
+        self.use_cores()
+        self.save_settings()
+
+    def use_cores(self) -> None:
+        saved = self.settings.get("cores")
+        frames.chosen = saved if isinstance(saved, int) and not isinstance(saved, bool) and saved > 0 else None
+
+    def set_gpu(self, on) -> None:
+        """Whether the graphics card draws impostors; refused, with the reason, when there is none to use."""
+        if not isinstance(on, bool):
+            raise ApiError(400, "gpu must be true or false")
+        if on:
+            device, name = gpu.find()
+            if device is None:
+                raise ApiError(400, f"impostors cannot be drawn by the graphics card: {name}")
+        self.settings["gpu"] = gpu.chosen = on
+        self.gpu_notice = None
+        self.save_settings()
+
+    def gpu_gave_up(self, kind: str, reason: str) -> None:
+        """The card could not draw an impostor: remember to use the cores from now on, and tell the person."""
+        self.settings["gpu"] = gpu.chosen = False
+        self.gpu_notice = {"kind": kind, "reason": reason}
+        try:
+            self.save_settings()
+        except ApiError:
+            pass  # a folder that cannot be written must not lose the impostor being drawn
+
     @property
     def pbrgen_path(self) -> str | None:
         saved = self.settings.get("pbrgen")
         return saved if isinstance(saved, str) and saved else None
+
+    @property
+    def linked_apps(self) -> dict[str, str]:
+        """The other Forge apps the user pointed to: ``{slug: path}``. PBrokkR keeps its own setting (``pbrgen``)."""
+        saved = self.settings.get("apps")
+        apps = {str(k): v for k, v in saved.items() if isinstance(v, str) and v} if isinstance(saved, dict) else {}
+        if self.pbrgen_path:
+            apps[pbrgen.SLUG] = self.pbrgen_path
+        return apps
+
+    def link_app(self, slug: str, path: str) -> None:
+        """Remember where a Forge app is ("" = find it by itself again)."""
+        if slug == pbrgen.SLUG:
+            return self.set_pbrgen(path)
+        apps = {k: v for k, v in self.linked_apps.items() if k not in (slug, pbrgen.SLUG)}
+        if path.strip():
+            apps[slug] = Path(path.strip()).expanduser().as_posix()
+        self.settings["apps"] = apps
+        self.save_settings()
 
     def save_settings(self) -> None:
         try:
@@ -401,6 +461,8 @@ def r_settings_get(st, q, body):
             "library_exists": st.library.is_dir(), "library_fixed": st.fixed_library is not None,
             "root": st.root.as_posix(), "examples": st.examples.as_posix() if st.examples else None,
             "settings_file": (st.config_dir / "settings.json").as_posix(),
+            "cores": frames.chosen or 0, "cores_used": frames.limit(), "cores_all": os.cpu_count() or 1,
+            "gpu": gpu.chosen,
             "pbrgen": st.pbrgen_path or "", "pbrgen_status": pbrgen.status(st.pbrgen_path)}
 
 
@@ -409,7 +471,79 @@ def r_settings_set(st, q, body):
         st.set_library(body["library"] or (documents_dir() / APP_NAME).as_posix())
     if "pbrgen" in body:
         st.set_pbrgen(body["pbrgen"] or "")
+    if "cores" in body:
+        st.set_cores(body["cores"])
+    if "gpu" in body:
+        st.set_gpu(body["gpu"])
+    if body.get("gpu_notice_read"):
+        st.gpu_notice = None
     return r_settings_get(st, q, body)
+
+
+def with_gpu_notice(route):
+    """The answer of a route that may draw impostors, with ``gpu_notice`` while the person has not read it."""
+    def answer(st, q, body):
+        gpu.on_give_up = st.gpu_gave_up  # a process may hold two servers: the one that draws is told
+        out = route(st, q, body)
+        return {**out, "gpu_notice": st.gpu_notice} if st.gpu_notice and isinstance(out, dict) else out
+    return answer
+
+
+def r_apps(st, q, body):
+    """The other Forge apps of this computer and how each was found; ``probe=1`` also asks each one its version."""
+    linked = st.linked_apps
+    apps = []
+    for slug in dict.fromkeys([*interop.KNOWN_APPS, *linked]):
+        if slug == interop.APP_SLUG:
+            continue
+        app, by, error = interop.locate(slug, linked.get(slug), pbrgen.ENV if slug == pbrgen.SLUG else None)
+        if app is None:
+            if error:  # a wrong choice is shown, not hidden
+                apps.append({"slug": slug, "name": interop.name_for(slug), "kind": "unknown", "root": linked.get(slug, ""),
+                             "found_by": by, "version": None, "contract": None, "features": [], "problem": error})
+            continue
+        if q.get("probe"):
+            try:
+                interop.probe(app)
+            except interop.InteropError as e:
+                app.problem = str(e)
+        apps.append(app.public())
+    return {"registry": interop.registry_dir().as_posix(), "linked": linked, "apps": apps}
+
+
+def r_apps_set(st, q, body):
+    """``{link: path}`` uses the app at that folder or program; ``{unlink: slug}`` goes back to finding it."""
+    if body.get("unlink"):
+        st.link_app(str(body["unlink"]).strip().lower(), "")
+        return r_apps(st, q, body)
+    path = str(body.get("link") or "").strip()
+    if not path:
+        raise ApiError(400, "give the app's folder (link) or its id (unlink)")
+    try:
+        app = interop.probe(interop.recognise(path))
+    except interop.InteropError as e:
+        raise ApiError(e.status, str(e))
+    if app.problem:
+        raise ApiError(409, app.problem)
+    if app.slug == interop.APP_SLUG:
+        raise ApiError(400, f"{path} is {APP_NAME} itself")
+    st.link_app(app.slug, path)
+    return {**r_apps(st, q, body), "added": app.public()}
+
+
+def r_draft_get(st, q, body):
+    return drafts.info(st.config_dir, with_doc=bool(q.get("doc")))
+
+
+def r_draft_set(st, q, body):
+    try:
+        if body.get("clear"):
+            return drafts.clear(st.config_dir)
+        return drafts.write(st.config_dir, body.get("doc"), body.get("path"), bool(body.get("example")))
+    except ValueError as e:
+        raise ApiError(400, str(e))
+    except OSError as e:
+        raise ApiError(500, f"cannot write the draft: {e.strerror or e}")
 
 
 def r_browse(st, q, body):
@@ -495,7 +629,7 @@ def r_projects(st, q, body):
     for dirpath, dirnames, filenames in os.walk(st.root):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
         for f in sorted(filenames):
-            if f.endswith(".treegen.json"):
+            if project.is_project_file(f):
                 found.append(st.rel(os.path.join(dirpath, f)))
         if len(found) > 500:
             break
@@ -506,7 +640,7 @@ def _project_card(st, path: Path, base: Path | None = None) -> dict:
     """``folder`` is relative to ``base`` (the library or the examples folder); ``path`` is what the API takes."""
     folder = os.path.relpath(path.parent, base or st.root).replace("\\", "/")
     stat = path.stat()
-    card = {"path": st.rel(path), "name": path.name[: -len(PROJECT_EXT)], "file": path.name,
+    card = {"path": st.rel(path), "name": project.stem(path.name), "file": path.name,
             "folder": "" if folder == "." else folder, "species": "", "modified": stat.st_mtime,
             "bytes": stat.st_size, "nodes": 0}
     try:
@@ -538,7 +672,7 @@ def r_gallery(st, q, body):
         # thumbnails) only at its root, so a tree that sits in some other folder keeps being listed
         dirnames[:] = sorted(d for d in dirnames if d not in GALLERY_SKIP and not d.startswith(".")
                              and not (not here and d in LIBRARY_RESERVED))
-        found = [f for f in sorted(filenames) if f.endswith(PROJECT_EXT)]
+        found = [f for f in sorted(filenames) if project.is_project_file(f)]
         for f in found:
             projects.append(_project_card(st, Path(dirpath) / f, lib))
         if here and found:
@@ -557,7 +691,7 @@ def r_gallery(st, q, body):
         for dirpath, dirnames, filenames in os.walk(st.examples):
             dirnames[:] = sorted(d for d in dirnames if d not in GALLERY_SKIP)
             for f in sorted(filenames):
-                if f.endswith(PROJECT_EXT):
+                if project.is_project_file(f):
                     examples.append({**_project_card(st, Path(dirpath) / f, st.examples), "example": True})
     return {"root": lib.as_posix(), "folders": sorted(folders), "projects": projects, "examples": examples,
             "exists": lib.is_dir()}
@@ -572,58 +706,59 @@ def _thumb_size(q) -> int:
 
 
 def sidecar_file(project_path: Path) -> Path:
-    """The thumbnail kept beside a project (outside the library; inside it, only old ones)."""
-    return project_path.with_name(project_path.name[: -len(PROJECT_EXT)] + THUMB_EXT)
+    """Where older versions kept the thumbnail of a project outside the library."""
+    return project_path.with_name(project.stem(project_path.name) + THUMB_EXT)
 
 
 def thumb_file(st, project_path: Path) -> Path:
-    """Where a saved project keeps its thumbnail: ``<library>/thumbnails/<relative path>.png`` for a project inside
-    the library (the trash and the thumbnails folder excepted), else the sidecar beside the file."""
+    """Where older versions kept a saved project's thumbnail: ``<library>/thumbnails/<relative path>.png`` inside the
+    library, else the sidecar beside the file."""
     lib = st.library
     if _inside(project_path, lib):
         parts = project_path.relative_to(lib).parts
         if parts and parts[0] != THUMB_DIR and not parts[0].startswith("."):
-            return lib / THUMB_DIR / Path(*parts[:-1]) / (parts[-1][: -len(PROJECT_EXT)] + ".png")
+            return lib / THUMB_DIR / Path(*parts[:-1]) / (project.stem(parts[-1]) + ".png")
     return sidecar_file(project_path)
 
 
 def _keeps_thumb(st, path: Path) -> bool:
-    """A saved tree keeps its thumbnail beside it; the app folder's own files (examples) use the cache instead."""
-    return path.name.endswith(PROJECT_EXT) and (_inside(path, st.library) or not _inside(path, st.root))
+    """Whether the app may add the picture to this file: the app folder's own files (examples) are left as they are."""
+    return project.is_project_file(path.name) and (_inside(path, st.library) or not _inside(path, st.root))
 
 
-def _write_atomic(dest: Path, data: bytes) -> None:
-    tmp = dest.with_name(f"{dest.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, dest)
+def _old_thumbs(st, path: Path) -> list[Path]:
+    """Pictures older versions kept beside a project; now they live in the project file."""
+    return [c for c in dict.fromkeys((thumb_file(st, path), sidecar_file(path))) if c.is_file()]
 
 
-def saved_thumbnail(st, path: Path, force: bool = False) -> bytes | None:
-    """The thumbnail kept beside a saved project: read it, or render and write it when missing or older than the
-    project (``force``: render anyway). None when this project does not keep one or the folder is read-only."""
-    if not _keeps_thumb(st, path):
-        return None
-    side = thumb_file(st, path)
-    old = sidecar_file(path)
+def _drop_old_thumbs(st, path: Path) -> None:
+    for c in _old_thumbs(st, path):
+        try:
+            c.unlink()
+        except OSError:
+            pass
+
+
+def draw_picture(st, path: Path, doc: dict) -> tuple[bytes, bool]:
+    """The PNG of a saved project, and whether it is now in the file (not when the folder is read-only)."""
+    data = None
+    for old in _old_thumbs(st, path):  # drawn by an older version after the last save: still right
+        if old.stat().st_mtime >= path.stat().st_mtime:
+            data = old.read_bytes()
+            break
+    if data is None or not data.startswith(b"\x89PNG"):
+        data = api.render_thumbnail(doc, base_dir=str(path.parent), size=256)
     try:
-        if side != old and not side.is_file() and old.is_file():  # a sidecar from before the thumbnails folder
-            try:
-                side.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(old, side)  # migrated lazily; it still counts only when newer than the project
-            except OSError:
-                side = old
-        if not force and side.is_file() and side.stat().st_mtime >= path.stat().st_mtime:
-            return side.read_bytes()
-        data = api.render_thumbnail(project.load(path), base_dir=str(path.parent), size=256)
-        side.parent.mkdir(parents=True, exist_ok=True)
-        _write_atomic(side, data)
-        return data
+        kept = project.set_picture(path, doc, data)
     except OSError:
-        return None
+        return data, False
+    if kept:
+        _drop_old_thumbs(st, path)
+    return data, kept
 
 
 def thumbnail_after_save(st, path: Path) -> None:
-    """Refresh the saved thumbnail in the background, a moment after the last save of this file."""
+    """Draw the picture into the file in the background, a moment after its last save."""
     key = str(path)
     st.thumb_jobs[key] = n = st.thumb_jobs.get(key, 0) + 1
 
@@ -633,7 +768,9 @@ def thumbnail_after_save(st, path: Path) -> None:
             return  # saved again meanwhile: the later job renders
         with st.thumb_slots:
             try:
-                saved_thumbnail(st, path)
+                doc = project.load(path)
+                if project.picture(path, doc) is None:
+                    draw_picture(st, path, doc)
             except Exception:  # noqa: BLE001 - a thumbnail never breaks a save
                 pass
         if st.thumb_jobs.get(key) == n:
@@ -643,59 +780,43 @@ def thumbnail_after_save(st, path: Path) -> None:
         threading.Thread(target=job, daemon=True).start()
 
 
-def _move_thumb(st, src: Path, dst: Path | None, keep_source: bool = False) -> None:
-    """Carry a project's saved thumbnail (and an old sidecar) along with it (``dst`` None: remove them)."""
-    have = [c for c in dict.fromkeys((thumb_file(st, src), sidecar_file(src))) if c.is_file()]
-    try:
-        if not have:
-            return
-        if dst is None:
-            for c in have:
-                c.unlink()
-            return
-        target = thumb_file(st, dst)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if keep_source:
-            shutil.copyfile(have[0], target)
-        else:
-            os.replace(have[0], target)
-            for c in have[1:]:
-                c.unlink()
-    except OSError:
-        pass
-
-
 def thumbnail(st, q) -> bytes:
-    """PNG bytes of a project's or a preset's thumbnail. A saved tree uses the picture kept beside it (made when
-    missing or out of date); presets and examples use the disk cache, keyed by their content."""
+    """PNG bytes of a project's or a preset's thumbnail. A project carries its picture (drawn and added when missing or
+    out of date); the app ships the presets' ones; an unknown preset picture, and files the app may not write, use the disk cache, keyed by their content."""
     size = _thumb_size(q)
+    path = None
     if q.get("preset"):
         name = q["preset"]
         if name not in api.presets():
             raise ApiError(404, f"unknown preset {name!r}")
         doc = api.new_project(name)
-        source = json.dumps(doc, sort_keys=True).encode("utf-8")
         base_dir = str(st.root)
+        ready = st.root / "samples" / "pictures" / f"{name}-{project.content_key(doc)}.png"
+        if ready.is_file():  # drawn by scripts/sample_pictures.py: the template list must not hold the browser's connections
+            return ready.read_bytes()
     else:
         path = st.resolve(q.get("path"))
         if not path.is_file():
             raise ApiError(404, "not a file")
-        kept = saved_thumbnail(st, path)
+        try:
+            doc = project.load(path)
+        except UnicodeDecodeError as e:
+            raise project.ProjectError(f"not UTF-8 text: {e}")
+        kept = project.picture(path, doc)
         if kept is not None:
             return kept
-        source = path.read_bytes()
-        doc = None
         base_dir = str(path.parent)
-    key = hashlib.sha256(source + f"\n{size}\n{api.version()}".encode("utf-8")).hexdigest()
+    source = json.dumps(doc, sort_keys=True)
+    key = hashlib.sha256(f"{source}\n{base_dir}\n{size}\n{api.version()}".encode("utf-8")).hexdigest()
     cached = st.root / ".cache" / "thumbs" / f"{key}.png"
     if cached.is_file():
         return cached.read_bytes()
-    if doc is None:
-        try:
-            doc = project.loads(source.decode("utf-8"))
-        except UnicodeDecodeError as e:
-            raise project.ProjectError(f"not UTF-8 text: {e}")
-    data = api.render_thumbnail(doc, base_dir=base_dir, size=size)
+    if path is not None and _keeps_thumb(st, path):
+        data, kept = draw_picture(st, path, doc)
+        if kept:
+            return data
+    else:
+        data = api.render_thumbnail(doc, base_dir=base_dir, size=size)
     cached.parent.mkdir(parents=True, exist_ok=True)
     tmp = cached.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_bytes(data)
@@ -842,7 +963,7 @@ def r_engine_package(st, q, body):
 
 
 def _check_project_path(rel: str, field: str) -> None:
-    if not isinstance(rel, str) or not rel.endswith(PROJECT_EXT):
+    if not isinstance(rel, str) or not project.is_project_file(rel):
         raise ApiError(400, f"{field} must be a {PROJECT_EXT} file")
 
 
@@ -850,14 +971,16 @@ def _place_project(st, src: Path, dst: Path, keep_source: bool) -> int:
     """Write ``src`` at ``dst`` (copy or move), rewriting relative file references when the folder changes."""
     dst.parent.mkdir(parents=True, exist_ok=True)
     rewritten = 0
-    doc = None
+    doc = png = None
     if src.parent != dst.parent:
         try:
-            doc, rewritten = api.rebase_paths(project.load(src), str(src.parent), str(dst.parent))
+            was = project.load(src)
+            png = project.picture(src, was)
+            doc, rewritten = api.rebase_paths(was, str(src.parent), str(dst.parent))
         except (OSError, UnicodeDecodeError, project.ProjectError):
             doc = None  # unreadable: moved as is
     if doc is not None and rewritten:
-        project.save(doc, dst)
+        project.save(doc, dst, png)  # only the paths changed: same tree, same picture
         if not keep_source:
             src.unlink()
     elif keep_source:
@@ -900,7 +1023,7 @@ def r_fs(st, q, body):
             dest = trash / f"{stamp}_{n}_{src.name}"
             n += 1
         os.replace(src, dest)
-        _move_thumb(st, src, None)
+        _drop_old_thumbs(st, src)
         return {"ok": True, "path": st.rel(dest), "trashed": st.rel(dest), "from": st.rel(src)}
     to = body.get("to") or ""
     _check_project_path(to, "to")
@@ -908,7 +1031,8 @@ def r_fs(st, q, body):
     if dst.exists():
         raise ApiError(409, f"already exists: {st.rel(dst)}")
     rewritten = _place_project(st, src, dst, keep_source=(op == "duplicate"))
-    _move_thumb(st, src, dst, keep_source=(op == "duplicate"))
+    if op != "duplicate":
+        _drop_old_thumbs(st, src)
     return {"ok": True, "path": st.rel(dst), "from": st.rel(src), "rewritten_paths": rewritten}
 
 
@@ -928,6 +1052,7 @@ def r_files(st, q, body):
                ("library", [lib / "textures"] if (lib / "textures").is_dir() else []),
                ("app", app_tops)]
     support = {lib / n for n in LIBRARY_RESERVED}  # exports, layouts, thumbnails and textures are not project files
+    support.add(st.root / "samples" / "pictures")  # the template pictures are not textures
     seen, groups, flat = set(), [], []
     for gid, tops in sources:
         entries = []
@@ -994,7 +1119,7 @@ def r_library(st, q, body):
 
     def stems(d: Path) -> list[str]:
         try:
-            return sorted((n[: -len(PROJECT_EXT)] for n in os.listdir(d) if n.endswith(PROJECT_EXT)), key=str.lower)
+            return sorted((project.stem(n) for n in os.listdir(d) if project.is_project_file(n)), key=str.lower)
         except OSError:
             return []
 
@@ -1033,7 +1158,7 @@ def _stage_speedtree(st, path: Path) -> dict:
                             f"{st.library.as_posix()}: {e.strerror or e}") from None
     try:
         res = api.import_speedtree(str(path), out_dir=str(stage_dir))
-        stage_file = stage_dir / f"{slug}.treegen.json"
+        stage_file = stage_dir / (slug + PROJECT_EXT)
         project.save(res["doc"], stage_file)
     except (ValueError, OSError, project.ProjectError) as e:
         raise ApiError(400, str(e)) from None
@@ -1146,8 +1271,8 @@ def localize(st, doc: dict, old_dir: Path, new_dir: Path) -> tuple[dict, int, li
 
 def r_project_save(st, q, body):
     rel = body.get("path") or ""
-    if not rel.endswith(".treegen.json"):
-        raise ApiError(400, "a project file name ends with .treegen.json")
+    if not project.is_project_file(rel):
+        raise ApiError(400, f"a project file name ends with {PROJECT_EXT}")
     path = st.resolve(rel, must_exist=False)
     check = api.validate(body.get("doc"))
     if not check["ok"]:
@@ -1203,6 +1328,48 @@ def r_build(st, q, body):
     return info
 
 
+def r_stems(st, q, body):
+    doc = body.get("doc")
+    check = api.validate(doc)
+    if not check["ok"]:
+        return {"ok": False, "errors": check["errors"]}
+    return {"ok": True, **api.tree_stems(doc, st.base_dir(body.get("path")), cache=st.preview_cache)}
+
+
+def r_cutout(st, q, body):
+    """The leaf cutout of one atlas region as the editor draws it: its triangles and how much of them the picture fills.
+    ``trace``: find the outline again with that many corners; ``middle``: that many points on the midrib."""
+    from . import cutout
+    from .nodes import materials
+    from .nodes.base import EvalContext
+
+    node = next((n for n in ((body.get("doc") or {}).get("graph") or {}).get("nodes") or []
+                 if n.get("id") == body.get("node") and n.get("type") == "pbr_material"), None)
+    if node is None:
+        raise ApiError(404, f"no material {body.get('node')}")
+    ctx = EvalContext(node_id=node["id"], seed=0, base_dir=st.base_dir(body.get("path")), warnings=[], options={})
+    mat = materials.eval_pbr_material(ctx, {}, {**materials.DEFAULTS, **(node.get("params") or {}), "cutouts": []})["material"]
+    region = int(body.get("region") or 0)
+    if not 0 <= region < len(mat.atlas):
+        raise ApiError(400, f"no region {region}")
+    mask = cutout.shape_of(mat, mat.atlas[region])
+    row = dict(body.get("row") or {})
+    if body.get("trace"):
+        if mask is None:
+            return {"ok": False, "reason": "opaque"}
+        row["outline"] = cutout.trace(mask, int(body["trace"])).tolist()
+    base, tip = row.get("base") or cutout.BASE, row.get("tip") or cutout.TIP
+    if body.get("middle") is not None:
+        row["inner"] = cutout.midrib(min(max(int(body["middle"]), 0), 12), row["outline"], base, tip).tolist()
+    cut = cutout.read(row)
+    if cut is None:
+        return {"ok": False, "reason": "crossed" if row.get("outline") else "none", "row": row, "picture": mask is not None}
+    if len(cut.points) < len(row["outline"]) + len(row.get("inner") or []):
+        row["inner"] = cut.points[cut.edge:].tolist()  # points left outside go
+    return {"ok": True, "row": row, "points": cut.points.tolist(), "triangles": cut.triangles.tolist(),
+            "cover": cutout.cover(mask, cut.points[:cut.edge]), "picture": mask is not None}
+
+
 IMPOSTOR_KEEP = 24  # baked impostors kept on disk
 IMPOSTOR_BAKE = 1  # raise when the bake itself changes, so old cached bakes are not reused
 
@@ -1235,6 +1402,10 @@ def _used_files(value, base: Path, seen: set, depth: int = 0):
 def impostor_key(doc: dict, base_dir: str) -> str:
     """What a bake depends on: the document without editor positions, the files it uses, the treegen version."""
     core = {k: v for k, v in doc.items() if k != "editor"}
+    # how the tree answers the wind changes no picture of it
+    core["graph"] = {**core.get("graph", {}), "nodes": [
+        {**n, "params": {k: v for k, v in n.get("params", {}).items() if k not in WIND_PROFILE.values()}}
+        for n in core.get("graph", {}).get("nodes", [])]}
     h = hashlib.sha256(json.dumps(core, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
     for line in sorted(_used_files(core, Path(base_dir), set())):
         h.update(line.encode("utf-8"))
@@ -1323,7 +1494,7 @@ def _spm_slug_name(doc: dict, project_path: str | None) -> str:
         return safe_slug(raw)
     if project_path:
         base = os.path.basename(str(project_path).replace("\\", "/").rstrip("/"))
-        stem = base[: -len(PROJECT_EXT)] if base.endswith(PROJECT_EXT) else os.path.splitext(base)[0]
+        stem = project.stem(base)
         return safe_slug(stem)
     return "tree"
 
@@ -1345,18 +1516,18 @@ def _same_file(a: Path | str, b: Path | str) -> bool:
 
 
 def _spm_original(st, doc: dict) -> Path:
-    """The existing original SpeedTree file a document was imported from (write-back), else ApiError 400."""
-    original = api.speedtree_original(doc)
+    """The existing original .spm file a document was imported from (write-back), else ApiError 400."""
+    original = api.spm_original_path(doc)
     if not original:
         raise ApiError(400, "cannot write back: this project has no source.spm.original; export a new .spm instead")
     path = st.resolve(original, must_exist=False)
     if not path.is_file():
-        raise ApiError(400, f"cannot write back: the original SpeedTree file is missing: {original}")
+        raise ApiError(400, f"cannot write back: the original .spm file is missing: {original}")
     return path
 
 
 def _existing_spm_original(st, doc: dict) -> Path | None:
-    original = api.speedtree_original(doc)
+    original = api.spm_original_path(doc)
     if not original:
         return None
     try:
@@ -1373,15 +1544,15 @@ def _write_spm_copy(doc: dict, target: Path, base_dir: str, original: Path | Non
     extra: list[dict] = []
     if original is not None:
         if _same_file(target, original):
-            raise ApiError(400, f"refusing to overwrite the original SpeedTree file {original}; use spm_write_back "
+            raise ApiError(400, f"refusing to overwrite the original .spm file {original}; use spm_write_back "
                                 "to update it, or choose another output folder")
         try:
-            return api.export_speedtree(doc, str(target), base_dir=base_dir, write_back=True,
+            return api.export_spm(doc, str(target), base_dir=base_dir, write_back=True,
                                         original=str(original), allow_overwrite=False), extra
         except SpmWriteError as e:
-            extra.append({"node": None, "message": f"patch failed ({e}); wrote a new SpeedTree project instead"})
+            extra.append({"node": None, "message": f"patch failed ({e}); wrote a new .spm project instead"})
     try:
-        return api.export_speedtree(doc, str(target), base_dir=base_dir, write_back=False), extra
+        return api.export_spm(doc, str(target), base_dir=base_dir, write_back=False), extra
     except (ValueError, OSError) as e:
         raise ApiError(400, str(e)) from None
 
@@ -1460,7 +1631,7 @@ def _export(st, doc, fmts, name, base_dir, delivery, archive, out_dir, more, spm
             if spm_write_back:
                 orig = _spm_original(st, doc)
                 try:
-                    spm_report = api.export_speedtree(doc, str(orig), base_dir=base_dir, write_back=True,
+                    spm_report = api.export_spm(doc, str(orig), base_dir=base_dir, write_back=True,
                                                       allow_overwrite=True)
                 except (ValueError, OSError) as e:
                     raise ApiError(400, str(e)) from None
@@ -1472,6 +1643,7 @@ def _export(st, doc, fmts, name, base_dir, delivery, archive, out_dir, more, spm
                 warnings += extra
                 spm_path = target
             files.append(st.rel(spm_path))
+            files += [st.rel(Path(p)) for p in spm_report.get("files", [])]
             warnings += _report_warnings(spm_report)
         result = {"delivery": "folder", "out_dir": st.rel(out), "files": files, "warnings": warnings}
         if not mesh_fmts and want_spm and spm_write_back and spm_path is not None:
@@ -1494,7 +1666,7 @@ def _export(st, doc, fmts, name, base_dir, delivery, archive, out_dir, more, spm
             if spm_write_back:
                 orig = _spm_original(st, doc)
                 try:
-                    spm_report = api.export_speedtree(doc, str(orig), base_dir=base_dir, write_back=True,
+                    spm_report = api.export_spm(doc, str(orig), base_dir=base_dir, write_back=True,
                                                       allow_overwrite=True)
                 except (ValueError, OSError) as e:
                     raise ApiError(400, str(e)) from None
@@ -1636,13 +1808,19 @@ ROUTES = {
     ("POST", "/api/project"): r_project_save,
     ("POST", "/api/validate"): r_validate,
     ("POST", "/api/build"): r_build,
-    ("POST", "/api/impostor"): r_impostor,
-    ("POST", "/api/export"): r_export,
+    ("POST", "/api/stems"): r_stems,
+    ("POST", "/api/cutout"): r_cutout,
+    ("POST", "/api/impostor"): with_gpu_notice(r_impostor),
+    ("POST", "/api/export"): with_gpu_notice(r_export),
     ("POST", "/api/import"): r_import,
     ("GET", "/api/gallery"): r_gallery,
     ("POST", "/api/fs"): r_fs,
     ("GET", "/api/settings"): r_settings_get,
     ("POST", "/api/settings"): r_settings_set,
+    ("GET", "/api/apps"): r_apps,
+    ("POST", "/api/apps"): r_apps_set,
+    ("GET", "/api/draft"): r_draft_get,
+    ("POST", "/api/draft"): r_draft_set,
     ("GET", "/api/browse"): r_browse,
     ("POST", "/api/pick"): r_pick,
     ("GET", "/api/pbrgen"): r_pbrgen_status,
@@ -1877,6 +2055,15 @@ def open_editor(url: str, app: bool = False) -> str:
     return "browser"
 
 
+def project_url(url: str, path: str | None) -> str:
+    """The editor's address that opens a project file; ``url`` itself without one, or when it is not a file."""
+    from urllib.parse import quote
+
+    if not path or not os.path.isfile(path):
+        return url
+    return f"{url}?project={quote(Path(path).resolve().as_posix())}"
+
+
 def running_instance(port: int) -> str | None:
     """The URL of an AskrGarden editor already answering on this port, else None."""
     import urllib.request
@@ -1903,15 +2090,17 @@ def watch_presence(srv: ThreadingHTTPServer, period_s: float = 5.0, **limits) ->
 
 
 def serve(host: str = "127.0.0.1", port: int = 8770, root: str = ".", open_browser: bool = False,
-          app: bool = False, library: str | None = None, exit_when_closed: bool = False) -> None:
-    """Runs the editor. ``exit_when_closed`` (the desktop program): stop when the editor window is closed."""
+          app: bool = False, library: str | None = None, exit_when_closed: bool = False,
+          open_project: str | None = None) -> None:
+    """Runs the editor. ``exit_when_closed`` (the desktop program): stop when the editor window is closed.
+    ``open_project``: the file the window shows first."""
     srv = make_server(host, port, root, library)
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     stop = "close the window to stop" if exit_when_closed else "Ctrl+C to stop"
     print(f"{APP_NAME} editor on {url}  (app folder: {Path(root).resolve()}; trees are saved in "
           f"{srv.state.library})  {stop}", flush=True)
     if open_browser or app:
-        threading.Timer(0.5, open_editor, args=(url, app)).start()
+        threading.Timer(0.5, open_editor, args=(project_url(url, open_project), app)).start()
     if exit_when_closed:
         watch_presence(srv)
     try:

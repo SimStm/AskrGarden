@@ -2,7 +2,7 @@
 
 Shaders, a wind node and an import helper for trees exported by `treegen`: wind from the vertex data, two-sided
 translucent leaves, and the octahedral impostor as the last LOD. Written for Godot 4.3 or newer (4.7 docs were
-used). **Nothing here has been run in Godot**: read "Not validated" before relying on it.
+used) and run in Godot 4.8, Forward+, on 2026-12-23: see "Checked" and "Not validated".
 
 ## What is in the box
 
@@ -24,7 +24,7 @@ engine/godot/addons/askrgarden/
 ## Install
 
 1. Export a tree with the impostor and wind data, as a GLB:
-   `askrgarden-cli export oak.treegen.json -f glb -o out/oak --impostor`. Keep `oak_export.json` and the
+   `askrgarden-cli export oak.askrgarden -f glb -o out/oak --impostor`. Keep `oak_export.json` and the
    `oak_Impostor_*.png` files next to `oak.glb`.
 2. Copy `engine/godot/addons/askrgarden/` into your project as `res://addons/askrgarden/`.
 3. Project Settings > Plugins: enable **AskrGarden**. It adds the Shader Globals below to the project settings (it
@@ -57,7 +57,7 @@ Nothing else is needed per tree: the helper reads the sidecar and sets everythin
   translucency from the sidecar), the impostor material (atlases, strips texture, grid, hemi/full, frame size, centre,
   radius, card strips). Textures come from the importer's own material, and then from the files listed in the
   sidecar `textures` (translucency, tint mask, roughness) when they sit beside the GLB.
-- Reads `_LOD<n>` from the node names and sets `visibility_range_begin/end` (and 8% margins, fade mode Disabled).
+- Reads `_LOD<n>` from the node names and sets `visibility_range_begin/end` (no margins, fade mode Disabled).
   Distances come from the suggested screen sizes in the sidecar: `d = height_m / (2 * screen * tan(fov / 2))` with
   a 75 degree vertical FOV (`FOV_DEG` in `askr_builder.gd`). The impostor is the last level, switched off at its own
   `screen_size`. Godot has **no dithered LOD cross-fade**: levels switch with hysteresis, so the wind fades to zero
@@ -118,39 +118,22 @@ Per tier, use the material per LOD distance yourself if wanted (e.g. quality 2 o
 - `TIME` rolls over every 3600 s by default (Project Settings > Rendering > Limits > Time): the wind phase jumps once
   then. Raise the rollover for long sessions.
 
+## Checked
+
+Godot 4.8, Windows, Vulkan, Forward+, English oak of the library (72k triangles, 3 LODs and the impostor), 2026-12-23:
+
+- The plugin loads and adds the Shader Globals; the import helper builds the scene from the GLB; every shader compiles.
+- The levels and the impostor switch at the distances of the sidecar and stand in the same place, with the same outline.
+- The wind moves the tree between two frames.
+- A tree exported with bones (GLB and FBX): 25 bones, skinned meshes; turning a bone moves its branch with its leaves.
+
 ## Not validated
 
-Not one of these files has been run, compiled or even opened in Godot (not installed here). Syntax was checked
-against the 4.x docs only. First checks, in order:
-
-1. **Shaders compile.** Open `askr_vegetation.gdshader`, `askr_bark.gdshader`, `askr_vegetation_a2c.gdshader` and
-   `askr_impostor.gdshader` and read the shader editor errors. Highest risk: the shared body is an `#include`d
-   `.gdshaderinc` that holds `vertex()` and `fragment()` and uniforms (the docs only show helper functions; the
-   preprocessor is textual, so it should work). Fallback: paste the body into the `.gdshader` files. Also check
-   `global uniform` inside an include, `varying flat`, `textureSize` in A2C, `group_uniforms` with `hint_enum`.
-2. **Shader Globals** exist after enabling the plugin (the `project.godot` entry format
-   `shader_globals/<name>={"type": ..., "value": ...}` is from memory) and `RenderingServer.global_shader_parameter_get_list`
-   / `_add` signatures.
-3. **Vertex data arrives intact.** Debug view "Flutter weight", "Bend weight", "Level" show gradients; "Phase" varies
-   per stem. Check that `CUSTOM0` is filled (the Compatibility renderer is unchecked), that mesh compression does not
-   quantise pivots in `UV2` (metre-sized values; if branches jitter or jump, disable compression for the mesh), whether
-   `COLOR` is stored linear or converted to sRGB (a forum claim says converted; the code read did not show it), and
-   that tangents exist for the normal map.
-4. **Wind looks right.** Branch rotation direction, whether children separate from their parent at larger amplitudes
-   (the parent-attachment term of B4 is not implemented), the fade at `askr_fade_end`, and that shadows move too.
-   `CAMERA_POSITION_WORLD` in the shadow pass may be the light, making the fade differ there.
-5. **Import helper.** The post-import script runs on `ImporterMeshInstance3D`; that class having
-   `visibility_range_*`, `cast_shadow`, `extra_cull_margin` and `custom_aabb` is unverified. Missing ones are skipped
-   with a message; run `askr_fix_scene.gd` on the finished scene then. Check the node names really carry `_LOD<n>`,
-   the material names are `bark` / `leaves`, and the impostor `lod` key and `screen_size` in the sidecar.
-   `EditorInterface.get_resource_filesystem().resources_reimported` and the `.import` parameter names are from memory.
-6. **Impostor.** Compare with the editor viewport: frame order and orientation, parallax direction, the strip cut
-   (turn `strips` and `quality` and look for clipped edges, especially close up: the cut uses the frames of the view
-   from the card centre while the fragment picks frames per pixel), v-from-top assumption of the card UV nudge
-   (`row = floor(v * grid * 8)`), 8-bit rounding of the strips PNG (decoded with `round(x * 32) / 32`), the
-   `inverse(MODEL_MATRIX)` in the vertex stage, billboarding in the shadow pass, and that the atlases are lossless
-   after the plugin edited their `.import` files.
-7. **Performance** (vertex texture fetches, instancing with a MultiMesh) is not measured.
+- Under a strong sun the impostor is lighter than the last mesh and a little spotted by its own shadow.
+- `askr_vegetation_a2c.gdshader`, `askr_fix_scene.gd`, the debug views, MultiMesh, the Mobile and Compatibility renderers.
+- A tree without the import helper shows the wind data as a tint: Godot multiplies the albedo by `COLOR_0`. Turn off
+  *Vertex Color > Use as Albedo* on the material, or use the helper.
+- Performance (vertex texture fetches, many trees) was not measured.
 
 ## Known gaps
 

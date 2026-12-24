@@ -3,6 +3,7 @@
 // protocol (Node's built-in WebSocket, no npm package), the same way scripts/ui_smoke.mjs does.
 //
 //   node scripts/docs_screenshots.mjs [--lang en|pt] [--only name,name]
+//   node scripts/docs_screenshots.mjs --heroes    # the five pictures of README, documentation and site (graphics card)
 //
 // Writes docs/site/public/images/editor/<name>.png. Needs web/dist (npm run build in web/) and .venv. The library
 // used is a scratch folder under .cache/, so your own Documents/AskrGarden is never touched.
@@ -11,10 +12,12 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import net from "node:net";
+import { homedir } from "node:os";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const opt = (name, def) => (args.includes(name) ? args[args.indexOf(name) + 1] : def);
+const HEROES = args.includes("--heroes");
 const LANG = opt("--lang", "en");
 const ONLY = opt("--only", "") ? new Set(opt("--only", "").split(",")) : null;
 const PY = process.platform === "win32" ? join(ROOT, ".venv", "Scripts", "python.exe") : join(ROOT, ".venv", "bin", "python");
@@ -22,6 +25,8 @@ const OUT = join(ROOT, "docs", "site", "public", "images", "editor");
 const SCRATCH = join(ROOT, ".cache", "docs-shots");
 const LIB = join(SCRATCH, "library").replace(/\\/g, "/");
 const PARENT = dirname(ROOT).replace(/\\/g, "/");
+const HOME = homedir().replace(/\\/g, "/");
+const ANYONE = `${dirname(HOME)}/you`; // the pictures are public: no user name of this computer
 
 const BROWSERS = [
   process.env.TREEGEN_BROWSER,
@@ -95,6 +100,9 @@ class Cdp {
     const pt = await this.eval(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null;
       const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + Math.min(r.height / 2, 10)]; })()`);
     if (!pt) throw new Error(`no element ${selector}`);
+    await this.press(pt);
+  }
+  async press(pt) {
     await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt[0], y: pt[1] });
     for (const type of ["mousePressed", "mouseReleased"]) {
       await this.send("Input.dispatchMouseEvent", { type, x: pt[0], y: pt[1], button: "left", clickCount: 1 });
@@ -129,10 +137,14 @@ class Cdp {
   async shot(name, clip) {
     // show the usual library place instead of the scratch folder this script uses
     await this.eval(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeValue = n.nodeValue.split(${JSON.stringify(LIB)}).join("Documents/AskrGarden").split(${JSON.stringify(PARENT)}).join("..");
+      for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeValue = n.nodeValue.split(${JSON.stringify(LIB)}).join("Documents/AskrGarden").split(${JSON.stringify(PARENT)}).join("..").split(${JSON.stringify(HOME)}).join(${JSON.stringify(ANYONE)});
       // and no folder of this computer in a text field (the PBrokkR folder in the preferences)
-      for (const el of document.querySelectorAll("input")) el.value = el.value.split(${JSON.stringify(PARENT)}).join(".."); })()`);
+      for (const el of document.querySelectorAll("input")) el.value = el.value.split(${JSON.stringify(PARENT)}).join("..").split(${JSON.stringify(HOME)}).join(${JSON.stringify(ANYONE)}); })()`);
     const shot = await this.send("Page.captureScreenshot", { format: "png", ...(clip ? { clip: { ...clip, scale: 1 } } : {}) });
+    if (HEROES) {
+      for (const dir of ["docs/images", "docs/site/public/images"]) writeFileSync(join(ROOT, dir, `${name}.png`), Buffer.from(shot.data, "base64"));
+      return console.log(`wrote docs/images/${name}.png`);
+    }
     mkdirSync(OUT, { recursive: true });
     writeFileSync(join(OUT, `${name}.png`), Buffer.from(shot.data, "base64"));
     console.log(`wrote docs/site/public/images/editor/${name}.png`);
@@ -141,6 +153,63 @@ class Cdp {
 
 const state = `(window.__treegen ?? {})`;
 const ready = `${state}.status === "ready"`;
+
+/** docs/images/*.png: the whole editor, with trees of the library. */
+async function heroes(cdp, { run, open, want }) {
+  const calm = async (ms) => {
+    await sleep(ms);
+    await cdp.eval(`document.querySelectorAll(".toast button").forEach((b) => b.click())`);
+    await sleep(500);
+  };
+  const oak = "samples/library/broadleaf/english_oak.askrgarden";
+  if (want("editor")) {
+    await open(oak);
+    await cdp.click('[data-node-id="boughs"] .tnode-head');
+    await calm(2500);
+    await cdp.shot("editor");
+  }
+  if (want("gallery")) {
+    await open(oak);
+    await run("open");
+    await cdp.until(`!!document.querySelector('[data-gallery-folder="@examples"]')`, 15000, "gallery");
+    await cdp.click('[data-gallery-folder="@examples"]');
+    await cdp.until(`[...document.querySelectorAll("[data-project] img")].filter(i => i.complete && i.naturalWidth > 1).length >= 12`, 60000, "gallery pictures");
+    await calm(1500);
+    await cdp.shot("gallery");
+  }
+  if (want("editor-light")) {
+    await open("samples/library/broadleaf/cherry_blossom.askrgarden");
+    await run("theme");
+    await cdp.until(`document.documentElement.dataset.theme === "light"`, 3000, "light theme");
+    await calm(2500);
+    await cdp.shot("editor-light");
+    await run("theme");
+    await sleep(1200); // the preferences are saved
+  }
+  if (want("impostor")) {
+    await open("samples/library/broadleaf/maple_autumn.askrgarden");
+    await cdp.eval(`__treegen.view("viewport:1", {lod: -1, scaleFigure: false})`);
+    await cdp.until(`!!window.__treegenView?.quad && !!document.querySelector(".impostor-stats")`, 120000, "impostor bake");
+    await cdp.eval(`document.querySelector('input[data-imp="compare"]').click()`);
+    await calm(2500);
+    await cdp.eval(`(() => { const { camera, controls } = window.__treegenView, d = camera.position.distanceTo(controls.target);
+      camera.position.copy(controls.target); camera.position.z += d * 1.05; camera.position.y += d * 0.12; controls.update(); })()`); // side by side
+    await calm(1500);
+    await cdp.eval(`document.querySelector(".impostor-stats")?.remove()`); // the time is of this computer, busy or not
+    await cdp.shot("impostor", await cdp.rect(".viewport-canvas", 0));
+    await cdp.eval(`(document.querySelector('input[data-imp="compare"]').click(), __treegen.view("viewport:1", {lod: 0, scaleFigure: true}))`);
+    await sleep(1200);
+  }
+  if (want("editor-layout")) {
+    await open(oak);
+    await run("layout:quad");
+    await cdp.until(`document.querySelectorAll("[data-viewport]").length === 4 && Object.keys(window.__treegenViews ?? {}).length === 4`, 10000, "four previews");
+    await cdp.eval(`${state}.view("viewport:2", {lod: 1})`);
+    await cdp.until(`${ready} && !!${state}.builds[1]`, 60000, "second LOD");
+    await calm(3000);
+    await cdp.shot("editor-layout");
+  }
+}
 
 async function main() {
   if (!existsSync(join(ROOT, "web", "dist", "index.html"))) throw new Error("web/dist missing: run npm run build in web/");
@@ -153,13 +222,14 @@ async function main() {
   const server = spawn(PY, ["-m", "treegen", "serve", "--port", String(port), "--root", ROOT, "--library", join(SCRATCH, "library")], {
     cwd: ROOT,
     stdio: "ignore",
+    env: { ...process.env, ASKRGARDEN_CONFIG_DIR: join(SCRATCH, "config") }, // the user's settings and draft stay out of it
   });
   const dport = await freePort();
   const profile = join(SCRATCH, `profile-${dport}`);
   const chrome = spawn(
     browser,
     ["--headless=new", `--remote-debugging-port=${dport}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
-      "--disable-extensions", "--window-size=1600,950", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "about:blank"],
+      "--disable-extensions", "--window-size=1600,950", ...(HEROES ? ["--enable-gpu"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "about:blank"],
     { stdio: "ignore" },
   );
 
@@ -184,7 +254,17 @@ async function main() {
     await cdp.send("Page.navigate", { url: `${base}/` });
     await cdp.until(`!!window.__treegen`, 30000, "editor loads");
     await cdp.eval(`localStorage.setItem("treegen.prefs", JSON.stringify({...JSON.parse(localStorage.getItem("treegen.prefs") || "{}"), lang: ${JSON.stringify(LANG)}}))`);
-    await open("samples/broadleaf_textured.treegen.json");
+    if (HEROES) {
+      await heroes(cdp, { run, open, want });
+      return cdp.close();
+    }
+    if (want("welcome")) {
+      await cdp.send("Page.navigate", { url: `${base}/` });
+      await cdp.until(`document.querySelectorAll('[data-dialog="welcome"] img').length > 4`, 30000, "welcome window");
+      await sleep(2500);
+      await cdp.shot("welcome", await cdp.rect('[data-dialog="welcome"]'));
+    }
+    await open("samples/broadleaf_textured.askrgarden");
 
     const dialog = async (name, cmd, wait = 600) => {
       await run(cmd);
@@ -207,6 +287,15 @@ async function main() {
       const sel = await dialog("prefs", "prefs", 2500); // the folder fields fill in from the server
       await cdp.shot("preferences", await cdp.rect(sel));
       await cdp.key("Escape");
+    }
+    if (want("gpu-notice")) {
+      // the window of a computer without a graphics card for the impostors
+      await cdp.eval(`window.dispatchEvent(new CustomEvent("askr:gpu-notice", { detail: { kind: "missing", reason: "no graphics card was found" } }))`);
+      await cdp.until(`!!document.querySelector('[data-dialog="ask"]')`, 5000, "graphics card notice");
+      await sleep(500);
+      await cdp.shot("gpu-notice", await cdp.rect('[data-dialog="ask"]'));
+      await cdp.eval(`document.querySelector('[data-ask="cancel"]').click()`);
+      await sleep(300);
     }
     if (want("palette")) {
       const sel = await dialog("palette", "palette");
@@ -252,18 +341,71 @@ async function main() {
     }
     if (want("wind-channel")) {
       // the first viewport showing the red vertex channel (wind data)
-      await cdp.eval(`document.querySelector('[data-vp-channel="r"]').click()`);
+      await cdp.eval(`__treegen.view("viewport:1", {channel: "r"})`);
       await sleep(1200);
       await cdp.shot("wind-channel", await cdp.rect("[data-viewport]", 0));
-      await cdp.eval(`document.querySelector('[data-vp-channel="r"]').click()`);
+      await cdp.eval(`__treegen.view("viewport:1", {channel: ""})`);
     }
     if (want("impostor-debug")) {
-      await cdp.eval(`document.querySelector('[data-vp-lod="-1"]').click()`);
+      await cdp.eval(`__treegen.view("viewport:1", {lod: -1})`);
       await cdp.until(`!!window.__treegenView?.quad && !!document.querySelector(".impostor-stats")`, 120000, "impostor bake");
       await cdp.eval(`document.querySelector('input[data-imp="debug"]').click()`);
       await cdp.until(`!!document.querySelector("[data-imp-debug]")`, 10000, "impostor debug panel");
       await sleep(1500);
+      await cdp.eval(`(() => { const el = document.querySelector(".impostor-stats"); el.textContent = el.textContent.replace(/ · [0-9.]+ ms$/, ""); })()`); // the time is of this computer, busy or not
       await cdp.shot("impostor-debug", await cdp.rect("[data-viewport]", 0));
+    }
+    if (["branch-tool", "seasons", "leaf-cutout", "skeleton"].some(want)) {
+      await open("samples/library/broadleaf/english_oak.askrgarden");
+      const view = '[data-viewport]';
+      if (want("branch-tool")) {
+        await cdp.click('[data-tool="stem"]');
+        await cdp.until(`${state}.stems.length > 5`, 8000, "stems");
+        await sleep(900);
+        const at = await cdp.eval(`(() => { const s = ${state}.stems.find(s => s.level === 1 && s.at > 0.45); return __treegenViews["viewport:1"].stems.screen(s.path, 0.4); })()`);
+        await cdp.press(at);
+        await cdp.until(`!!${state}.stem`, 4000, "a branch picked");
+        await sleep(900);
+        await cdp.shot("branch-tool", await cdp.rect(view, 0));
+        await cdp.click('[data-tool="rules"]');
+      }
+      if (want("seasons")) {
+        await cdp.click('[data-vp-tool="season"]');
+        await sleep(400);
+        await cdp.click('[data-vp="season"] [data-value="autumn"]');
+        await sleep(1000);
+        await cdp.until(ready, 60000, "autumn build");
+        await sleep(2500);
+        await cdp.shot("seasons", await cdp.rect(view, 0));
+        await cdp.click('[data-vp="season"] [data-value="none"]');
+        await cdp.key("Escape");
+        await sleep(3000);
+      }
+      if (want("leaf-cutout")) {
+        await run("workspace:materials");
+        await sleep(1200);
+        const leaf = await cdp.eval(`${state}.doc.graph.nodes.find(n => n.type === "pbr_material" && n.params.alpha_mode === "mask").id`);
+        await cdp.click(`[data-material="${leaf}"]`);
+        await sleep(500);
+        await cdp.click('[data-tab="cutout"]');
+        await cdp.until(`!!document.querySelector("[data-cutout] svg image")`, 8000, "leaf picture");
+        await cdp.click('[data-cut="trace"]');
+        await cdp.until(`document.querySelector("[data-cutout]").dataset.cutState === "own" && ${ready}`, 15000, "outline");
+        await sleep(1200);
+        await cdp.shot("leaf-cutout", await cdp.rect("[data-cutout]", 0));
+      }
+      if (want("skeleton")) {
+        await run("workspace:wind");
+        await sleep(1000);
+        await cdp.click('[data-tab="bones"]');
+        await cdp.until(`!!document.querySelector("[data-bones-panel]")`, 4000, "skeleton tab");
+        await cdp.click('[data-bones-panel] [data-bool="bones"]');
+        await cdp.until(`+document.querySelector("[data-bones-panel]").dataset.bonesPanel > 5`, 15000, "bones");
+        await cdp.click("[data-bone]");
+        await sleep(1500);
+        const a = await cdp.rect(view, 0), b = await cdp.rect("[data-bones-panel]", 0);
+        await cdp.shot("skeleton", { x: a.x, y: a.y, width: a.width, height: b.y + b.height - a.y });
+      }
     }
     cdp.close();
   } finally {

@@ -46,7 +46,7 @@ Click **Leaves**. **Count** is leaves per stem; **Size** is the card height in m
 
 ## 5. A sibling tree {#seed}
 
-The **Seed** box in the title bar holds the project's seed. Press `R` (or the dice button) for a new seed: you get a
+The **Seed** box in **Properties → Tree** holds the project's seed. Press `R` (or the dice button) for a new seed: you get a
 different tree with the same character. Each node also has its own **Re-roll**, which changes only that node and
 what depends on it.
 
@@ -63,7 +63,7 @@ In the preview toolbar:
 ## 7. Save {#save}
 
 Press `Ctrl+S`. The first save asks for a **name**, a **kind** (tree, bush, grass) and a **category**, and files
-the tree as `Documents/AskrGarden/trees/<category>/<name>.treegen.json` ([Saving and files](./files)).
+the tree as `Documents/AskrGarden/trees/<category>/<name>.askrgarden` ([Saving and files](./files)).
 
 ## 8. Export {#export}
 
@@ -71,7 +71,7 @@ Press `Ctrl+E`. Pick **GLB**, keep **Include textures** on and choose **Download
 `<name>.glb` with all LODs, the textures and `<name>_export.json`. **Copy CLI** copies the same export as a command:
 
 ```powershell
-.\askrgarden-cli.cmd export "C:\Users\me\Documents\AskrGarden\trees\oak\my_oak.treegen.json" -f glb -o out\my_oak
+.\askrgarden-cli.cmd export "C:\Users\me\Documents\AskrGarden\trees\oak\my_oak.askrgarden" -f glb -o out\my_oak
 ```
 
 Next: [Formats compared](../export/) tells you which format to pick for your engine.

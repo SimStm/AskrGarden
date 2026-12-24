@@ -32,7 +32,7 @@ Os LODs mais baixos **não** são feitos reduzindo triângulos. Eles são refeit
 | LOD 1 | 0.5 | 3,147 | 3,818 |
 | LOD 2 | 0.2 | 800 | 1,230 |
 
-(Números de uma exportação de `samples/broadleaf_textured.treegen.json`.)
+(Números de uma exportação de `samples/broadleaf_textured.askrgarden`.)
 
 Cada LOD é uma malha própria chamada `<name>_LOD<n>`, o nome que a Unity usa para montar um LOD Group. Um tamanho de
 troca sugerido para cada um é gravado no manifesto de exportação. Com impostor, a última malha dá lugar a ele em
@@ -68,6 +68,13 @@ também é gravado no manifesto de exportação.
 Um caule que sobrevive a um LOD mais baixo mantém exatamente o pivô, a fase e o nível do LOD 0, e um cartão de folha
 juntado recebe os valores de uma folha que ele substitui, então o vento não dá um salto na troca de LOD. Mesmo assim,
 os shaders devem apagar o vento aos poucos antes da última troca.
+
+### Quanto esta árvore se mexe {#profile}
+
+Um carvalho rígido e um salgueiro não se mexem igual. O ambiente **Vento** tem os números da árvore: quanto e com que
+rapidez a árvore inteira, os galhos e as folhas se mexem, com pontos de partida como **Rígida** ou **Flexível**. Eles são
+exportados com a árvore, e os shaders das engines os usam. **Condições** (calmaria a tempestade) e **Rajadas** só mudam o que
+você vê no editor: no jogo, quem decide é o vento da cena.
 
 ### Veja os canais no preview {#channels}
 

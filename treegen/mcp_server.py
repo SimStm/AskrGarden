@@ -49,14 +49,15 @@ KEY_SERVER_INFO = "io.modelcontextprotocol/serverInfo"
 SERVER_INFO = {"name": "treegen", "title": "AskrGarden treegen", "version": __version__}
 ERR_PARSE, ERR_REQUEST, ERR_METHOD, ERR_PARAMS, ERR_INTERNAL = -32700, -32600, -32601, -32602, -32603
 ERR_UNSUPPORTED_VERSION = -32022
-PROJECT_SUFFIX = ".treegen.json"
+PROJECT_SUFFIX = project.EXT
 SAMPLES_DIR = Path(__file__).resolve().parent.parent / "samples"
 SCHEMA_FILE = Path(__file__).resolve().parent / "schema" / "project.schema.json"
 SKIP_DIRS = {".git", ".venv", ".cache", "node_modules", "__pycache__", "dist", ".trash", "out", "textures", "exports",
              "layouts", "thumbnails"}
 
 INSTRUCTIONS = """\
-AskrGarden treegen builds 3D trees, bushes and grass for game engines from a node graph saved as a .treegen.json file.
+AskrGarden treegen builds 3D trees, bushes and grass for game engines from a node graph saved as a .askrgarden file (JSON; older
+files end in .treegen.json and work the same).
 Units are meters, axes right-handed with +Y up, trees grow from the origin. Same file = same bytes (deterministic).
 
 Typical workflow:
@@ -65,6 +66,9 @@ Typical workflow:
 2. Learn the nodes: list_nodes, then describe_node(type) for ports, parameters, ranges and help (en / pt).
 3. Edit the file with explicit tools: set_params, add_node, connect, disconnect, remove_node, set_project_settings.
    apply_patch (JSON Patch) is the generic fallback. Every edit saves the file and reports the validation issues.
+   Useful params: tree_output.season with pbr_material.seasons (leaves by season), pbr_material.cutouts (leaf meshes that
+   hug the picture), edits of trunk / branches (single stems by path), leaves.spacing and branches.clearance (pruning),
+   tree_output.bones (skeleton for physics).
 4. validate_project, then build_project (stats, warnings, triangles per LOD) and render_preview (PNG) to look at it.
 5. export_project writes GLB / glTF / FBX / OBJ / USDA files, with textures, an optional atlas, vegetation cards and
    the impostor.
@@ -173,7 +177,7 @@ class Workspace:
 
     def project_path(self, raw: Any, *, write: bool = False, must_exist: bool = True) -> Path:
         p = self.resolve(raw, write=write, what="path")
-        if not p.name.endswith(PROJECT_SUFFIX):
+        if not project.is_project_file(p.name):
             raise ToolError(f"{raw!r}: a project file name must end with {PROJECT_SUFFIX}")
         if must_exist and not p.is_file():
             raise ToolError(f"project not found: {raw!r} (looked for {p.as_posix()}). list_library, list_samples or "
@@ -282,7 +286,8 @@ def _arr(items: dict, desc: str, **kw) -> dict:
     return {"type": "array", "items": items, "description": desc, **kw}
 
 
-PATH_DESC = ("Project file, name ending in .treegen.json. A relative path starts at the workspace root; an absolute "
+PATH_DESC = ("Project file, name ending in .askrgarden (or .treegen.json, older files). A relative path starts at the "
+             "workspace root; an absolute "
              "path must be inside an allowed folder (see workspace_info).")
 PATH = _s(PATH_DESC)
 ISSUE = _obj({"node": {"type": ["string", "null"], "description": "Node id the issue belongs to, null for the document."},
@@ -925,7 +930,7 @@ def t_render_preview(ws: Workspace, a: dict) -> Out:
 def _out_dir(ws: Workspace, a: dict, p: Path) -> Path:
     if a.get("out_dir"):
         return ws.resolve(a["out_dir"], write=True, what="out_dir")
-    name = p.name[: -len(PROJECT_SUFFIX)]
+    name = project.stem(p.name)
     return ws.resolve(str(ws.root / "out" / "exports" / name), write=True, what="out_dir")
 
 
@@ -938,7 +943,7 @@ def _spm_export_name(doc: dict, p: Path) -> str:
     raw = doc.get("name")
     if isinstance(raw, str) and raw.strip():
         return _slug(raw)
-    stem = p.name[: -len(PROJECT_SUFFIX)] if p.name.endswith(PROJECT_SUFFIX) else p.stem
+    stem = project.stem(p.name)
     return _slug(stem)
 
 
@@ -953,14 +958,14 @@ def _write_spm_copy(doc: dict, target: Path, base: str, original: Path | None) -
     extra: list[dict] = []
     if original is not None:
         if _same_file(target, original):
-            raise ToolError(f"refusing to overwrite the original SpeedTree file {original}; use spm_write_back to "
+            raise ToolError(f"refusing to overwrite the original .spm file {original}; use spm_write_back to "
                             "update it, or choose another out_dir")
         try:
-            return api.export_speedtree(doc, str(target), base_dir=base, write_back=True, original=str(original),
+            return api.export_spm(doc, str(target), base_dir=base, write_back=True, original=str(original),
                                         allow_overwrite=False), extra
         except SpmWriteError as e:
-            extra.append({"node": None, "message": f"patch failed ({e}); wrote a new SpeedTree project instead"})
-    return api.export_speedtree(doc, str(target), base_dir=base, write_back=False), extra
+            extra.append({"node": None, "message": f"patch failed ({e}); wrote a new .spm project instead"})
+    return api.export_spm(doc, str(target), base_dir=base, write_back=False), extra
 
 
 def t_export_project(ws: Workspace, a: dict) -> Out:
@@ -983,7 +988,7 @@ def t_export_project(ws: Workspace, a: dict) -> Out:
     spm_write_back = bool(a.get("spm_write_back", False))
     if spm_write_back and not want_spm:
         raise ToolError("spm_write_back needs format \"spm\" in formats")
-    original_ref = api.speedtree_original(doc) if want_spm else None
+    original_ref = api.spm_original_path(doc) if want_spm else None
     original_path: Path | None = None
     if want_spm and original_ref:
         try:
@@ -998,7 +1003,7 @@ def t_export_project(ws: Workspace, a: dict) -> Out:
             raise ToolError("spm_write_back: this project has no source.spm.original; export a new .spm instead")
         write_back_target = ws.resolve(original_ref, write=True, what="source.spm.original")
         if not write_back_target.is_file():
-            raise ToolError(f"spm_write_back: the original SpeedTree file is missing: {original_ref}")
+            raise ToolError(f"spm_write_back: the original .spm file is missing: {original_ref}")
     result = None
     files: list[str] = []
     warnings_out: list[dict] = []
@@ -1021,7 +1026,7 @@ def t_export_project(ws: Workspace, a: dict) -> Out:
             if spm_write_back and write_back_target is not None:
                 out_spm = write_back_target
                 try:
-                    spm_report = api.export_speedtree(doc, str(out_spm), base_dir=base, write_back=True,
+                    spm_report = api.export_spm(doc, str(out_spm), base_dir=base, write_back=True,
                                                       original=str(out_spm), allow_overwrite=True)
                 except (ValueError, OSError) as e:
                     raise ToolError(f"export failed: {e}")
@@ -1117,7 +1122,7 @@ def t_pack_project(ws: Workspace, a: dict) -> Out:
     doc, p = load_doc(ws, a["path"])
     ws.check_refs(doc, p.parent)
     out = ws.resolve(a["out"], write=True, what="out") if a.get("out") else ws.resolve(
-        str(p.with_name(p.name[: -len(PROJECT_SUFFIX)] + ".treegenz")), write=True, what="out")
+        str(p.with_name(project.stem(p.name) + ".treegenz")), write=True, what="out")
     try:
         written = pack(str(p), str(out))
     except (OSError, ValueError, project.ProjectError) as e:
@@ -1150,11 +1155,11 @@ def _scan(folder: Path, query: str | None, limit: int, ws: Workspace) -> dict:
     for dirpath, dirnames, filenames in os.walk(folder):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith("."))
         for f in sorted(filenames):
-            if not f.endswith(PROJECT_SUFFIX):
+            if not project.is_project_file(f):
                 continue
             full = Path(dirpath) / f
             rel = os.path.relpath(full, folder).replace("\\", "/")
-            name, species = f[: -len(PROJECT_SUFFIX)], ""
+            name, species = project.stem(f), ""
             try:
                 if full.stat().st_size < 2_000_000:
                     d = json.loads(full.read_text(encoding="utf-8"))
@@ -1337,7 +1342,7 @@ TOOLS: list[Tool] = [
          t_list_presets, read_only=True),
 
     Tool("new_project", "Create a project from a preset",
-         "Writes a new .treegen.json from a preset or species (see list_presets), the same as `askrgarden-cli new`. The "
+         "Writes a new .askrgarden file from a preset or species (see list_presets), the same as `askrgarden-cli new`. The "
          "project is a complete, valid, buildable graph (colour materials, no textures). Refuses to replace an "
          "existing file unless overwrite is true. Next: read_project / set_params to tune it, build_project, "
          "render_preview, export_project.",
@@ -1513,9 +1518,9 @@ TOOLS: list[Tool] = [
     Tool("export_project", "Export model files",
          "Builds the tree and writes engine-ready files, like `askrgarden-cli export`: GLB/glTF, FBX (binary 7.4), OBJ+MTL "
          "and USDA, every LOD, with wind vertex data, PBR textures bound to bark and leaves, and a "
-         "<name>_export.json manifest. Format spm writes a SpeedTree Modeler .spm instead of or besides the mesh "
+         "<name>_export.json manifest. Format spm writes a .spm project instead of or besides the mesh "
          "formats: a patched copy of the original when the project was imported from a .spm, else a newly synthesized "
-         "project (marked experimental); with only spm requested no geometry is built. spm_write_back=true overwrites "
+         "project (the program that opens it grows the tree again); with only spm requested no geometry is built. spm_write_back=true overwrites "
          "the source .spm named in doc.source.spm.original (it must be inside an allowed folder). Options: atlas "
          "merges all materials into one material and texture set (one mesh per LOD); cards adds crossed textured "
          "vegetation planes (planes 1 = billboard; cards.only writes just those); impostor bakes the billboard atlas "
@@ -1540,7 +1545,7 @@ TOOLS: list[Tool] = [
                               "omit: follow the tree_output node."),
                "fbx_via": _s("FBX writer: built-in native, or blender (needs Blender installed).",
                              enum=["native", "blender"], default="native"),
-               "spm_write_back": _b("With format spm: overwrite the original SpeedTree .spm the project was imported "
+               "spm_write_back": _b("With format spm: overwrite the original .spm the project was imported "
                                     "from (doc.source.spm.original) instead of writing a new .spm in out_dir.", False)},
               ("path",)),
          _out({"path": _s("Project file."), "out_dir": _s("Folder written."), "formats": _arr(_s("Format."),
@@ -1550,7 +1555,7 @@ TOOLS: list[Tool] = [
                "lod0_triangles": _i("Triangles of LOD 0 (0 when only format spm was requested)."),
                "stats": {"type": "object"},
                "spm": {"type": ["object", "null"],
-                       "description": "SpeedTree report when format spm was written (mode patch or new, out, changed, "
+                       "description": "report of the .spm when format spm was written (mode patch or new, out, changed, "
                                       "unchanged, skipped, warnings, or generators), else null."}},
               ("path", "out_dir", "files", "warnings")), t_export_project, destructive=True),
 
@@ -1572,11 +1577,11 @@ TOOLS: list[Tool] = [
          "Converts a SpeedTree Modeler project (.spm) or template (.stt) into an editable AskrGarden graph, faithfully "
          "carrying its generators, materials, textures and embedded card meshes. Returns the converted project "
          "document and a report: mapped generators, skipped generators, warnings and approximations. The source file "
-         "is not modified. With out, saves the converted .treegen.json (must be inside an allowed folder; an existing "
+         "is not modified. With out, saves the converted .askrgarden project (must be inside an allowed folder; an existing "
          "file is overwritten) and copies its referenced textures into <out folder>/<name>_textures/ and embedded "
          "card meshes into <out folder>/<name>_meshes/, so the saved project builds with its assets.",
          _obj({"path": _s("SpeedTree file (.spm or .stt) to import, inside an allowed folder."),
-               "out": _s("Optional .treegen.json file to write the converted project to (must be writable)."),
+               "out": _s("Optional .askrgarden file to write the converted project to (must be writable)."),
                "name": _s("Project display name (default: from the file)."),
                "scale": _n("Unit scale to meters (default 0.3048 for SpeedTree feet).", minimum=0.000001)},
               ("path",)),
@@ -1619,8 +1624,8 @@ TOOLS: list[Tool] = [
          t_unpack_project, destructive=True),
 
     Tool("list_library", "List saved projects in the user library",
-         "Lists .treegen.json files in the user's library folder (default Documents/AskrGarden, organised as "
-         "trees|bushes|grass/<category>/<name>.treegen.json). Each row gives the path to pass to the other tools. "
+         "Lists .askrgarden files in the user's library folder (default Documents/AskrGarden, organised as "
+         "trees|bushes|grass/<category>/<name>.askrgarden). Each row gives the path to pass to the other tools. "
          "Read-only.",
          _obj({"query": _s("Case-insensitive text matched in the path, name and species."),
                "limit": _i("Maximum rows, 1-500.", minimum=1, maximum=500, default=100)}),
@@ -1724,10 +1729,10 @@ def list_resources() -> list[dict]:
          "description": "Every node type with ports, params, defaults, ranges and en/pt help (as `askrgarden-cli nodes "
                         "--json`). Large; list_nodes and describe_node give slices."},
         {"uri": URI_SCHEMA, "name": "project_schema", "title": "Project JSON Schema",
-         "mimeType": "application/schema+json", "description": "JSON Schema of the .treegen.json document shell."},
+         "mimeType": "application/schema+json", "description": "JSON Schema of the .askrgarden document shell."},
     ]
     for f in _sample_files():
-        out.append({"uri": URI_SAMPLE + f.name, "name": f.name, "title": f"Sample: {f.name[: -len(PROJECT_SUFFIX)]}",
+        out.append({"uri": URI_SAMPLE + f.name, "name": f.name, "title": f"Sample: {project.stem(f.name)}",
                     "mimeType": "application/json", "size": f.stat().st_size,
                     "description": "A sample project document (colour materials). Use save_project(copy_from=...)."})
     return out
@@ -1765,7 +1770,7 @@ PROMPTS = [
      "description": "Guides the model to pick a preset, tune it to a description and export it.",
      "arguments": [{"name": "description", "description": "The tree wanted, in words (species, size, mood).",
                     "required": True},
-                   {"name": "path", "description": "Project file to create, for example trees/oak.treegen.json.",
+                   {"name": "path", "description": "Project file to create, for example trees/oak.askrgarden.",
                     "required": True},
                    {"name": "formats", "description": "Export formats, comma separated (default glb).",
                     "required": False}]},

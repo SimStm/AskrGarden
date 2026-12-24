@@ -193,3 +193,66 @@ def test_padded_frames_and_legacy_fallback(built):
     assert alpha.max() > 0
     for axis in (1, 3):
         assert not np.take(alpha, [*range(8), *range(248, 256)], axis=axis).any()
+
+
+def test_frames_drawn_by_other_processes_are_the_same_bytes(built, monkeypatch):
+    from treegen import frames
+    from treegen.impostor import bake_impostor
+
+    started = []
+    real = frames.subprocess.Popen
+    monkeypatch.setattr(frames, "WORTH_IT", 0.0)
+    monkeypatch.setattr(frames.subprocess, "Popen", lambda cmd, **k: started.append(cmd) or real(cmd, **k))
+    cfg = {"grid": 4, "frame_px": 32}
+    files = {}
+    for n in ("1", "3"):
+        monkeypatch.setenv("TREEGEN_PROCESSES", n)
+        files[n] = bake_impostor(built, cfg).files
+    assert len(started) == 3 and files["1"] == files["3"]
+    # a helper that cannot draw is made up for here
+    monkeypatch.setattr(frames, "_program", lambda: [frames.sys.executable, "-c", "raise SystemExit(1)"])
+    assert bake_impostor(built, cfg).files == files["1"]
+
+
+def test_the_graphics_card_draws_the_same_pictures(built, monkeypatch):
+    from treegen import gpu, imageio
+    from treegen.impostor import bake_impostor
+
+    if gpu.find()[0] is None:
+        pytest.skip(gpu.find()[1])
+    cfg = {"grid": 4, "frame_px": 64}
+    monkeypatch.setenv("TREEGEN_GPU", "0")
+    cpu = bake_impostor(built, cfg)
+    monkeypatch.setenv("TREEGEN_GPU", "1")
+    asked = []
+    real = gpu.draw
+    monkeypatch.setattr(gpu, "draw", lambda job, n: asked.append(real(job, n)) or asked[-1])
+    card = bake_impostor(built, cfg)
+    assert asked[0] is not None, gpu._failed
+    assert list(cpu.files) == list(card.files)
+    for name in cpu.files:
+        if "Strips" in name:
+            continue
+        a, b = (imageio.decode_png(f[name]).astype(float) for f in (cpu.files, card.files))
+        a, b = (x / 255 if x.max() > 1 else x for x in (a, b))
+        assert a.shape == b.shape
+        assert np.abs(a - b).mean() < 0.01 and (np.abs(a - b).max(-1) > 0.02).mean() < 0.05, name
+
+
+def test_without_a_graphics_card_the_cores_draw(built, monkeypatch):
+    from treegen import gpu
+    from treegen.impostor import bake_impostor
+
+    cfg = {"grid": 4, "frame_px": 32}
+    monkeypatch.setenv("TREEGEN_GPU", "0")
+    files = bake_impostor(built, cfg).files
+    monkeypatch.setenv("TREEGEN_GPU", "1")
+    monkeypatch.setattr(gpu, "_found", [None, "no graphics card was found"])
+    assert bake_impostor(built, cfg).files == files
+
+    class Lost:
+        def __getattr__(self, name):
+            raise RuntimeError("the driver went away")
+
+    monkeypatch.setattr(gpu, "_found", [Lost(), "a card"])
+    assert bake_impostor(built, cfg).files == files and gpu._found is None
