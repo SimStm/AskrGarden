@@ -7,6 +7,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.6.0] - 2026-12-24
+
 OKF: [`knowledge/changes/2026-12-24/better-trees`](knowledge/changes/2026-12-24/better-trees/README.md) — all 41 species and the
 base samples look better: leafy twigs, own bark colours, roots that spread into the ground
 
