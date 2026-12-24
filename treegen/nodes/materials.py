@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 
+from .. import cutout, seasons
 from ..material import Material, read_manifest, texture_ref
 from .base import H, NodeSpec, Param, Port, register
 
@@ -21,6 +22,15 @@ TEX_HELP = {
     "translucency": H("Light through the leaf (colour x amount).", "Luz que atravessa a folha (cor x quantidade)."),
     "tint_mask": H("Where per-instance tint applies (white = full).", "Onde a variação de cor por instância age (branco = total)."),
     "emissive": H("Emitted light (sRGB), rarely used.", "Luz emitida (sRGB), raramente usada."),
+}
+
+
+TEX_LABEL = {
+    "base_color": ("Color map", "Mapa de cor"), "opacity": ("Opacity map", "Mapa de opacidade"),
+    "normal": ("Normal map", "Mapa normal"), "roughness": ("Roughness map", "Mapa de rugosidade"),
+    "metallic": ("Metallic map", "Mapa metálico"), "occlusion": ("Occlusion map", "Mapa de oclusão"),
+    "height": ("Height map", "Mapa de altura"), "translucency": ("Translucency map", "Mapa de translucidez"),
+    "tint_mask": ("Tint mask", "Máscara de cor"), "emissive": ("Emission map", "Mapa de emissão"),
 }
 
 
@@ -52,6 +62,10 @@ def eval_pbr_material(ctx, inputs, p):
         if slot == "normal" and ref.normal_convention == "opengl" and ("_dx" in low or "_n_dx" in low):
             ctx.warn(f"{ref.path} looks like a DirectX normal map (name hint); set normal_convention to directx if so")
     atlas = tuple(tuple(map(float, r)) for r in (p["atlas"] or [[0, 0, 1, 1]]))
+    cutouts = tuple(cutout.read(row) for row in p["cutouts"][:len(atlas)])
+    for i, (row, cut) in enumerate(zip(p["cutouts"], cutouts)):
+        if cut is None and isinstance(row, dict) and row.get("outline"):
+            ctx.warn(f"the cutout of region {i} crosses itself or has no area; that region uses a plain card")
     m = Material(
         name=p["name"] or ctx.node_id,
         textures=textures,
@@ -65,14 +79,15 @@ def eval_pbr_material(ctx, inputs, p):
         double_sided=bool(p["double_sided"]),
         tile_size_m=float(extras.get("tile_size_m", p["tile_size_m"])) if p["tile_size_from_manifest"] else float(p["tile_size_m"]),
         atlas=atlas,
+        cutouts=cutouts if any(cutouts) else (),
         translucency_factor=float(p["translucency_factor"]),
         source_manifest=manifest_rel,
     )
-    return {"material": m}
+    return {"material": seasons.dress(m, p["seasons"], ctx.options.get("season") or "", base, ctx.warn)}
 
 
-register(NodeSpec(
-    type="pbr_material", category="materials",
+SPEC = register(NodeSpec(
+    type="pbr_material", category="materials", season_aware=True,
     label=H("PBR material", "Material PBR"),
     help=H("Textures and factors of one material (bark or leaves). Can be filled from a PBRGenerator manifest.",
            "Texturas e fatores de um material (casca ou folhas). Pode ser preenchido por um manifesto do PBRGenerator."),
@@ -85,7 +100,7 @@ register(NodeSpec(
         Param("pbrgen_manifest", "path", None, label=H("PBRGenerator manifest", "Manifesto do PBRGenerator"),
               help=H("A <prefix>_manifest.json from PBRGenerator; fills every slot with its colour space and normal convention.",
                      "Um <prefixo>_manifest.json do PBRGenerator; preenche todos os slots com espaço de cor e convenção do normal.")),
-        *[Param(slot, "texture", None, group="textures", label=H(slot.replace("_", " "), slot.replace("_", " ")),
+        *[Param(slot, "texture", None, group="textures", label=H(*TEX_LABEL[slot]),
                 help=TEX_HELP[slot]) for slot in TEX_HELP],
         Param("base_color_factor", "list", [1.0, 1.0, 1.0, 1.0], label=H("Colour", "Cor"),
               help=H("RGBA multiplier (linear); the colour when there is no texture.",
@@ -114,8 +129,19 @@ register(NodeSpec(
         Param("atlas", "list", [[0.0, 0.0, 1.0, 1.0]], label=H("Atlas regions", "Regiões do atlas"),
               help=H("Leaf regions [u0, v0, u1, v1] in the texture (v down, glTF); the leaf base is at v1.",
                      "Regiões de folha [u0, v0, u1, v1] na textura (v para baixo, glTF); a base da folha fica em v1.")),
+        Param("cutouts", "list", [], label=H("Leaf cutouts", "Recortes das folhas"),
+              help=H("The mesh of the card of each atlas region: an outline that hugs the leaf, so less empty space is "
+                     "drawn. Drawn in the Cutout and mesh panel of the materials workspace. Quad and cross cards use it.",
+                     "A malha do cartão de cada região do atlas: um contorno justo na folha, para desenhar menos espaço "
+                     "vazio. Desenhado no painel Recorte e malha do espaço Materiais. Vale para cartões quad e cross.")),
+        Param("seasons", "object", {}, group="season", label=H("Leaves by season", "Folhas por estação"),
+              help=H("How these leaves look in each season: another colour or picture, and the part of the leaves left. "
+                     "The season being built is chosen in the 3D view or in the tree output.",
+                     "Como estas folhas ficam em cada estação: outra cor ou imagem, e quantas folhas sobram. A estação "
+                     "gerada é escolhida na vista 3D ou na saída da árvore.")),
         Param("translucency_factor", "float", 0.0, min=0, max=1, label=H("Translucency", "Translucência"),
               help=H("How much light passes through (leaves).", "Quanta luz atravessa (folhas).")),
     ],
     evaluate=eval_pbr_material,
 ))
+DEFAULTS = {p.name: p.default for p in SPEC.params}

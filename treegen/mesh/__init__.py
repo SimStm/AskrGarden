@@ -29,6 +29,7 @@ class Mesh:
     indices: np.ndarray  # (m, 3) uint32
     kind: str = "bark"  # bark | leaves | custom
     extras: dict = field(default_factory=dict)
+    cards: int = 0  # leaves in it
 
     @property
     def vertex_count(self) -> int:
@@ -61,6 +62,7 @@ def concat(meshes: list[Mesh], name: str | None = None) -> Mesh:
         name or meshes[0].name, meshes[0].material, cat("positions"), cat("normals"), cat("tangents"), cat("uv0"),
         cat("color0"), cat("uv1"), cat("uv2"),
         np.concatenate([m.indices + o for m, o in zip(meshes, offs)]).astype(np.uint32), meshes[0].kind,
+        cards=sum(m.cards for m in meshes),
     )
 
 

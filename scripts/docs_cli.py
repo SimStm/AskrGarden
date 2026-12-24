@@ -49,6 +49,8 @@ PT = {
     "list node types (--json: full catalog with schemas)": "lista os tipos de node (--json: catálogo completo com schemas)",
     "build and print stats": "gera a árvore e mostra os números",
     "build and write files": "gera a árvore e grava os arquivos",
+    "build the tree in this season; all = one folder per season":
+        "gera a árvore nesta estação; all = uma pasta por estação",
     "inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip)":
         "mostra o que há numa malha, num manifesto do PBRGenerator ou num pacote de texturas (.pbrpack, .zip)",
     "write a .pbrpack from a PBRGenerator manifest and the maps it lists":
@@ -101,23 +103,23 @@ PT = {
     "(.spm, .stt)":
         "inspeciona uma malha, um manifesto do PBRGenerator ou um pacote de texturas (.pbrpack, .zip), ou converte "
         "um arquivo do SpeedTree (.spm, .stt)",
-    "SpeedTree .spm/.stt: write the converted .treegen.json project to this path (referenced textures and meshes "
+    "SpeedTree .spm/.stt: write the converted .askrgarden project to this path (referenced textures and meshes "
     "are copied into <name>_textures/ and <name>_meshes/ beside it)":
-        "SpeedTree .spm/.stt: grava o projeto .treegen.json convertido neste caminho (as texturas e malhas "
+        "SpeedTree .spm/.stt: grava o projeto .askrgarden convertido neste caminho (as texturas e malhas "
         "referenciadas são copiadas para <nome>_textures/ e <nome>_meshes/ ao lado)",
     "SpeedTree only: unit scale to meters (default 0.3048)":
         "só para SpeedTree: fator de unidade para metros (padrão 0.3048)",
     "glb, gltf, fbx, obj, usda, spm (comma separated)": "glb, gltf, fbx, obj, usda, spm (separados por vírgula)",
-    "with -f spm: write the changes back into the original SpeedTree .spm file":
-        "com -f spm: grava as mudanças de volta no arquivo .spm original do SpeedTree",
-    "write an imported project's edits back into its SpeedTree .spm file":
-        "grava as edições de um projeto importado de volta no arquivo .spm do SpeedTree",
-    "SpeedTree .spm file the project was converted from":
-        "arquivo .spm do SpeedTree de onde o projeto foi convertido",
-    "AskrGarden project (.treegen.json) converted from that file":
-        "projeto do AskrGarden (.treegen.json) convertido a partir desse arquivo",
-    "output .spm (default <project folder>/<project name>_speedtree.spm)":
-        "arquivo .spm de saída (padrão <pasta do projeto>/<nome do projeto>_speedtree.spm)",
+    "with -f spm: write the changes back into the original .spm file":
+        "com -f spm: grava as mudanças de volta no arquivo .spm original",
+    "write an imported project's edits back into its .spm file":
+        "grava as edições de um projeto importado de volta no arquivo .spm",
+    ".spm file the project was converted from":
+        "arquivo .spm de onde o projeto foi convertido",
+    "AskrGarden project (.askrgarden) converted from that file":
+        "projeto do AskrGarden (.askrgarden) convertido a partir desse arquivo",
+    "output .spm (default <project folder>/<project name>_edited.spm)":
+        "arquivo .spm de saída (padrão <pasta do projeto>/<nome do projeto>_edited.spm)",
     "overwrite ORIGINAL.spm instead of writing a copy": "sobrescreve ORIGINAL.spm em vez de gravar uma cópia",
     "<prefix>_manifest.json (the maps sit beside it)": "<prefixo>_manifest.json (os mapas ficam ao lado)",
     "output file (default: <prefix>.pbrpack beside the manifest)": "arquivo de saída (padrão: <prefixo>.pbrpack ao lado do manifesto)",
@@ -163,26 +165,26 @@ PT = {
 }
 
 EXAMPLES = {
-    "new": ["askrgarden-cli new out/oak.treegen.json --preset broadleaf --seed 7",
-            "askrgarden-cli new out/spruce.treegen.json --preset norway_spruce"],
-    "validate": ["askrgarden-cli validate out/oak.treegen.json", "askrgarden-cli validate out/oak.treegen.json --json"],
+    "new": ["askrgarden-cli new out/oak.askrgarden --preset broadleaf --seed 7",
+            "askrgarden-cli new out/spruce.askrgarden --preset norway_spruce"],
+    "validate": ["askrgarden-cli validate out/oak.askrgarden", "askrgarden-cli validate out/oak.askrgarden --json"],
     "nodes": ["askrgarden-cli nodes", "askrgarden-cli nodes -v --lang pt", "askrgarden-cli nodes --json > catalog.json"],
-    "build": ["askrgarden-cli build out/oak.treegen.json"],
-    "export": ["askrgarden-cli export out/oak.treegen.json -f glb,fbx -o out/oak",
-               "askrgarden-cli export out/oak.treegen.json --all-formats --impostor",
-               "askrgarden-cli export out/oak.treegen.json --atlas",
-               "askrgarden-cli export out/grass.treegen.json -f glb --cards 2 --card-px 512 --cards-only",
-               "askrgarden-cli export out/tree.treegen.json -f spm -o out/tree",
-               "askrgarden-cli export out/tree.treegen.json -f spm --spm-write-back"],
-    "spm-patch": ["askrgarden-cli spm-patch tree.spm out/tree.treegen.json -o out/tree_edited.spm",
-                  "askrgarden-cli spm-patch tree.spm out/tree.treegen.json --in-place"],
+    "build": ["askrgarden-cli build out/oak.askrgarden"],
+    "export": ["askrgarden-cli export out/oak.askrgarden -f glb,fbx -o out/oak",
+               "askrgarden-cli export out/oak.askrgarden --all-formats --impostor",
+               "askrgarden-cli export out/oak.askrgarden --atlas",
+               "askrgarden-cli export out/grass.askrgarden -f glb --cards 2 --card-px 512 --cards-only",
+               "askrgarden-cli export out/tree.askrgarden -f spm -o out/tree",
+               "askrgarden-cli export out/tree.askrgarden -f spm --spm-write-back"],
+    "spm-patch": ["askrgarden-cli spm-patch tree.spm out/tree.askrgarden -o out/tree_edited.spm",
+                  "askrgarden-cli spm-patch tree.spm out/tree.askrgarden --in-place"],
     "import": ["askrgarden-cli import some_mesh.fbx", "askrgarden-cli import bark_manifest.json",
                "askrgarden-cli import bark.pbrpack --extract textures",
-               "askrgarden-cli import tree.spm -o out/tree.treegen.json"],
+               "askrgarden-cli import tree.spm -o out/tree.askrgarden"],
     "pack-textures": ["askrgarden-cli pack-textures bark_manifest.json --kind bark --tile-size 0.8"],
     "pbrgen": ["askrgarden-cli pbrgen", "askrgarden-cli pbrgen --pbrgen D:/tools/PBRGenerator"],
-    "make-textures": ["askrgarden-cli make-textures photos/oak_bark.jpg --kind bark --project out/oak.treegen.json"],
-    "pack": ["askrgarden-cli pack out/oak.treegen.json"],
+    "make-textures": ["askrgarden-cli make-textures photos/oak_bark.jpg --kind bark --project out/oak.askrgarden"],
+    "pack": ["askrgarden-cli pack out/oak.askrgarden"],
     "unpack": ["askrgarden-cli unpack oak.treegenz -o shared/oak"],
     "serve": ["askrgarden-cli serve --open", "askrgarden-cli serve --app --library D:/Trees"],
     "mcp": ["askrgarden-cli mcp --root D:/Projects/MyGame --allow D:/Shared/Textures"],
@@ -192,7 +194,7 @@ EXAMPLES = {
 
 # Positional arguments carry no help in the parser: text per command, (English, Portuguese).
 POSITIONAL = {
-    "new": ("project file to write (`.treegen.json`)", "arquivo de projeto a gravar (`.treegen.json`)"),
+    "new": ("project file to write (`.askrgarden`)", "arquivo de projeto a gravar (`.askrgarden`)"),
     "validate": ("project file to check", "arquivo de projeto a conferir"),
     "build": ("project file to build", "arquivo de projeto a gerar"),
     "export": ("project file to export", "arquivo de projeto a exportar"),

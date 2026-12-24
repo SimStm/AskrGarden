@@ -4,6 +4,7 @@
 import dataclasses
 import json
 import os
+import re
 
 import numpy as np
 import pytest
@@ -19,7 +20,7 @@ CACHE = os.path.join(ROOT, ".cache", "test_export_options")
 
 
 def _doc(name):
-    with open(os.path.join(SAMPLES, f"{name}.treegen.json"), encoding="utf-8") as fh:
+    with open(os.path.join(SAMPLES, f"{name}.askrgarden"), encoding="utf-8") as fh:
         return json.load(fh)
 
 
@@ -152,6 +153,21 @@ def test_atlas_export_is_deterministic():
             assert fa.read() == fb.read(), n
 
 
+def test_obj_leaves_are_cut_out():
+    """map_d is always there for cut-out leaves, and its alpha holds the opacity (Blender reads the alpha)."""
+    doc = _doc("broadleaf_textured")
+    out = _out("obj_cut", "a")
+    info = api.export(doc, ["obj"], out, base_dir=SAMPLES)
+    folder = os.path.dirname(info["files"][0]) if isinstance(info, dict) and "files" in info else out
+    mtl = [n for n in os.listdir(folder) if n.endswith(".mtl")][0]
+    with open(os.path.join(folder, mtl), encoding="utf-8") as fh:
+        blocks = fh.read().split("newmtl ")[1:]
+    cut = {b.split()[0]: re.findall(r"^map_d (.+)$", b, re.M) for b in blocks}
+    assert [k for k, v in cut.items() if v] == ["leaves"]
+    img = imageio.read_png(os.path.join(folder, cut["leaves"][0]))
+    assert img.shape[2] in (2, 4) and img[..., -1].min() < 0.1 and img[..., -1].max() > 0.9
+
+
 def test_atlas_false_is_the_plain_export():
     doc = _doc("broadleaf_textured")
     res = api.build(doc, base_dir=SAMPLES, impostor=False, cache=None)
@@ -174,7 +190,7 @@ def test_atlas_with_textures_off_is_skipped_with_a_warning():
 
 
 def test_atlas_flat_materials_get_small_regions():
-    res = api.build(_doc("broadleaf"), base_dir=SAMPLES, impostor=False, cache=None)
+    res = api.build(api.new_project("broadleaf"), impostor=False, cache=None)  # a preset is colours only
     new, info, _ = atlas.build_atlas(res)
     assert info["size"][0] * info["size"][1] <= 64 * 64
     for r in info["regions"].values():
@@ -350,7 +366,7 @@ def test_cards_back_render_is_deterministic():
 
 def test_cli_atlas_and_cards_flags():
     out = _out("cli")
-    path = os.path.join(SAMPLES, "bush.treegen.json")
+    path = os.path.join(SAMPLES, "bush.askrgarden")
     assert cli.main(["export", path, "-f", "glb", "-o", out, "--atlas", "--cards", "2", "--card-px", "128"]) == 0
     man = _manifest(out, "bush")
     assert "atlas" in man and man["cards"]["planes"] == 2

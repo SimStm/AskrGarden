@@ -9,7 +9,7 @@ engine em `engine/`. Eles compartilham a mesma matemática, os mesmos valores de
   não usado num projeto de verdade, e o HDRP só é compilado. Veja [Pacote Unity](./unity-package).
 - **Unreal** (`engine/unreal/`): escrito a partir da documentação da Unreal, **nunca rodou na Unreal**. Veja
   [Unreal Engine](./unreal).
-- **Godot** (`engine/godot/`): escrito a partir da documentação da Godot, **nunca rodou na Godot**. Veja
+- **Godot** (`engine/godot/`): conferido na Godot 4.8 com Forward+. Veja
   [Godot](./godot).
 :::
 
@@ -88,4 +88,4 @@ galho de 12° a 0,6 Hz, agitar das folhas de 0,03 m a 2,5 Hz. Defina uma amplitu
 | `unity-impostor-shader` | Unity URP / HDRP | em validação: compilado e renderizado por execuções automáticas |
 | `unity-wind-shader` | Unity URP / HDRP | em validação: movimento do vento ainda não conferido a olho |
 | `unreal-materials` | Unreal | em validação: escrito, nunca rodou |
-| `godot-shaders` | Godot 4 | em validação: escrito, nunca rodou |
+| `godot-shaders` | Godot 4 | conferido na Godot 4.8, Forward+ |

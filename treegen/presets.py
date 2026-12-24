@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .nodes.base import REGISTRY
 from .project import new_document
+from .seasons import temperate
 
 
 def _node(nid: str, ntype: str, **params) -> dict:
@@ -17,8 +18,8 @@ def _edges(*pairs: tuple[str, str]) -> list[dict]:
 
 def _layout(skeleton: list[str], meshing: list[str]) -> dict:
     """Two rows that fit the editor's graph pane: the skeleton chain on top, materials, meshers and output below."""
-    pos = {nid: [x * 205, 0] for x, nid in enumerate(skeleton)}
-    pos.update({nid: [x * 205, 190] for x, nid in enumerate(meshing)})
+    pos = {nid: [x * 190, 0] for x, nid in enumerate(skeleton)}
+    pos.update({nid: [x * 190, 190] for x, nid in enumerate(meshing)})
     return {"positions": pos, "viewport": {"x": 40, "y": 60, "zoom": 0.85}}
 
 
@@ -48,7 +49,8 @@ def broadleaf(name: str = "Broadleaf") -> dict:
         _node("bark_mat", "pbr_material", name="bark", base_color_factor=[0.36, 0.27, 0.2, 1.0],
               roughness_factor=0.92, tile_size_m=0.9),
         _node("leaf_mat", "pbr_material", name="leaves", base_color_factor=[0.25, 0.45, 0.14, 1.0],
-              roughness_factor=0.6, alpha_mode="mask", double_sided=True, translucency_factor=0.4),
+              roughness_factor=0.6, alpha_mode="mask", double_sided=True, seasons=temperate(),
+              translucency_factor=0.4),
         _node("bark", "bark_mesher"),
         _node("foliage", "leaf_mesher"),
         _node("out", "tree_output", name=name.lower().replace(" ", "_")),
@@ -99,7 +101,8 @@ def colonized(name: str = "Colonized") -> dict:
         _node("bark_mat", "pbr_material", name="bark", base_color_factor=[0.4, 0.33, 0.25, 1.0],
               roughness_factor=0.9),
         _node("leaf_mat", "pbr_material", name="leaves", base_color_factor=[0.3, 0.5, 0.15, 1.0],
-              roughness_factor=0.6, alpha_mode="mask", double_sided=True, translucency_factor=0.4),
+              roughness_factor=0.6, alpha_mode="mask", double_sided=True, seasons=temperate(),
+              translucency_factor=0.4),
         _node("bark", "bark_mesher", radial_segments_min=3, radial_segments_max=10),
         _node("foliage", "leaf_mesher"),
         _node("out", "tree_output", name=name.lower().replace(" ", "_")),
@@ -129,7 +132,8 @@ def birch(name: str = "Birch") -> dict:
         _node("bark_mat", "pbr_material", name="bark", base_color_factor=[0.78, 0.76, 0.72, 1.0],
               roughness_factor=0.8, tile_size_m=0.7),
         _node("leaf_mat", "pbr_material", name="leaves", base_color_factor=[0.36, 0.52, 0.16, 1.0],
-              roughness_factor=0.55, alpha_mode="mask", double_sided=True, translucency_factor=0.5),
+              roughness_factor=0.55, alpha_mode="mask", double_sided=True, seasons=temperate([0.6, 0.36, 0.02]),
+              translucency_factor=0.5),
         _node("bark", "bark_mesher", radial_segments_max=10),
         _node("foliage", "leaf_mesher"),
         _node("out", "tree_output", name=name.lower().replace(" ", "_"), species="birch"),
@@ -154,7 +158,8 @@ def bush(name: str = "Bush") -> dict:
         _node("bark_mat", "pbr_material", name="bark", base_color_factor=[0.32, 0.25, 0.2, 1.0],
               roughness_factor=0.9, tile_size_m=0.4),
         _node("leaf_mat", "pbr_material", name="leaves", base_color_factor=[0.2, 0.38, 0.12, 1.0],
-              roughness_factor=0.6, alpha_mode="mask", double_sided=True, translucency_factor=0.35),
+              roughness_factor=0.6, alpha_mode="mask", double_sided=True, seasons=temperate(),
+              translucency_factor=0.35),
         _node("bark", "bark_mesher", radial_segments_min=3, radial_segments_max=6),
         _node("foliage", "leaf_mesher", crown_amount=0.8),
         _node("out", "tree_output", name=name.lower().replace(" ", "_"), species="bush"),
@@ -230,7 +235,8 @@ def forked_oak(name: str = "Forked oak") -> dict:
         _node("bark_mat", "pbr_material", name="bark", base_color_factor=[0.36, 0.27, 0.2, 1.0],
               roughness_factor=0.92, tile_size_m=0.9),
         _node("leaf_mat", "pbr_material", name="leaves", base_color_factor=[0.25, 0.45, 0.14, 1.0],
-              roughness_factor=0.6, alpha_mode="mask", double_sided=True, translucency_factor=0.4),
+              roughness_factor=0.6, alpha_mode="mask", double_sided=True, seasons=temperate([0.42, 0.13, 0.02]),
+              translucency_factor=0.4),
         _node("bark", "bark_mesher"),
         _node("foliage", "leaf_mesher"),
         _node("out", "tree_output", name=name.lower().replace(" ", "_"), species="broadleaf"),

@@ -30,15 +30,18 @@ import {
   Redo2,
   Save,
   Search,
+  History,
+  Sparkles,
   SlidersHorizontal,
-  Sun,
   Undo2,
   Workflow,
   Shapes,
   MessageSquareHeart,
 } from "lucide-react";
+import { Bone, ChartLine, Images, Scissors, ListTree, Paintbrush, Palette, TreeDeciduous, Wind } from "lucide-react";
+import { PROJECT_EXTS, projectStem } from "./projectFile";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, type ImportedInfo } from "./api";
+import { api, ApiError, GPU_NOTICE, type GpuNotice, type ImportedInfo } from "./api";
 import { AboutDialog, ExportDialog, PrefsDialog, ShortcutsDialog } from "./components/Dialogs";
 import EngineDialog from "./components/EngineDialog";
 import FeedbackDialog from "./components/FeedbackDialog";
@@ -51,16 +54,28 @@ import Gallery from "./components/Gallery";
 import Graph, { type GraphApi } from "./components/Graph";
 import Inspector from "./components/Inspector";
 import Library from "./components/Library";
+import { MapsPanel, MaterialsPanel, materialsOf } from "./components/MaterialPanels";
+import CutoutPanel from "./components/CutoutPanel";
+import ScenePanel from "./components/ScenePanel";
 import { CommandPalette, MenuBar, Problems, StatusBar, type Command, type Menu, type MenuEntry } from "./components/Shell";
 import type { ImpostorView } from "./components/Viewport";
+import type { SeasonControl } from "./components/ViewportBar";
 import ViewportPanel from "./components/ViewportPanel";
+import Welcome from "./components/Welcome";
+import BonesPanel from "./components/BonesPanel";
+import { ConditionsPanel, GustsPanel, SceneWind } from "./components/WindPanels";
+import { conditionOf, windProfile } from "./components/windModel";
+import type { StemEvents, StemState } from "./components/viewportStems";
 import * as ops from "./docOps";
 import { t, type StringKey } from "./i18n";
 import { isTexturePack, packParams, toastPackApplied, uploadTexturePack } from "./texpack";
 import {
   FIXED_PANELS,
   PRESETS,
+  WORKSPACES,
+  WORKSPACE_LAYOUT,
   addPanel,
+  groupOf,
   isViewport,
   layoutFile,
   loadLayout,
@@ -71,17 +86,23 @@ import {
   setActive,
   type LayoutDoc,
   type LayoutNode,
+  type Workspace,
 } from "./layout";
 import { defaultViewport, getPrefs, pushRecent, setPrefs, usePrefs, type ViewportCfg } from "./prefs";
+import StemPanel from "./components/StemPanel";
+import { SUGGESTED, hasSeasons } from "./seasons";
+import { changeOf, drawnPath, drawnRow, ownerOf, removeStem, setChange, type EditRow, type StemInfo, type ToolMode } from "./stemEdit";
 import type { BuildInfo, Catalog, Issue, TreeDoc } from "./types";
 import { IconBtn, confirmBox, promptBox, toast } from "./ui";
 import { isImage, uploadTexture } from "./upload";
 import { setValidationLang } from "./validation";
 
 type Status = "idle" | "building" | "ready" | "error";
-type DialogName = "export" | "import" | "engines" | "feedback" | "prefs" | "shortcuts" | "about" | "palette" | "gallery-projects" | "gallery-templates";
+type DialogName = "export" | "import" | "engines" | "feedback" | "prefs" | "shortcuts" | "about" | "palette" | "welcome" | "gallery-projects" | "gallery-examples" | "gallery-templates";
 
 const MAX_VIEWPORTS = 6;
+/** the automatic draft is written this long after the last edit (ms) */
+const DRAFT_DELAY = 4000;
 const NO_ISSUES: Issue[] = [];
 const CLIP_KEY = "treegen.clip";
 /** half the size of a node as drawn (flow units, any zoom): a dropped node is centred on the pointer with it */
@@ -123,8 +144,14 @@ export default function App() {
   const [busyText, setBusyText] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
-  const [layout, setLayoutState] = useState<LayoutNode>(() => loadLayout(getPrefs().layout));
+  const [layout, setLayoutState] = useState<LayoutNode>(() => loadLayout(getPrefs().layouts[getPrefs().workspace], getPrefs().workspace));
   const [maximized, setMaximized] = useState<string | null>(null);
+  /** editing branches in the 3D view: the tool, the chosen stem, and the stems of the tree with the document they are from */
+  const [tool, setTool] = useState<ToolMode>("rules");
+  const [bone, setBone] = useState<number | null>(null);
+  const [stemPath, setStemPath] = useState<string | null>(null);
+  const [stemList, setStemList] = useState<{ stems: StemInfo[]; doc: TreeDoc | null }>({ stems: [], doc: null });
+  const [toolLeaves, setToolLeaves] = useState(false);
   const [clip, setClip] = useState<ops.Clip | null>(readClip);
   const [drag, setDrag] = useState<{ type: string; label: string } | null>(null);
   /** the dock layouts saved in the library folder (`<library>/layouts/*.json`), valid ones only */
@@ -141,8 +168,24 @@ export default function App() {
 
   const setLayout = useCallback((l: LayoutNode) => {
     setLayoutState(l);
-    setPrefs({ layout: l });
+    setPrefs((p) => ({ layouts: { ...p.layouts, [p.workspace]: l } }));
   }, []);
+  const workspace = prefs.workspace;
+  /** one more for every tree opened: the previews frame it */
+  const [opened, setOpened] = useState(0);
+  const setWorkspace = (w: Workspace) => {
+    if (w === getPrefs().workspace) return;
+    setMaximized(null);
+    if (w !== "model") setTool("rules");
+    setPrefs({ workspace: w });
+    setLayoutState(loadLayout(getPrefs().layouts[w], w));
+    const d = docRef.current;
+    if (w !== "materials" || !d) return;
+    // the maps and the properties are about a material: have one chosen
+    const mats = materialsOf(d);
+    const cut = mats.find((m) => m.params.alpha_mode === "mask"); // leaves first: they have a cutout to look at
+    if (mats.length && !mats.some((m) => selection.includes(m.id))) select([(cut ?? mats[0]).id]);
+  };
 
   // ---- look: theme, accent, density, language ---------------------------------------------------------------------
   useEffect(() => {
@@ -184,6 +227,10 @@ export default function App() {
     setSelection([]);
     setBuilds({});
     setErrors([]);
+    setTool("rules");
+    setStemPath(null);
+    setStemList({ stems: [], doc: null });
+    setOpened((n) => n + 1);
     const u = new URL(location.href);
     if (p) u.searchParams.set("project", p);
     else u.searchParams.delete("project");
@@ -207,6 +254,29 @@ export default function App() {
     };
   }, []);
 
+  // No graphics card to draw impostors with: the server already went back to the cores and saved it; say so once.
+  const gpuAsked = useRef(false);
+  useEffect(() => {
+    const onNotice = (e: Event) => {
+      if (gpuAsked.current) return;
+      gpuAsked.current = true;
+      const { kind, reason } = (e as CustomEvent<GpuNotice>).detail;
+      const L = getPrefs().lang;
+      void confirmBox({
+        title: t(L, kind === "missing" ? "gpuMissingTitle" : "gpuFailedTitle"),
+        message: `${t(L, kind === "missing" ? "gpuMissing" : "gpuFailed")} (${reason})`,
+        ok: t(L, "gpuOpenPrefs"),
+        cancel: t(L, "gpuUnderstood"), // closing with X or Esc is this one
+      }).then((open) => {
+        gpuAsked.current = false;
+        void api.gpuNoticeRead().catch(() => {});
+        if (open) setDialog("prefs");
+      });
+    };
+    window.addEventListener(GPU_NOTICE, onNotice);
+    return () => window.removeEventListener(GPU_NOTICE, onNotice);
+  }, []);
+
   useEffect(() => {
     (async () => {
       try {
@@ -225,6 +295,7 @@ export default function App() {
           }
         }
         load((await api.newDoc(pre.presets.includes("broadleaf") ? "broadleaf" : pre.presets[0])).doc, null);
+        if (getPrefs().welcome) setDialog("welcome");
       } catch (e) {
         setFatal(String(e));
       }
@@ -256,6 +327,21 @@ export default function App() {
     try {
       load((await api.newDoc(preset)).doc, null);
       setDialog(null);
+    } catch (e) {
+      toast(String((e as Error).message), "error");
+    }
+  };
+
+  /** Bring back the automatic draft (treegen/draft.py): the tree as it was a few seconds after the last edit. */
+  const recoverDraft = async () => {
+    if (!(await guard())) return;
+    try {
+      const d = await api.draft(true);
+      if (!d.exists || !d.doc) return toast(T("noDraft"), "info");
+      load(d.doc, d.path ?? null, !!d.example);
+      setDirty(true); // it was never saved
+      setDialog(null);
+      toast(d.name || T("unsaved"), "ok", { title: T("draftRecovered"), detail: d.path ?? undefined });
     } catch (e) {
       toast(String((e as Error).message), "error");
     }
@@ -402,6 +488,86 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, lodsKey, path]);
 
+  // ---- editing branches by hand (stemEdit.ts, viewportStems.ts) ------------------------------------------------------
+  const editing = tool !== "rules";
+  useEffect(() => {
+    if (!doc || !editing || stemList.doc === doc) return;
+    const ac = new AbortController();
+    const timer = window.setTimeout(
+      () =>
+        void api.stems(doc, path, ac.signal).then(
+          (r) => r.ok && r.stems && !ac.signal.aborted && setStemList({ stems: r.stems, doc }),
+          () => {}, // the build reports what is wrong with the document
+        ),
+      stemList.doc ? 80 : 0,
+    );
+    return () => {
+      window.clearTimeout(timer);
+      ac.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, path, editing]);
+  const rowsOf = (d: TreeDoc | null, node: string | undefined): EditRow[] => (d?.graph.nodes.find((n) => n.id === node)?.params.edits as EditRow[] | undefined) ?? [];
+  const takesEdits = (node: string | undefined) => {
+    const n = doc?.graph.nodes.find((x) => x.id === node);
+    return !!n && !!catalog && !!ops.specOf(catalog, n.type)?.params.some((p) => p.name === "edits");
+  };
+  const stem = stemPath ? stemList.stems.find((s) => s.path === stemPath) : undefined;
+  const editStem = (fn: (rows: EditRow[]) => EditRow[], key?: string) => {
+    if (!stem) return;
+    if (!takesEdits(stem.node)) return toast(T("stemFixed"), "info");
+    edit((d) => ops.setParam(d, stem.node, "edits", fn(rowsOf(d, stem.node))), key && `${stem.path}.${key}`);
+  };
+  const dropStem = () => {
+    if (!stem) return;
+    editStem((rows) => removeStem(rows, stem.path));
+    if (stem.drawn) setStemPath(null);
+  };
+  const bendOf = (d: TreeDoc | null) => (stem ? changeOf(rowsOf(d, stem.node), stem.path).bend : undefined);
+  const bend = bendOf(doc);
+  const builtBend = bendOf(stemList.doc);
+  const stemState = useMemo<StemState>(
+    () => ({ tool, stems: stemList.stems, stem: stemPath, bend, built: JSON.stringify(bend) === JSON.stringify(builtBend) ? bend : builtBend, leaves: toolLeaves }),
+    [tool, stemList, stemPath, bend, builtBend, toolLeaves],
+  );
+  const stemEvents: StemEvents = {
+    onPick: setStemPath,
+    onBend: (_, next) => editStem((rows) => setChange(rows, stemPath!, { bend: next })),
+    onDraw: (on, at, line) => {
+      if (!doc) return;
+      const node = ownerOf(stemList.stems, stemList.stems.findIndex((s) => s.path === on), doc.graph.nodes.filter((n) => takesEdits(n.id)), selection[0]);
+      if (!node) return toast(T("drawNoNode"), "error");
+      const row = drawnRow(rowsOf(doc, node), on, at, line);
+      if (!row) return;
+      edit((d) => ops.setParam(d, node, "edits", [...rowsOf(d, node), row]));
+      setStemPath(drawnPath(on, node, row));
+    },
+  };
+  const editTotal = doc ? doc.graph.nodes.reduce((sum, n) => sum + (Array.isArray(n.params.edits) ? n.params.edits.length : 0), 0) : 0;
+  const clearEdits = () => {
+    edit((d) => d.graph.nodes.filter((n) => Array.isArray(n.params.edits) && n.params.edits.length).reduce((acc, n) => ops.setParam(acc, n.id, "edits", []), d));
+    setStemPath(null);
+  };
+  const stemKeys = useRef({ editing, stem, dropStem });
+  stemKeys.current = { editing, stem, dropStem };
+  useEffect(() => {
+    // before the graph's own Delete, which would take the selected nodes away
+    const onKey = (e: KeyboardEvent) => {
+      const { editing, stem, dropStem } = stemKeys.current;
+      const el = e.target as HTMLElement | null;
+      if (!editing || el?.closest?.("input, textarea, select, [contenteditable=true], .react-flow, [role=dialog], [role=menu]")) return;
+      if (e.key === "Escape") {
+        if (stem) setStemPath(null);
+        else setTool("rules");
+      } else if (stem && (e.key === "Delete" || e.key === "Backspace")) dropStem();
+      else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
   // ---- impostor: baked by the server only while a preview shows it (a bake takes seconds) -------------------------
   // The server keeps each bake on disk: an edit only marks the shown impostor as stale, and "Bake impostor" in the
   // preview bakes again (a tree with no bake yet is baked once).
@@ -451,7 +617,7 @@ export default function App() {
       p = await askSaveTree({
         title: own ? T("saveAs") : T("saveTree"),
         doc: d,
-        name: own ? own.split("/").pop()!.replace(/\.treegen\.json$/i, "") : slug,
+        name: own ? projectStem(own.split("/").pop()!) : slug,
         own: own ? (isAbsPath(own) ? own : joinDir(appRoot, own)) : null,
         otherDir: own ? (isAbsPath(own) ? dirName(own) : dirName(own) ? joinDir(appRoot, dirName(own)) : appRoot) : "",
       });
@@ -469,12 +635,13 @@ export default function App() {
           setDoc(r.doc);
         }
         setDirty(false);
+        void api.clearDraft().catch(() => {});
       }
       const u = new URL(location.href);
       u.searchParams.set("project", r.path);
       history.replaceState(null, "", u);
       pushRecent(r.path);
-      if (!quiet) toast(`${T("saved")}: ${r.path}${r.copied?.length ? ` (${r.copied.length} ${T("texturesCopied")})` : ""}`, "ok");
+      if (!quiet) toast(`${d.name}${r.copied?.length ? ` (${r.copied.length} ${T("texturesCopied")})` : ""}`, "ok", { title: T("saved"), detail: r.path });
       invalidateFiles();
     } catch (e) {
       const err = e as ApiError;
@@ -492,6 +659,13 @@ export default function App() {
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, dirty, path, example, prefs.autosave]);
+
+  // draft: every unsaved change is kept apart from the project, so a crash or a closed window loses a few seconds at most
+  useEffect(() => {
+    if (!dirty || !doc) return;
+    const timer = window.setTimeout(() => void api.saveDraft(doc, path, example).catch(() => {}), DRAFT_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [doc, dirty, path, example]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -616,6 +790,13 @@ export default function App() {
     setPrefs((p) => ({ viewports: { ...p.viewports, [id]: { ...(last ? (p.viewports[last] ?? defaultViewport()) : defaultViewport()) } } }));
     showPanel(id);
   };
+  const resetLayout = () => {
+    setMaximized(null);
+    setLayout(WORKSPACE_LAYOUT[workspace]());
+  };
+  /** the settings of every preview at once (the wind workspace) */
+  const patchViews = (patch: Partial<ViewportCfg>) =>
+    setPrefs((p) => ({ viewports: { ...p.viewports, ...Object.fromEntries(viewports.map((v) => [v, { ...(p.viewports[v] ?? defaultViewport()), ...patch }])) } }));
   const applyPreset = (name: string) => {
     setMaximized(null);
     if (name === "quad") {
@@ -778,7 +959,7 @@ export default function App() {
   // ---- commands (menus, palette, shortcuts) ------------------------------------------------------------------------
   const toggleTheme = () => setPrefs({ theme: document.documentElement.dataset.theme === "light" ? "dark" : "light" });
   const copyCli = () => {
-    const cmd = `askrgarden-cli export "${path ?? "<project>.treegen.json"}" -f ${(doc?.export?.default_format as string) ?? "glb"} -o exports`;
+    const cmd = `askrgarden-cli export "${path ?? "<project>.askrgarden"}" -f ${(doc?.export?.default_format as string) ?? "glb"} -o exports`;
     navigator.clipboard?.writeText(cmd).then(
       () => toast(`${T("copied")}: ${cmd}`, "ok"),
       () => toast(cmd, "info"),
@@ -794,10 +975,12 @@ export default function App() {
       label: T("openFromComputer") + "…",
       shortcut: "Ctrl+Shift+O",
       run: async () => {
-        const p = await pickPath({ mode: "open", native: true, title: T("openFromComputer"), ext: ".treegen.json" });
+        const p = await pickPath({ mode: "open", native: true, title: T("openFromComputer"), ext: PROJECT_EXTS });
         if (p) void openProject(p);
       },
     },
+    welcome: { id: "welcome", group: G.file, label: T("welcomeTitle") + "…", icon: <Sparkles size={14} />, run: () => setDialog("welcome") },
+    recoverDraft: { id: "recoverDraft", group: G.file, label: T("recoverDraft"), icon: <History size={14} />, run: () => void recoverDraft() },
     importFile: {
       id: "importFile",
       group: G.file,
@@ -827,7 +1010,7 @@ export default function App() {
       run: () => edit((d) => ({ ...d, seed: Math.floor(Math.random() * 1e6) })),
     },
     addViewport: { id: "addViewport", group: G.view, label: T("addViewport"), icon: <Box size={14} />, run: addViewport },
-    resetLayout: { id: "resetLayout", group: G.view, label: T("resetLayout"), run: () => applyPreset("default") },
+    resetLayout: { id: "resetLayout", group: G.view, label: T("resetLayout"), run: resetLayout },
     saveLayout: { id: "saveLayout", group: T("layout"), label: T("saveLayoutAs") + "…", run: () => void saveLayoutAs() },
     importLayout: { id: "importLayout", group: T("layout"), label: T("importLayout") + "…", run: importLayout },
     exportLayout: { id: "exportLayout", group: T("layout"), label: T("exportLayout"), run: exportLayout },
@@ -849,12 +1032,22 @@ export default function App() {
     checked: panels.includes(p),
     run: () => togglePanel(p),
   }));
+  const workspaceCmds: Command[] = WORKSPACES.map((w, i) => ({
+    id: `workspace:${w}`,
+    group: T("workspace"),
+    label: T(`ws_${w}` as StringKey),
+    shortcut: String(i + 1),
+    checked: w === workspace,
+    run: () => setWorkspace(w),
+  }));
+  const previous = prefs.layout ? loadLayout(prefs.layout, "model") : null;
   const layoutCmds: Command[] = Object.keys(PRESETS).map((name) => ({
     id: `layout:${name}`,
     group: T("layout"),
     label: T(`layout_${name}` as StringKey),
     run: () => applyPreset(name),
   }));
+  if (previous) layoutCmds.push({ id: "layout:previous", group: T("layout"), label: T("layoutPrevious"), run: () => setLayout(previous) });
   const userLayoutCmds: Command[] = savedLayouts.map((l) => ({
     id: `layout:user:${l.name}`,
     group: T("layout"),
@@ -874,16 +1067,18 @@ export default function App() {
     run: () => void deleteLayout(l.name),
   }));
   const recentCmds: Command[] = prefs.recent.map((p) => ({ id: `recent:${p}`, group: T("openRecent"), label: p, run: () => openProject(p), menuOnly: true }));
-  const commands: Command[] = [...Object.values(c), ...panelCmds, ...layoutCmds, ...userLayoutCmds, ...renameLayoutCmds, ...deleteLayoutCmds, ...recentCmds];
+  const commands: Command[] = [...Object.values(c), ...workspaceCmds, ...panelCmds, ...layoutCmds, ...userLayoutCmds, ...renameLayoutCmds, ...deleteLayoutCmds, ...recentCmds];
   const menus: Menu[] = [
     {
       id: "file",
       label: G.file,
       items: [
+        c.welcome,
         c.new,
         c.open,
         c.openFile,
         { label: T("openRecent"), items: recentCmds as MenuEntry[] },
+        c.recoverDraft,
         "sep",
         c.importFile,
         "sep",
@@ -902,6 +1097,8 @@ export default function App() {
       id: "view",
       label: G.view,
       items: [
+        ...workspaceCmds,
+        "sep",
         { label: T("panels"), items: panelCmds },
         c.addViewport,
         {
@@ -935,11 +1132,11 @@ export default function App() {
     { id: "help", label: G.help, items: [c.palette, c.shortcuts, "sep", c.feedback, "sep", c.about] },
   ];
 
-  const live = useRef({ c, dialog });
-  live.current = { c, dialog };
+  const live = useRef({ c, dialog, workspaceCmds });
+  live.current = { c, dialog, workspaceCmds };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const { c, dialog } = live.current;
+      const { c, dialog, workspaceCmds } = live.current;
       const el = e.target as HTMLElement | null;
       const typing = !!el?.closest?.("input, textarea, select, [contenteditable=true]");
       const mod = e.ctrlKey || e.metaKey;
@@ -968,6 +1165,7 @@ export default function App() {
       }
       if (mod && k === "v") return run(c.paste);
       if (mod || e.altKey) return;
+      if (k >= "1" && k <= String(workspaceCmds.length)) return run(workspaceCmds[+k - 1]);
       if (k === "f") return run(c.fitView);
       if (k === "l") return run(c.autoLayout);
       if (k === "r") return run(c.rerollSeed);
@@ -997,6 +1195,11 @@ export default function App() {
       layout,
       panels,
       prefs,
+      workspace,
+      tool,
+      stem: stemPath,
+      stems: stemList.stems,
+      view: (id: string, patch: Partial<ViewportCfg>) => setPrefs((p) => ({ viewports: { ...p.viewports, [id]: { ...(p.viewports[id] ?? defaultViewport()), ...patch } } })),
       run: (id: string) => commands.find((x) => x.id === id)?.run(),
     };
   });
@@ -1013,12 +1216,47 @@ export default function App() {
 
   const out = doc.graph.nodes.find((n) => n.type === "tree_output");
   const lodCount = Array.isArray(out?.params.lods) ? (out!.params.lods as number[]).length : 1;
+  const wind = windProfile(out?.params);
+  const leafMats = materialsOf(doc).filter((n) => n.params.alpha_mode === "mask" || hasSeasons(n.params.seasons));
+  const seasonal = leafMats.filter((n) => hasSeasons(n.params.seasons));
+  const season: SeasonControl = {
+    value: typeof out?.params.season === "string" ? out.params.season : "none",
+    ready: seasonal.length > 0,
+    onPick: (s) => out && edit((d) => ops.setParam(d, out.id, "season", s), `${out.id}.season`),
+    onEdit: leafMats.length
+      ? () => {
+          if (!seasonal.length) edit((d) => leafMats.reduce((acc, n) => ops.setParam(acc, n.id, "seasons", structuredClone(SUGGESTED)), d));
+          else {
+            select([seasonal[0].id]);
+            window.setTimeout(() => document.querySelector('[data-param="seasons"]')?.scrollIntoView({ block: "center" }), 80);
+          }
+        }
+      : undefined,
+  };
+  const height = Math.max(0, ...(info?.skeleton ?? []).flatMap((x) => x.points.map((q) => q[1])));
+  const mainView = cfgOf(viewports[0] ?? "viewport:1");
+  const condition = conditionOf(mainView.windStrength, mainView.windGust);
   const warnings = info?.warnings ?? NO_ISSUES;
   const building = status === "building";
   const working = building || baking || !!busyText;
 
+  const bones = info?.metadata?.bones;
+  const boning = !!layout && groupOf(layout, "bones")?.active === "bones";
+  const windNote = mainView.wind ? (condition ? T(`wind_${condition}` as StringKey) : `${T("vpWind")} ${Math.round(mainView.windStrength * 100)}%`) : T("windOff");
+
+  const ICONS: Record<string, ReactNode> = {
+    scene: <ListTree size={13} />,
+    materials: <Palette size={13} />,
+    maps: <Images size={13} />,
+    cutout: <Scissors size={13} />,
+    conditions: <Wind size={13} />,
+    gusts: <ChartLine size={13} />,
+    bones: <Bone size={13} />,
+  };
   const icon = (panel: string): ReactNode =>
-    isViewport(panel) ? (
+    ICONS[panel] ? (
+      ICONS[panel]
+    ) : isViewport(panel) ? (
       <Box size={13} />
     ) : panel === "graph" ? (
       <Workflow size={13} />
@@ -1032,6 +1270,54 @@ export default function App() {
 
   const render = (panel: string): ReactNode => {
     if (panel === "library") return <Library catalog={catalog} lang={lang} onAdd={(type) => addNode(type)} />;
+    if (panel === "scene") return <ScenePanel doc={doc} catalog={catalog} lang={lang} selection={selection} onSelect={select} />;
+    if (panel === "materials") {
+      return <MaterialsPanel season={season} doc={doc} catalog={catalog} lang={lang} project={path} selection={selection} onSelect={select} onAdd={() => addNode("pbr_material")} used={info?.materials} />;
+    }
+    if (panel === "maps") {
+      const mats = materialsOf(doc);
+      return (
+        <MapsPanel
+          node={mats.find((m) => selection.includes(m.id)) ?? mats[0]}
+          catalog={catalog}
+          lang={lang}
+          project={path}
+          used={info?.materials}
+          onParam={(id, name, value) => edit((d) => ops.setParam(d, id, name, value))}
+        />
+      );
+    }
+    if (panel === "cutout") {
+      const mats = materialsOf(doc);
+      return (
+        <CutoutPanel
+          doc={doc}
+          node={mats.find((m) => selection.includes(m.id)) ?? mats[0]}
+          lang={lang}
+          project={path}
+          used={info?.materials}
+          onParam={(id, name, value) => edit((d) => ops.setParam(d, id, name, value))}
+        />
+      );
+    }
+    if (panel === "conditions") {
+      return (
+        <ConditionsPanel
+          cfg={mainView}
+          lang={lang}
+          height={height}
+          onCfg={patchViews}
+          onProfile={(p) => out && edit((d) => Object.entries(p).reduce((acc, [k, v]) => ops.setParam(acc, out.id, k, v), d))}
+        />
+      );
+    }
+    if (panel === "bones") {
+      const spec = ops.specOf(catalog, "tree_output");
+      return out && spec ? (
+        <BonesPanel node={out} spec={spec} bones={bones} picked={bone} lang={lang} project={path} onPick={setBone} onParam={(id, name, value) => edit((d) => ops.setParam(d, id, name, value), `${id}.${name}`)} />
+      ) : null;
+    }
+    if (panel === "gusts") return <GustsPanel cfg={mainView} lang={lang} view={viewports[0] ?? "viewport:1"} />;
     if (panel === "graph") {
       return (
         <ReactFlowProvider>
@@ -1042,6 +1328,7 @@ export default function App() {
             errors={errors}
             warnings={warnings}
             project={path}
+            used={info?.materials}
             busy={building}
             prefs={prefs.graph}
             selection={selection}
@@ -1082,7 +1369,31 @@ export default function App() {
           selection={selection}
           project={path}
           errors={errors}
-          onParam={(id, name, value) => edit((d) => ops.setParam(d, id, name, value), `${id}.${name}`)}
+          info={info}
+          onDoc={(patch, key) => edit((d) => ({ ...d, ...patch }), key)}
+          onReroll={c.rerollSeed.run}
+          stem={
+            editing ? (
+              <StemPanel
+                lang={lang}
+                stem={stem}
+                rows={stem && takesEdits(stem.node) ? rowsOf(doc, stem.node) : null}
+                label={stem && ops.specOf(catalog, doc.graph.nodes.find((n) => n.id === stem.node)?.type ?? "")?.label}
+                total={editTotal}
+                onChange={(patch, k) => stem && editStem((rows) => setChange(rows, stem.path, patch), k)}
+                onRemove={dropStem}
+                onClear={clearEdits}
+                onNode={(id) => select([id])}
+              />
+            ) : undefined
+          }
+          wind={workspace === "wind" ? <SceneWind cfg={mainView} lang={lang} onCfg={patchViews} /> : undefined}
+          onParam={(id, name, value, ownStep) => edit((d) => ops.setParam(d, id, name, value), ownStep ? undefined : `${id}.${name}`)}
+          lods={{
+            shown: mainView.lod,
+            triangles: Object.fromEntries(Object.entries(builds).map(([k, b]) => [k, b?.stats?.lods?.[0]?.triangles])),
+            onShow: (lod) => patchViews({ lod }),
+          }}
           onParams={(id, patch) => edit((d) => Object.entries(patch).reduce((acc, [k, v]) => ops.setParam(acc, id, k, v), d))}
           onDelete={removeNodes}
           onDuplicate={duplicate}
@@ -1107,6 +1418,21 @@ export default function App() {
           lodCount={lodCount}
           lang={lang}
           name={doc.name}
+          edit={stemState}
+          editEvents={stemEvents}
+          onTool={(next) => {
+            setTool(next);
+            // the lines and handles are those of the full tree
+            if (next !== "rules" && cfg.lod !== 0) setPrefs((p) => ({ viewports: { ...p.viewports, [panel]: { ...(p.viewports[panel] ?? defaultViewport()), lod: 0 } } }));
+          }}
+          season={season}
+          onLeaves={setToolLeaves}
+          treeKey={String(opened)}
+          wind={wind}
+          bones={boning ? bones : undefined}
+          bone={bone}
+          fileLight={doc.source?.spm?.light}
+          note={workspace === "wind" ? `${windNote}${bones ? ` · ${bones.length} ${T(bones.length === 1 ? "bonesOne" : "bonesMany")}` : ""}` : undefined}
         />
       );
     }
@@ -1138,66 +1464,53 @@ export default function App() {
             <img className="brand-word" src="/brand/askrgarden-wordmark.png" alt="AskrGarden" draggable={false} />
           </span>
           <MenuBar menus={menus} />
-          <span className="tb-sep" />
+          <div className="ws-switch" role="tablist" aria-label={T("workspace")}>
+            {WORKSPACES.map((w) => (
+              <button
+                key={w}
+                type="button"
+                role="tab"
+                aria-selected={w === workspace}
+                className={w === workspace ? "on" : ""}
+                title={T(`ws_${w}` as StringKey)}
+                data-workspace={w}
+                onClick={() => setWorkspace(w)}
+              >
+                {w === "model" ? <TreeDeciduous size={15} /> : w === "materials" ? <Paintbrush size={15} /> : <Wind size={15} />}
+                <span>{T(`ws_${w}` as StringKey)}</span>
+              </button>
+            ))}
+          </div>
           <IconBtn label={T("undo")} shortcut="Ctrl+Z" disabled={!past.current.length} onClick={undo} data-tb="undo">
-            <Undo2 size={15} />
+            <Undo2 size={16} />
           </IconBtn>
           <IconBtn label={T("redo")} shortcut="Ctrl+Y" disabled={!future.current.length} onClick={redo} data-tb="redo">
-            <Redo2 size={15} />
-          </IconBtn>
-          <IconBtn label={T("openProject")} shortcut="Ctrl+O" onClick={c.open.run} data-tb="open">
-            <FolderOpen size={15} />
+            <Redo2 size={16} />
           </IconBtn>
           <IconBtn label={T("save")} shortcut="Ctrl+S" onClick={() => save(false)} data-tb="save">
-            <Save size={15} />
+            <Save size={16} />
           </IconBtn>
           <span className="tb-doc">
             <input
               className="docname"
               value={doc.name}
-              aria-label="name"
+              size={Math.max(6, Math.min(doc.name.length + 1, 34))}
+              aria-label={T("treeName")}
               onChange={(e) => {
                 const v = e.target.value;
                 edit((d) => ({ ...d, name: v }), "name");
               }}
             />
             <span className={`path${dirty ? " dirty" : ""}`} title={path ?? ""} data-dirty={dirty || undefined}>
-              {path ? path.replace(/\\/g, "/").split("/").slice(-2).join("/") : T("unsaved")}
-              {example ? ` (${T("exampleTag")})` : ""}
-              {dirty ? " •" : ""}
+              {example ? T("exampleTag") : dirty ? T("stateDirty") : path ? T("stateSaved") : T("unsaved")}
             </span>
           </span>
-          <label className="seed" title={T("seed")}>
-            <span className="seed-label">{T("seed")}</span>
-            <input
-              type="number"
-              value={doc.seed}
-              onChange={(e) => {
-                const v = Math.max(0, Math.floor(+e.target.value || 0));
-                edit((d) => ({ ...d, seed: v }), "seed");
-              }}
-            />
-            <IconBtn label={T("reroll")} shortcut="R" onClick={c.rerollSeed.run} data-tb="reroll">
-              <Dices size={15} />
-            </IconBtn>
-          </label>
-          <button
-            type="button"
-            className="tb-search"
-            onClick={() => setDialog("palette")}
-            data-tb="palette"
-            title={`${T("commandPalette")} (Ctrl+K)`}
-          >
-            <Search size={13} />
-            <span>{T("commandPalette")}</span>
-            <kbd>Ctrl+K</kbd>
-          </button>
-          <IconBtn label={T("toggleTheme")} onClick={toggleTheme} data-tb="theme">
-            {document.documentElement.dataset.theme === "light" ? <Moon size={15} /> : <Sun size={15} />}
+          <IconBtn label={T("commandPalette")} shortcut="Ctrl+K" onClick={() => setDialog("palette")} data-tb="palette">
+            <Search size={16} />
           </IconBtn>
-          <button type="button" className="lang ghost" onClick={c.lang.run} data-tb="lang">
-            {lang === "pt" ? "EN" : "PT"}
-          </button>
+          <IconBtn label={T("preferences")} shortcut="Ctrl+," onClick={() => setDialog("prefs")} data-tb="prefs">
+            <SlidersHorizontal size={16} />
+          </IconBtn>
           <button type="button" className="primary tb-export" onClick={() => setDialog("export")} data-tb="export" title={T("export")}>
             <Download size={14} />
             <span>{T("export")}</span>
@@ -1240,7 +1553,8 @@ export default function App() {
       </DragOverlay>
 
       <Gallery
-        open={dialog === "gallery-projects" || dialog === "gallery-templates"}
+        open={!!dialog?.startsWith("gallery-")}
+        examples={dialog === "gallery-examples"}
         tab={dialog === "gallery-templates" ? "templates" : "projects"}
         lang={lang}
         current={path}
@@ -1249,6 +1563,20 @@ export default function App() {
         onNew={newProject}
         onBrowse={() => void c.openFile.run()}
       />
+      <Welcome
+        open={dialog === "welcome"}
+        lang={lang}
+        onClose={() => setDialog((d) => (d === "welcome" ? null : d))}
+        onNew={() => void newProject("broadleaf")}
+        onOpenFile={() => void c.openFile.run()}
+        onOpen={(p) => void openProject(p)}
+        onImport={() => setDialog("import")}
+        onRecover={() => void recoverDraft()}
+        onPreset={(p) => void newProject(p)}
+        onTemplates={() => setDialog("gallery-templates")}
+        onProjects={() => setDialog("gallery-projects")}
+        onExamples={() => setDialog("gallery-examples")}
+      />
       <ImportDialog open={dialog === "import"} lang={lang} onClose={() => setDialog(null)} onOpen={(p) => void openProject(p)} />
       <ExportDialog open={dialog === "export"} doc={doc} path={path} library={server.library} lang={lang} onClose={() => setDialog(null)} onBusy={setBusyText} />
       <EngineDialog open={dialog === "engines"} library={server.library} lang={lang} onClose={() => setDialog(null)} />
@@ -1256,7 +1584,7 @@ export default function App() {
         open={dialog === "prefs"}
         lang={lang}
         onClose={() => setDialog(null)}
-        onResetLayout={() => applyPreset("default")}
+        onResetLayout={resetLayout}
         onLibrary={(library) => setServer((x) => ({ ...x, library }))}
       />
       <ShortcutsDialog open={dialog === "shortcuts"} lang={lang} onClose={() => setDialog(null)} commands={commands} />

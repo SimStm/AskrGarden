@@ -7,7 +7,7 @@
 ![The gallery, with folders on the left and a thumbnail of every tree](/images/gallery.png)
 
 - **Left:** the folder tree of your library (all projects, recent, and **Examples**, the trees that ship with the
-  program), each folder with its count, and **Open from the computer** for any `.treegen.json` elsewhere.
+  program), each folder with its count, and **Open from the computer** for any `.askrgarden` elsewhere.
 - **Right:** a card per tree with its thumbnail, name, species and folder. Grid or list, thumbnail size, sort by
   name, date or folder, and a search box.
 - **A card's menu:** rename, duplicate, move to another folder, delete. Deleted trees go to `.trash` in the
@@ -22,7 +22,7 @@ copied along.
 The **Templates** tab starts a new tree from a preset, grouped by category, each with its own thumbnail. From the
 command line, `askrgarden-cli new <file> --preset <id>` does the same.
 
-![The five base presets: broadleaf, conifer, birch, bush, colonized](/images/renders/presets.png)
+![The five base trees, as they ship in Examples with textures: broadleaf, conifer, birch, bush, colonized](/images/renders/presets.png)
 
 | Preset | What it is | LOD0 triangles |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ command line, `askrgarden-cli new <file> --preset <id>` does the same.
 
 ## The species library {#species}
 
-41 more trees, palms and shrubs, from a 1 m boxwood ball to a 75 m sequoia (3k to 100k triangles at LOD0). Each is
+41 more trees, palms and shrubs, from a 1 m boxwood ball to a 75 m sequoia (5k to 100k triangles at LOD0). Each is
 built only from the same nodes you can edit, sized from botanical references. As templates they come with plain
 colours; `samples/library/<category>/` holds the same trees with PBR bark and leaf textures, which you open from
 **Examples** in the gallery.
@@ -49,6 +49,16 @@ colours; `samples/library/<category>/` holds the same trees with PBR bark and le
 | Swamp and dead | `bald_cypress`, `mangrove`, `dead_snag` |
 | Shrubs and topiary | `round_boxwood_ball`, `square_hedge_block`, `cone_topiary`, `spiral_or_cloud_topiary`, `wild_bush`, `bamboo_clump` |
 | Exotic shapes | `dragon_tree`, `banana_plant`, `joshua_tree` |
+
+### Leaves are whole twigs {#twigs}
+
+One card per leaf would need far too many triangles. In the textured trees each card shows a small **twig**: a stalk
+with ten to twenty leaves. The picture holds four different twigs, and every card takes one of them. The mesh is cut close to
+the leaves, so little empty picture is drawn. To do the same in your own tree:
+
+1. In the leaf **PBR material**, choose a picture with four twigs and set the atlas to four cells.
+2. In **Leaves**, give the four variants the same weight and make the size that of a twig (0.5 to 1 m on a large tree).
+3. Lower the count: a twig stands for many leaves.
 
 ### Learn from a species {#learn}
 
@@ -68,8 +78,7 @@ Each species is a good lesson in one idea. Open it and look at its graph:
 
 Some shapes are approximations, because a node they would need does not exist yet:
 
-- **Araucaria** reads as a tufted crown on a bare pole more than a flat-topped candelabra.
-- **Kapok buttresses** are a tall conical flare; plank-like fins need a non-round trunk.
+- **Kapok buttresses** are ridges of the root flare, softer than the real planks.
 - **Mangrove prop roots**, **bald cypress knees** and some **strangler fig** aerial roots are approximate.
 - The **cloud topiary** is stacked pads, not a spiral.
-- The **weeping willow** is heavy (about 100k triangles) and topiaries take several seconds to build.
+- The **bamboo clump** and the **oak** are heavy (90k to 100k triangles) and topiaries take several seconds to build.

@@ -47,7 +47,6 @@ func _process(delta: float) -> void:
 # The plugin normally creates the globals in the project settings. If they are missing (plugin not enabled), add them
 # at runtime; shaders that were compiled before that need a reload.
 func _ensure_globals() -> void:
-	var existing := RenderingServer.global_shader_parameter_get_list()
 	var wanted := {
 		"askr_wind_dir": [RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2(1.0, 0.0)],
 		"askr_wind_strength": [RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.5],
@@ -58,5 +57,5 @@ func _ensure_globals() -> void:
 		"askr_fade_end": [RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 120.0],
 	}
 	for key in wanted:
-		if not existing.has(StringName(key)):
+		if not ProjectSettings.has_setting("shader_globals/" + String(key)):  # the server only lists them in the editor
 			RenderingServer.global_shader_parameter_add(key, wanted[key][0], wanted[key][1])

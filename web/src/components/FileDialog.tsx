@@ -40,7 +40,7 @@ export type PickOptions = {
   dir?: string;
   /** suggested file name (save) */
   name?: string;
-  /** file extension to list and to enforce on save, for example ".treegen.json" */
+  /** file extensions to list, for example ".askrgarden,.treegen.json"; a saved name with none of them gets the first */
   ext?: string;
   /** try the system's own file dialog first (POST /api/pick); falls back to the editor's dialog when it is not available */
   native?: boolean;
@@ -156,7 +156,8 @@ function FileDialog({ pick }: { pick: Pick }) {
     if (pick.mode === "open") {
       return done(isAbsPath(n) ? n.replace(/\\/g, "/") : joinDir(data.dir, n));
     }
-    if (ext && !n.toLowerCase().endsWith(ext)) n += ext;
+    const exts = ext.toLowerCase().split(",").filter(Boolean);
+    if (exts.length && !exts.some((e) => n.toLowerCase().endsWith(e))) n += exts[0];
     if (isAbsPath(n)) return done(n.replace(/\\/g, "/")); // a full path typed in the name box
     n = n.replace(/[\\/:*?"<>|]/g, "_");
     if (!data.missing && data.files.some((f) => f.name.toLowerCase() === n.toLowerCase())) {

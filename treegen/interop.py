@@ -47,6 +47,7 @@ OUTPUT_LIMIT = 200_000  # characters of a child's output kept in answers
 # Forge apps known by name, so they are found before they ever ran on this computer. ``packages``: the Python package
 # of a source checkout (its ``python -m`` name); ``aliases``: other folder names of a checkout.
 KNOWN_APPS: dict[str, dict] = {
+    "ymirland": {"name": "YmirLand", "packages": ["ymirland"], "aliases": []},
     "askrgarden": {"name": "AskrGarden", "packages": ["treegen"], "aliases": ["TreeGenerator", "tree-generator"]},
     "pbrokkr": {"name": "PBrokkR", "packages": ["pbrgen"], "aliases": ["PBRGenerator", "pbr-generator"]},
 }

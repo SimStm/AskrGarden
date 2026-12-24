@@ -36,8 +36,8 @@ O `SHA256SUMS.txt` ao lado serve para conferir se o download veio inteiro.
 
 ```powershell
 .\askrgarden-cli.exe --version
-.\askrgarden-cli.exe new D:\Arvores\carvalho.treegen.json --preset broadleaf
-.\askrgarden-cli.exe export D:\Arvores\carvalho.treegen.json -f glb,fbx -o D:\Arvores\carvalho
+.\askrgarden-cli.exe new D:\Arvores\carvalho.askrgarden --preset broadleaf
+.\askrgarden-cli.exe export D:\Arvores\carvalho.askrgarden -f glb,fbx -o D:\Arvores\carvalho
 ```
 
 Os exemplos, o editor e os pacotes de engine vão dentro da pasta (`_internal`). Suas árvores, exportações e
@@ -86,6 +86,6 @@ quando todos passam marca a versão e publica os instaladores e os zips com as n
 
 ## O que ainda falta {#not-yet}
 
-Sem assinatura de código, sem aviso de atualização, sem associação de arquivos, e sem
+Sem assinatura de código, sem aviso de atualização, sem associação de arquivos no macOS e no Linux, e sem
 pacote para Linux (`.deb`, AppImage). Os builds de Linux e macOS são testados pelo workflow de release, mas ainda não
 foram abertos numa área de trabalho.

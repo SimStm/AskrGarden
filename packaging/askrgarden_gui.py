@@ -1,6 +1,11 @@
 """PyInstaller entry point of `askrgarden` (the editor window): see treegen/desktop.py."""
 import sys
 
-from treegen.desktop import gui_main
+from treegen.frames import FLAG, worker
+
+if sys.argv[1:2] == [FLAG]:  # a helper process of the impostor bake
+    sys.exit(worker(sys.argv[2:]))
+
+from treegen.desktop import gui_main  # noqa: E402
 
 sys.exit(gui_main())

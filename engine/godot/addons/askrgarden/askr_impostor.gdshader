@@ -13,7 +13,7 @@
 //   - `strips` (8, 4, 2, 1) merges neighbouring rows: a merged strip spans its whole group, the others collapse.
 // Card vertex data (treegen/impostor.py Impostor.card_mesh): UV (TEXCOORD_0) = atlas cell (0,0) with v nudged 1/64 of
 // a strip row into its strip: row = floor(v * grid * 8), a strip's top edge when fract(v * grid * 8) < 0.5.
-// UV2 (TEXCOORD_1) = card-local (u, v from the top); u < 0.5 is the left edge.
+// u * grid < 0.5 is the left edge. The GLB gives the card no second UV set.
 //
 // Everything is computed in MODEL space (the tree's own axes, +Y up), as in the editor, so the tree object may be
 // rotated, scaled (uniformly) or instanced.
@@ -173,7 +173,7 @@ void vertex() {
 	lo = clamp(lo, 0.0, 1.0);
 	hi = clamp(hi, 0.0, 1.0);
 
-	float u = UV2.x < 0.5 ? lo : hi;
+	float u = UV.x * G < 0.5 ? lo : hi;
 	float v = is_top ? vt : (idx == 0 ? vb : vt);
 	vec3 p = centre + (right * (2.0 * u - 1.0) + up2 * (1.0 - 2.0 * v)) * radius * card_margin;
 	VERTEX = p;

@@ -8,7 +8,7 @@ o que um node gerou para o próximo. O node **Saída da árvore** no fim é o qu
 | Família | Nodes | Função |
 | --- | --- | --- |
 | Geradores | [Tronco](../reference/nodes#trunk), [Galhos](../reference/nodes#branches), [Colonização do espaço](../reference/nodes#space_colonization), [Volume](../reference/nodes#volume_shape) | criam caules |
-| Modificadores | [Curvar](../reference/nodes#bend), [Podar](../reference/nodes#prune), [Regra do raio](../reference/nodes#radius_rule), [Ondular](../reference/nodes#wobble) | alteram caules que já existem |
+| Modificadores | [Curvar](../reference/nodes#bend), [Podar](../reference/nodes#prune), [Regra do raio](../reference/nodes#radius_rule), [Ondular](../reference/nodes#wobble), [Idade](../reference/nodes#age) | alteram caules que já existem |
 | Folhagem | [Folhas](../reference/nodes#leaves) | colocam cartões de folha nos caules |
 | Malhas | [Malha da casca](../reference/nodes#bark_mesher), [Malha das folhas](../reference/nodes#leaf_mesher), [Malha importada](../reference/nodes#mesh_input) | transformam caules e folhas em triângulos, ou trazem um arquivo de malha |
 | Materiais | [Material PBR](../reference/nodes#pbr_material) | texturas e cores |
@@ -76,7 +76,7 @@ uma curva de `length_of_parent` ao longo do pai; "os galhos nascem inclinados e 
 
 ## Sementes e novos sorteios {#seeds}
 
-O projeto tem uma **semente** (barra de título). Cada node tira seus números aleatórios de uma sequência própria,
+O projeto tem uma **semente** (**Propriedades → Árvore**). Cada node tira seus números aleatórios de uma sequência própria,
 feita a partir da semente e do id do node. Duas consequências:
 
 - Mudar a semente do projeto dá uma árvore irmã: mesmo jeito, detalhes diferentes.

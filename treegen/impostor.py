@@ -6,26 +6,30 @@ knowledge/research/impostors-kvyverse.md (grid points on cell corners, capture s
 Nearest-seed fill: Rong & Tan, "Jump flooding in GPU with applications to Voronoi diagram and distance transform"
 (I3D 2006), run here on the CPU with numpy.
 
-Everything is deterministic: fixed view directions, fixed 2x2 supersampling, no random jitter.
+Everything is deterministic: fixed view directions, fixed 2x2 supersampling, no random jitter. A graphics card, when
+there is one (``gpu``), draws the same frames but rounds edges its own way.
 """
 
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field, replace
+from types import SimpleNamespace
 
 import numpy as np
 
-from . import imageio
+from . import frames, gpu, imageio
 from .material import Material, TextureRef
 from .mesh import Mesh
+from .textures import decoded
 
 UP = np.array([0.0, 1.0, 0.0])
 ROWS = 8
 STEPS = 32
 SUPERSAMPLE = 2
 ALPHA_EDGE = 0.3
-MAX_FRAGMENTS = 6_000_000  # candidate pixels per rasteriser batch (memory bound)
+MAX_FRAGMENTS = 1_000_000  # candidate pixels per rasteriser batch (memory bound; small blocks also stay in the cache)
 
 
 # ---- grid ----------------------------------------------------------------------------------------------------------
@@ -77,7 +81,7 @@ def frame_axes(d: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 @dataclass
 class _Tex:
-    img: np.ndarray  # (h, w, c) float 0-1
+    img: np.ndarray  # (h, w, c): bytes when the file has 8 bits (a quarter of the memory), else float 0-1
     repeat: bool
 
     def sample(self, uv: np.ndarray) -> np.ndarray:
@@ -87,15 +91,16 @@ class _Tex:
             u, v = u - np.floor(u), v - np.floor(v)
         x = np.clip((u * w).astype(np.int64), 0, w - 1)
         y = np.clip((v * h).astype(np.int64), 0, h - 1)
-        return self.img[y, x]
+        out = self.img[y, x]
+        return out.astype(np.float32) / np.float32(255) if out.dtype == np.uint8 else out
 
 
 def _load(ref: TextureRef | None, repeat: bool) -> _Tex | None:
-    if ref is not None and ref.data is not None:
-        return _Tex(imageio.decode_png(ref.data), repeat)
-    if ref is None or not ref.abs_path.lower().endswith(".png") or not os.path.isfile(ref.abs_path):
+    img = None if ref is None else decoded(ref)
+    if img is None:
         return None
-    return _Tex(imageio.read_png(ref.abs_path), repeat)
+    small = np.rint(img * np.float32(255)).astype(np.uint8)
+    return _Tex(small if np.array_equal(small.astype(np.float32) / np.float32(255), img) else img, repeat)
 
 
 def _channel(img: np.ndarray, ch: str) -> np.ndarray:
@@ -138,6 +143,13 @@ def _prepare(m: Mesh) -> _Prepared:
     return _Prepared(m, base, alpha, ch, _load(nref, repeat), bool(nref and nref.normal_convention == "directx"),
                      mat.alpha_mode == "mask", float(mat.alpha_cutoff),
                      np.asarray(mat.base_color_factor, np.float32))
+
+
+def _bare(pm: _Prepared) -> _Prepared:
+    """The same with only the arrays of the mesh that the rasteriser reads."""
+    m = pm.mesh
+    arrays = {k: getattr(m, k) for k in ("positions", "normals", "tangents", "uv0", "indices")}
+    return replace(pm, mesh=SimpleNamespace(**arrays, triangle_count=m.triangle_count))
 
 
 # ---- rasteriser ----------------------------------------------------------------------------------------------------
@@ -219,7 +231,12 @@ def _render_frame(meshes: list[_Prepared], d: np.ndarray, centre: np.ndarray, ra
     """
     right, up = frame_axes(d)
     dr = radius if depth_radius is None else depth_radius
-    pix_l, dep_l, mi_l, tri_l, bar_l = [], [], [], [], []
+    # one int64 per pixel: depth quantised to 24 bits, then the fragment's number. The lowest is the nearest fragment,
+    # and the first one among equals, so the result is deterministic
+    none = np.iinfo(np.int64).max
+    nearest = np.full(size * size, none)
+    depth = np.ones(size * size, np.float32)
+    kept, seen = [], 0
     for mi, pm in enumerate(meshes):
         m = pm.mesh
         if not m.triangle_count:
@@ -228,37 +245,21 @@ def _render_frame(meshes: list[_Prepared], d: np.ndarray, centre: np.ndarray, ra
         xy = np.c_[(local @ right / radius * 0.5 + 0.5) * size, (0.5 - local @ up / radius * 0.5) * size]
         dep = (dr - local @ d) / (2 * dr)
         pix, dep_f, tri, bar = _fragments(xy, dep, m.indices.astype(np.int64), size)
-        if pm.masked and pm.alpha is not None and len(pix):
-            uv = np.einsum("ij,ijk->ik", bar, m.uv0[m.indices[tri]])
-            keep = _channel(pm.alpha.sample(uv), pm.alpha_channel) >= pm.cutoff
-            pix, dep_f, tri, bar = pix[keep], dep_f[keep], tri[keep], bar[keep]
-        pix_l.append(pix)
-        dep_l.append(dep_f)
-        mi_l.append(np.full(len(pix), mi))
-        tri_l.append(tri)
-        bar_l.append(bar)
+        key = (np.clip(dep_f * 16777215.0, 0, 16777215).astype(np.int64) << 36) | np.arange(seen, seen + len(pix))
+        seen += len(pix)
+        front = np.nonzero(key < nearest[pix])[0]  # what the meshes before already hide needs no texture
+        if pm.masked and pm.alpha is not None and len(front):
+            uv = np.einsum("ij,ijk->ik", bar[front], m.uv0[m.indices[tri[front]]])
+            front = front[_channel(pm.alpha.sample(uv), pm.alpha_channel) >= pm.cutoff]
+        np.minimum.at(nearest, pix[front], key[front])
+        front = front[nearest[pix[front]] == key[front]]
+        depth[pix[front]] = dep_f[front]
+        kept.append((mi, pix[front], key[front], tri[front], bar[front]))
     color = np.zeros((size * size, 3), np.float32)
     normal = np.zeros((size * size, 3), np.float32)
-    depth = np.ones(size * size, np.float32)
-    cover = np.zeros(size * size, bool)
-    if not pix_l or not sum(len(p) for p in pix_l):
-        return color, cover, normal, depth
-    pix = np.concatenate(pix_l)
-    dep = np.concatenate(dep_l)
-    mid = np.concatenate(mi_l)
-    tri = np.concatenate(tri_l)
-    bar = np.concatenate(bar_l)
-    # one int64 key per fragment: pixel in the high bits, depth quantised to 24 bits below; a stable sort keeps
-    # input order for equal keys, so the result is deterministic
-    key = (pix.astype(np.int64) << 24) | np.clip(dep * 16777215.0, 0, 16777215).astype(np.int64)
-    order = np.argsort(key, kind="stable")
-    sp = pix[order]
-    first = np.r_[True, sp[1:] != sp[:-1]]
-    win = order[first]
-    cover[pix[win]] = True
-    depth[pix[win]] = dep[win]
-    for mi, pm in enumerate(meshes):
-        sel = win[mid[win] == mi]
+    for mi, pix, key, tri, bar in kept:
+        pm = meshes[mi]
+        sel = np.nonzero(nearest[pix] == key)[0]
         if not len(sel):
             continue
         m = pm.mesh
@@ -286,7 +287,7 @@ def _render_frame(meshes: list[_Prepared], d: np.ndarray, centre: np.ndarray, ra
         n[facing] = -n[facing]  # two-sided cards and the far side of a leaf face the camera
         color[pix[sel]] = rgb
         normal[pix[sel]] = n
-    return color, cover, normal, depth
+    return color, nearest != none, normal, depth
 
 
 def _downsample(color, cover, normal, depth, size: int, s: int):
@@ -345,6 +346,14 @@ def nearest_seed(solid: np.ndarray, reach: int = 32) -> np.ndarray:
     for mips and parallax; texels farther than the summed jumps (2 * reach - 1 per axis) keep -1 and get the frame's average in ``_fill``.
     """
     f, h, w = solid.shape
+    here = np.nonzero(solid.any(0))
+    out = np.full((f, h, w, 2), -1, np.int32)
+    if not len(here[0]):
+        return out
+    # nothing farther than the jumps can be reached: only the part around the solid texels is worked on
+    (y0, x0), (y1, x1) = ([max(int(a.min()) - 2 * reach, 0) for a in here], [int(a.max()) + 1 + 2 * reach for a in here])
+    solid = solid[:, y0:y1, x0:x1]
+    h, w = solid.shape[1:]
     yy, xx = np.mgrid[0:h, 0:w].astype(np.int32)
     sy = np.where(solid, yy[None], -1).astype(np.int32)
     sx = np.where(solid, xx[None], -1).astype(np.int32)
@@ -371,7 +380,9 @@ def nearest_seed(solid: np.ndarray, reach: int = 32) -> np.ndarray:
                 nd[:, yd, xd] = np.where(better, cd, nd[:, yd, xd])
         sy, sx, bd = ny, nx, nd
         step //= 2
-    return np.stack([sy, sx], -1)
+    out[:, y0:y1, x0:x1, 0] = np.where(sy >= 0, sy + y0, -1)
+    out[:, y0:y1, x0:x1, 1] = np.where(sx >= 0, sx + x0, -1)
+    return out
 
 
 def _fill(values: np.ndarray, seed: np.ndarray, solid: np.ndarray) -> np.ndarray:
@@ -574,6 +585,45 @@ class Impostor:
         return written
 
 
+def _bytes(x: np.ndarray) -> np.ndarray:
+    """0-1 as the bytes a PNG gets."""
+    return np.rint(np.clip(np.nan_to_num(x), 0, 1) * 255).astype(np.uint8)
+
+
+@dataclass
+class _Frames:
+    """The frames of one bake: everything ``draw`` needs, and nothing of the tree besides."""
+
+    meshes: list
+    centre: np.ndarray
+    radius: float
+    grid: int
+    layout: str
+    px: int
+    down: int
+
+    def draw(self, k: int) -> tuple:
+        """Frame ``k``: base colour with coverage and normal with depth, as bytes, then the strip bounds."""
+        d = grid_direction(k % self.grid, k // self.grid, self.grid, self.layout)
+        size = self.px * SUPERSAMPLE
+        c, cov, n, z = _render_frame(self.meshes, d, self.centre, self.radius, size)
+        col, alpha, nrm, dep = (x[None] for x in _downsample(
+            c.reshape(size, size, 3), cov.reshape(size, size), n.reshape(size, size, 3), z.reshape(size, size), size,
+            SUPERSAMPLE))
+        alpha = alpha.astype(np.float32)
+        solid = alpha > 0
+        seed = nearest_seed(solid)
+        col, nrm, dep = (_fill(x.astype(np.float32), seed, solid)[0] for x in (col, nrm, dep))
+        nd = np.concatenate([nrm * 0.5 + 0.5, dep[..., None]], -1)
+        if self.down > 1:
+            h = self.px // self.down
+            nd = nd.reshape(h, self.down, h, self.down, 4).mean((1, 3))
+            v = nd[..., :3] * 2 - 1
+            nd[..., :3] = v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9) * 0.5 + 0.5
+        return (_bytes(np.concatenate([imageio.linear_to_srgb(col), alpha[0][..., None]], -1)), _bytes(nd),
+                strip_bounds(alpha[0]))
+
+
 def bake_impostor(result, cfg: dict, base_dir: str = ".", warnings: list | None = None) -> Impostor:
     """Render the impostor atlases of a built tree (``result`` from ``api.build``)."""
     import time
@@ -602,29 +652,13 @@ def bake_impostor(result, cfg: dict, base_dir: str = ".", warnings: list | None 
                                  and grid & (grid - 1) == 0 and down in (1, 2)
                                  and grid * frame_px <= 8192) else 0
     radius *= frame_px / (frame_px - 2 * padding)
-    prepared = [_prepare(m) for m in meshes]
-    size = frame_px * SUPERSAMPLE
     nf = grid * grid
-    col = np.zeros((nf, frame_px, frame_px, 3), np.float32)
-    alp = np.zeros((nf, frame_px, frame_px), np.float32)
-    nrm = np.zeros((nf, frame_px, frame_px, 3), np.float32)
-    dep = np.ones((nf, frame_px, frame_px), np.float32)
-    for j in range(grid):
-        for i in range(grid):
-            d = grid_direction(i, j, grid, layout)
-            c, cov, n, z = _render_frame(prepared, d, centre, radius, size)
-            k = j * grid + i
-            col[k], alp[k], nrm[k], dep[k] = _downsample(c.reshape(size, size, 3), cov.reshape(size, size),
-                                                         n.reshape(size, size, 3), z.reshape(size, size),
-                                                         size, SUPERSAMPLE)
-    solid = alp > 0
-    seed = nearest_seed(solid)
-    col = _fill(col, seed, solid)
-    nrm = _fill(nrm, seed, solid)
-    dep = _fill(dep, seed, solid)
+    job = _Frames([_bare(_prepare(m)) for m in meshes], centre, radius, grid, layout, frame_px, down)
+    drawn = gpu.draw(job, nf) if gpu.wanted() else None
+    if drawn is None:
+        drawn = frames.draw(job, nf)
     strips, sil, rows = [], [], []
-    for k in range(nf):
-        words, r, rad = strip_bounds(alp[k])
+    for _, _, (words, r, rad) in drawn:
         strips.append(words)
         sil.append(rad)
         rows.append(r)
@@ -634,21 +668,16 @@ def bake_impostor(result, cfg: dict, base_dir: str = ".", warnings: list | None 
         rights = [rows[k][r][1] + 17 for k in range(nf) if rows[k][r] != [15, 0]]
         union.append((min(lefts), max(rights)) if lefts else (15, 17))
 
-    def atlas(frames: np.ndarray, px: int) -> np.ndarray:
-        ch = frames.shape[-1]
-        a = frames.reshape(grid, grid, px, px, ch).transpose(0, 2, 1, 3, 4)  # (j, y, i, x, c)
+    def atlas(tiles: np.ndarray) -> np.ndarray:
+        px, ch = tiles.shape[2:]
+        a = tiles.reshape(grid, grid, px, px, ch).transpose(0, 2, 1, 3, 4)  # (j, y, i, x, c)
         return a.reshape(grid * px, grid * px, ch)
 
-    base_rgba = np.concatenate([imageio.linear_to_srgb(col), alp[..., None]], -1)
-    nd = np.concatenate([nrm * 0.5 + 0.5, dep[..., None]], -1)
     npx = frame_px // down
-    if down > 1:
-        nd = nd.reshape(nf, npx, down, npx, down, 4).mean((2, 4))
-        nd[..., :3] = (nd[..., :3] * 2 - 1) / np.maximum(np.linalg.norm(nd[..., :3] * 2 - 1, axis=-1,
-                                                                          keepdims=True), 1e-9) * 0.5 + 0.5
     name = result.name
-    files = {f"{name}_Impostor_BaseColor.png": imageio.encode_png(atlas(base_rgba, frame_px)),
-             f"{name}_Impostor_NormalDepth.png": imageio.encode_png(atlas(nd, npx))}
+    with ThreadPoolExecutor(2) as pool:  # packing a picture frees the interpreter
+        colour, normal = pool.map(lambda i: imageio.encode_png(atlas(np.stack([x[i] for x in drawn]))), (0, 1))
+    files = {f"{name}_Impostor_BaseColor.png": colour, f"{name}_Impostor_NormalDepth.png": normal}
     channels = {f"{name}_Impostor_BaseColor.png": {"rgb": "base colour (sRGB)", "a": "coverage"},
                 f"{name}_Impostor_NormalDepth.png": {"rgb": "object-space normal, Y up, n*0.5+0.5 (linear)",
                                                      "a": "depth"}}
@@ -662,7 +691,7 @@ def bake_impostor(result, cfg: dict, base_dir: str = ".", warnings: list | None 
         mask[..., 1] = float(np.mean([m.roughness_factor for m in mats]))
         mask[..., 2] = float(max(m.translucency_factor for m in mats))
         mask[..., 0] = 1.0  # per-texel AO is not rasterised yet; full brightness keeps the map neutral
-        files[f"{name}_Impostor_Mask.png"] = imageio.encode_png(atlas(mask, frame_px))
+        files[f"{name}_Impostor_Mask.png"] = imageio.encode_png(atlas(mask))
         channels[f"{name}_Impostor_Mask.png"] = {"r": "ambient occlusion", "g": "roughness", "b": "translucency",
                                                  "a": "unused (1)"}
     pivot = [round(float(centre[0]), 5), round(float(lo[1]), 5), round(float(centre[2]), 5)]

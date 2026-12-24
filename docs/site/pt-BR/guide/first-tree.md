@@ -47,7 +47,7 @@ folhas deixem de parecer papel liso ([Folhas e forma da folha](../building/leave
 
 ## 5. Uma árvore irmã {#seed}
 
-A caixa **Semente** na barra de título guarda a semente do projeto. Pressione `R` (ou o botão de dado) para uma nova
+A caixa **Semente** em **Propriedades → Árvore** guarda a semente do projeto. Pressione `R` (ou o botão de dado) para uma nova
 semente: você obtém uma árvore diferente com o mesmo caráter. Cada node também tem seu próprio **Sortear de novo**,
 que muda só aquele node e o que depende dele.
 
@@ -64,7 +64,7 @@ Na barra de ferramentas do preview:
 ## 7. Salve {#save}
 
 Pressione `Ctrl+S`. O primeiro salvamento pede um **nome**, um **tipo** (árvore, arbusto, grama) e uma
-**categoria**, e arquiva a árvore como `Documents/AskrGarden/trees/<categoria>/<nome>.treegen.json`
+**categoria**, e arquiva a árvore como `Documents/AskrGarden/trees/<categoria>/<nome>.askrgarden`
 ([Salvar e arquivos](./files)).
 
 ## 8. Exporte {#export}
@@ -74,7 +74,7 @@ recebe `<nome>.glb` com todos os LODs, as texturas e `<nome>_export.json`. **Cop
 como um comando:
 
 ```powershell
-.\askrgarden-cli.cmd export "C:\Users\me\Documents\AskrGarden\trees\oak\my_oak.treegen.json" -f glb -o out\my_oak
+.\askrgarden-cli.cmd export "C:\Users\me\Documents\AskrGarden\trees\oak\my_oak.askrgarden" -f glb -o out\my_oak
 ```
 
 Próximo passo: [Formatos comparados](../export/) diz qual formato escolher para a sua engine.

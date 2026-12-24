@@ -1,7 +1,8 @@
-"""nodes: stem_fork, fronds, lsystem; presets fern, grass_tuft, forked_oak."""
+"""Growth nodes: stem_fork, fronds, lsystem; presets fern, grass_tuft, forked_oak."""
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import time
@@ -318,9 +319,8 @@ def test_fronds_spine_one_card_per_stem_at_base():
         assert np.allclose(fol.positions[k], pos, atol=1e-9)  # anchored at the stem base
         assert np.allclose(fol.yaxis[k], tan0, atol=1e-6)  # y = base tangent
         assert np.allclose(fol.sizes[k], s.length, atol=1e-9)  # 1.0 multiplies the stem length
-        T, N, B = transport_frames(s.points)
-        assert np.allclose(fol.zaxis[k], N[0], atol=1e-6)  # z = transported normal
-        assert np.allclose(fol.xaxis[k], B[0], atol=1e-6)  # x = transported binormal
+        up = np.array([0.0, 1.0, 0.0]) - tan0[1] * tan0
+        assert np.allclose(fol.zaxis[k], up / np.linalg.norm(up), atol=1e-6)  # z = the sky side of the stem
     for a in (fol.xaxis, fol.yaxis, fol.zaxis):
         assert np.allclose(np.linalg.norm(a, axis=1), 1.0, atol=1e-6)
     assert np.allclose(np.cross(fol.xaxis, fol.yaxis), fol.zaxis, atol=1e-6)
@@ -361,6 +361,9 @@ def test_fronds_spine_bend_along_stem_bends_the_custom_card(tmp_path):
         assert np.linalg.norm(p[k, 2:4].mean(0) - fp[k, 2:4].mean(0)) > 1e-4
         # normals are the stem normal, tangents the stem binormal; flutter runs base -> tip
         T, N, B = transport_frames(stem.points)
+        up = np.array([0.0, 1.0, 0.0]) - T[0][1] * T[0]
+        up /= np.linalg.norm(up)
+        N = (up @ N[0]) * N + (up @ B[0]) * B  # the sky side at the base, carried along the stem
         assert np.allclose(bent.normals.reshape(n, 6, 3)[k, 2:4], N[len(N) // 2], atol=0.25)
     flut = bent.color0[:, 0].reshape(n, 6)
     assert np.allclose(flut[:, [0, 1]], 0.0) and np.allclose(flut[:, [4, 5]], 1.0)
@@ -693,13 +696,20 @@ def test_new_presets_have_layouts():
             assert doc["editor"]["positions"][nid] == xy
 
 
-def test_new_samples_match_presets():
-    for name in PRESET_BUDGET:
-        path = os.path.join("samples", f"{name}.treegen.json")
+def test_new_samples_match_the_script(monkeypatch):
+    """samples/ is written by scripts/make_samples.py; rerun it after changing the presets or the script."""
+    monkeypatch.syspath_prepend("scripts")
+    spec = importlib.util.spec_from_file_location("make_samples", os.path.join("scripts", "make_samples.py"))
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    for name, doc in script.documents().items():
+        name = name.removesuffix(".askrgarden")
+        path = os.path.join("samples", f"{name}.askrgarden")
         assert os.path.isfile(path), path
         with open(path, encoding="utf-8") as fh:
             saved = json.load(fh)
-        fresh = json.loads(project.dumps(api.new_project(name)))
+        fresh = json.loads(project.dumps(doc))
         # The sample keeps the version that wrote it, which every release changes.
-        saved.pop("generator"), fresh.pop("generator")
+        for key in ("generator", "preview"):  # ... and the picture made on saving
+            saved.pop(key, None), fresh.pop(key, None)
         assert saved == fresh

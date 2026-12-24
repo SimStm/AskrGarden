@@ -5,8 +5,7 @@
 #ifndef ASKR_VEGETATION_PASSES_INCLUDED
 #define ASKR_VEGETATION_PASSES_INCLUDED
 
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "AskrForest.hlsl"
+#include "AskrForest.hlsl" // and URP's Core.hlsl
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
 #if defined(ASKR_PASS_MOTION)
@@ -32,8 +31,10 @@ CBUFFER_START(UnityPerMaterial)
     float _SwayFreq;
     float _BranchAmp;
     float _BranchFreq;
+    float _BranchIndependence;
     float _FlutterAmp;
     float _FlutterFreq;
+    float _LeafTwist;
     float _TreeHeight;
     float _WindDefaultStrength;
     float _WindFadeStart;
@@ -44,6 +45,7 @@ CBUFFER_START(UnityPerMaterial)
     float _Wind;
     float _NormalMap;
     float _OrmMapOn;
+    float _TranslucencyMapOn;
 CBUFFER_END
 
 TEXTURE2D(_BaseMap);
@@ -52,6 +54,8 @@ TEXTURE2D(_BumpMap);
 SAMPLER(sampler_BumpMap);
 TEXTURE2D(_OrmMap);
 SAMPLER(sampler_OrmMap);
+TEXTURE2D(_TranslucencyMap);
+SAMPLER(sampler_TranslucencyMap);
 
 #if defined(ASKR_PASS_SHADOW)
 float3 _LightDirection;
@@ -93,8 +97,10 @@ AskrWindSettings AskrMaterialWind(float4x4 objectToWorld)
     w.swayFreq = _SwayFreq;
     w.branchAmp = radians(_BranchAmp);
     w.branchFreq = _BranchFreq;
+    w.independence = _BranchIndependence;
     w.flutterAmp = _FlutterAmp;
     w.flutterFreq = _FlutterFreq;
+    w.leafTwist = _LeafTwist;
     w.treeHeight = _TreeHeight * length(float3(objectToWorld._m01, objectToWorld._m11, objectToWorld._m21));
     return w;
 }

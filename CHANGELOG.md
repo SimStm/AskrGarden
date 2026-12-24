@@ -7,17 +7,94 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+OKF: [`knowledge/changes/2026-12-24/better-trees`](knowledge/changes/2026-12-24/better-trees/README.md) — all 41 species and the
+base samples look better: leafy twigs, own bark colours, roots that spread into the ground
+
+OKF: [`knowledge/changes/2026-12-23/age-node`](knowledge/changes/2026-12-23/age-node/README.md) — `Age` node: the same tree when it
+was younger, for growth stages
+
+OKF: [`knowledge/changes/2026-12-23/gpu-impostors`](knowledge/changes/2026-12-23/gpu-impostors/README.md) — the
+graphics card draws the impostors, tens of times faster; the cores take over without one
+
+OKF: [`knowledge/changes/2026-12-23/bone-physics`](knowledge/changes/2026-12-23/bone-physics/README.md) — a tree with bones can be pushed
+and felled in Unity; its materials and LODs are set up
+
+OKF: [`knowledge/changes/2026-12-23/godot-blender-checked`](knowledge/changes/2026-12-23/godot-blender-checked/README.md) — the Godot
+add-on runs in Godot 4.8; leaves of an OBJ are cut out in Blender
+
+OKF: [`knowledge/changes/2026-12-23/sample-leaf-cutouts`](knowledge/changes/2026-12-23/sample-leaf-cutouts/README.md) — the leaves of
+the samples and the library are cut to their picture
+
+OKF: [`knowledge/changes/2026-12-23/branch-welds`](knowledge/changes/2026-12-23/branch-welds/README.md) — branches open onto the
+bark they leave from; fronds of `.spm` files turned to their leaves
+
+OKF: [`knowledge/changes/2026-12-20/ymirland`](knowledge/changes/2026-12-20/ymirland/README.md) — YmirLand is found through
+the Forge app contract
+
+OKF: [`knowledge/changes/2026-12-23/documentation-tutorials`](knowledge/changes/2026-12-23/documentation-tutorials/README.md) — six
+step-by-step tutorials, in English and Portuguese, and new pictures
+
 OKF: [`knowledge/changes/2026-12-21/impostor-switch-size`](knowledge/changes/2026-12-21/impostor-switch-size/README.md)
 
 ### Changed
 
 - The impostor takes over at 12 % of the screen height (it was 6 %), so large groups of trees cost far fewer triangles.
   Switch sizes typed in the Tree output node stay as they are.
+- The editor preview has better light and costs less: sunlight through the leaves, darker crown inside, light from the
+  sky, a shadow that moves with the wind, smooth leaf edges, a steady grid, and a resolution that adapts to slow
+  graphics cards. Dependencies updated (three 0.188).
+  OKF: [`knowledge/changes/2026-12-22/preview-rendering`](knowledge/changes/2026-12-22/preview-rendering/README.md)
+
+- Project files end in `.askrgarden`. `.treegen.json` files still open and save in place. The Windows installer ties the
+  extension to the app and shows each tree's picture in Explorer.
+  OKF: [`knowledge/changes/2026-12-22/askrgarden-extension`](knowledge/changes/2026-12-22/askrgarden-extension/README.md)
+
+- Impostors are drawn by several processor cores: 2.5 to 4 times faster, same files.
+  OKF: [`knowledge/changes/2026-12-23/faster-impostors`](knowledge/changes/2026-12-23/faster-impostors/README.md)
+
+- Unity: forests drawn by `AskrGpuForest` work again in Unity 6000.6 with Direct3D 12.
+  OKF: [`knowledge/changes/2026-12-23/unity-forest-dx12`](knowledge/changes/2026-12-23/unity-forest-dx12/README.md)
+
+- Trees build several times faster: an imported oak went from 18.8 s to 3.6 s the first time, and from 2.9 s to 0.2 s after
+  an edit. OKF: [`knowledge/changes/2026-12-22/faster-builds`](knowledge/changes/2026-12-22/faster-builds/README.md)
+
+### Added
+
+- `force` node (direction, magnet, planar, gnarl, curl), children that end on a ball, trunk relief and root flare, leaves
+  turned and bent one by one, a value multiplied by a curve, and curves that read further up the tree.
+  OKF: [`knowledge/changes/2026-12-23/spm-files`](knowledge/changes/2026-12-23/spm-files/README.md)
+- Welcome window, automatic draft of unsaved trees, a Forge apps page in Preferences, and clearer messages.
+  OKF: [`knowledge/changes/2026-12-22/welcome-and-preferences`](knowledge/changes/2026-12-22/welcome-and-preferences/README.md)
+- Model, Materials and Wind workspaces, each with its own panels; one bar over the 3D view with render modes; a LOD table.
+  OKF: [`knowledge/changes/2026-12-22/workspaces`](knowledge/changes/2026-12-22/workspaces/README.md)
+- Bend, move, hide and draw single branches in the 3D view while the tree stays procedural.
+  OKF: [`knowledge/changes/2026-12-22/hand-editing`](knowledge/changes/2026-12-22/hand-editing/README.md)
+- Leaf cards can use a mesh that hugs the picture, found automatically or drawn by hand.
+  OKF: [`knowledge/changes/2026-12-22/leaf-cutouts`](knowledge/changes/2026-12-22/leaf-cutouts/README.md)
+- Seasons: leaf colours, pictures and fallen leaves from spring to winter; `export --season`.
+  OKF: [`knowledge/changes/2026-12-22/seasons`](knowledge/changes/2026-12-22/seasons/README.md)
+- Each tree has its own wind numbers, exported and used by the preview and the Unity, Godot and Unreal shaders.
+  OKF: [`knowledge/changes/2026-12-22/wind-profile`](knowledge/changes/2026-12-22/wind-profile/README.md)
+- Leaves and branches that grew into each other can be left out.
+  OKF: [`knowledge/changes/2026-12-22/collision-pruning`](knowledge/changes/2026-12-22/collision-pruning/README.md)
+- Optional bones with skin weights in FBX and glTF, for physics and animation.
+  OKF: [`knowledge/changes/2026-12-22/bones`](knowledge/changes/2026-12-22/bones/README.md)
 
 ### Fixed
 
+- Imported SpeedTree files (`.spm`) keep their shape, colours, seasons, wind, LODs and collision capsules: every branch, leaf and
+  frond stands where the file has it. New `.spm` files open with bark and leaves.
+  OKF: [`knowledge/changes/2026-12-23/spm-files`](knowledge/changes/2026-12-23/spm-files/README.md)
+
 - An impostor asked for only in the export (`--impostor`, the export dialog, MCP) now moves the switch sizes too: the
   last mesh used to stay until 2 %. A tree exported without its impostor keeps its last mesh until 2 %.
+- Branches and leaves placed as **opposite** pairs now turn a quarter from one pair to the next. Before, every pair stood in the same plane
+  and the tree was flat. A tree that uses this placement looks different (rounder) in this version.
+- Editor: undo right after resetting a parameter no longer undoes the edit before it too.
+- Leaves no longer thin out or vanish in the preview when the tree is seen from afar.
+- Opening a project from the gallery no longer waits for the template pictures (7 to 30 s on a busy machine). Each project
+  now carries its own picture, and the examples and templates ship with theirs.
+  OKF: [`knowledge/changes/2026-12-22/picture-in-project`](knowledge/changes/2026-12-22/picture-in-project/README.md)
 
 ## [1.5.1] - 2026-12-21
 
@@ -56,9 +133,7 @@ OKF: [`async-live-preview`](knowledge/changes/2026-12-17/async-live-preview/READ
 - SpeedTree import fidelity: branch start angle is mapped as elevation above horizontal, children are no longer
   clamped to the parent's remaining length, leaf/fin sizes are converted from feet, `Frond` becomes one card along
   its parent spine (`fronds` `style = spine`, `leaf_mesher.bend_along_stem`), `source_node` targets sibling layers,
-  spine-only branches (`Skin:Type = 3`) get no bark tube and imported bark uses a lean game-mesh budget. The
-  `Palm_Desktop.spm` sample now builds 8,463 triangles / 6,082 vertices with an ~11.8 m tall,
-  7.3 m wide crown (was 30,348 triangles and a narrow crown).
+  spine-only branches (`Skin:Type = 3`) get no bark tube and imported bark uses a lean game-mesh budget.
 - Preview defaults to a **Scene** look: sky gradient, matte ground surface, grid, fog, sun with soft
   shadows, live wind animation from the exported wind data, draggable **rotate light** / **rotate wind** gizmos
   with a settings panel, and a 1.8 m human figure with a height ruler beside the tree; framing fits the panel aspect
@@ -80,13 +155,12 @@ OKF: [`async-live-preview`](knowledge/changes/2026-12-17/async-live-preview/READ
   server route for `.spm`/`.stt` and MCP tool `import_speedtree`; converts the generator hierarchy into an editable
   graph, copies referenced textures and embedded card meshes, and reports mapped/skipped generators and
   approximations (`knowledge/product/spm-import.md`).
-- SpeedTree `.spm` export and write-back: `treegen/spm_write.py` (`patch` an imported project's bound properties
-  back into its source file, or `synthesize` a new minimal project from any tree), `api.export_speedtree` /
-  `api.speedtree_original`, `askrgarden-cli export -f spm [--spm-write-back]`, `askrgarden-cli spm-patch`,
-  server `POST /api/export` with `formats: ["spm"]` / `spm_write_back`, editor Export dialog **SpeedTree** format
+- `.spm` export and write-back: `treegen/spm_write.py` (`patch` an imported project's bound properties
+  back into its source file, or `synthesize` a new minimal project from any tree), the API, `askrgarden-cli export -f spm [--spm-write-back]`, `askrgarden-cli spm-patch`,
+  server `POST /api/export` with `formats: ["spm"]` / `spm_write_back`, editor Export dialog format
   with **Update the original file**, and MCP `export_project` with `spm` / `spm_write_back`
   (`knowledge/product/spm-export.md`).
-- SpeedTree generator coverage on import: `Cap` → `cap` mesher, `Knot` → `knots` mesher, `Fin` → `fins` layer,
+- `.spm` generator coverage on import: `Cap` → `cap` mesher, `Knot` → `knots` mesher, `Fin` → `fins` layer,
   `Decal` → `decals` layer, `Mesh detail` → custom card leaves; new nodes `cap`, `knots`, `fins` and `decals`;
   every leaf layer gets its own material and `leaf_mesher`.
 - Native operating-system file dialogs for the editor server: `treegen/nativepick.py` (Windows ctypes, macOS

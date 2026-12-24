@@ -94,7 +94,7 @@ def test_unknown_platform_is_unavailable(monkeypatch):
 
 
 def test_ext_list():
-    assert nativepick._ext_list(".treegen.json") == [".treegen.json"]
+    assert nativepick._ext_list(".askrgarden") == [".askrgarden"]
     assert nativepick._ext_list(".spm,.stt") == [".spm", ".stt"]
     assert nativepick._ext_list(" .spm , stt , ") == [".spm", ".stt"]
     assert nativepick._ext_list("") == []
@@ -103,16 +103,16 @@ def test_ext_list():
 
 
 def test_filter_label():
-    assert nativepick._filter_label([".treegen.json"]) == "TreeGen"
+    assert nativepick._filter_label([".askrgarden"]) == "AskrGarden"
     assert nativepick._filter_label([".spm", ".stt"]) == "SpeedTree"
     assert nativepick._filter_label([".json"]) == "JSON"
     assert nativepick._filter_label([".json", ".xml"]) == "JSON, XML"
-    assert nativepick._filter_label([".treegen.json", ".txt"]) == "TREEGEN.JSON, TXT"
+    assert nativepick._filter_label([".askrgarden", ".txt"]) == "ASKRGARDEN, TXT"
 
 
 def test_win_filter_strings():
-    assert nativepick._win_filter(".treegen.json") == (
-        "TreeGen (*.treegen.json)\0*.treegen.json\0All files (*.*)\0*.*\0\0"
+    assert nativepick._win_filter(".askrgarden") == (
+        "AskrGarden (*.askrgarden)\0*.askrgarden\0All files (*.*)\0*.*\0\0"
     )
     assert nativepick._win_filter(".spm,.stt") == (
         "SpeedTree (*.spm;*.stt)\0*.spm;*.stt\0All files (*.*)\0*.*\0\0"
@@ -120,17 +120,20 @@ def test_win_filter_strings():
     assert nativepick._win_filter("") == "All files (*.*)\0*.*\0\0"
     assert nativepick._win_filter(".json") == "JSON (*.json)\0*.json\0All files (*.*)\0*.*\0\0"
     assert nativepick._win_filter(".spm, .stt, .spm") == nativepick._win_filter(".spm,.stt")
-    assert nativepick._win_filter("treegen.json").startswith("TreeGen (*.treegen.json)\0")
-    assert nativepick._win_filter(".treegen.json").endswith("\0\0")
+    assert nativepick._win_filter("askrgarden").startswith("AskrGarden (*.askrgarden)\0")
+    assert nativepick._win_filter(".askrgarden").endswith("\0\0")
 
 
 def test_ensure_ext():
-    ext = ".treegen.json"
-    assert nativepick.ensure_ext("/out/oak", ext) == "/out/oak.treegen.json"
-    assert nativepick.ensure_ext("C:/out/oak", ext) == "C:/out/oak.treegen.json"
-    assert nativepick.ensure_ext("C:/out/oak.treegen.json", ext) == "C:/out/oak.treegen.json"
-    assert nativepick.ensure_ext("C:/out/OAK.TREEGEN.JSON", ext) == "C:/out/OAK.TREEGEN.JSON"
-    assert nativepick.ensure_ext("C:/out/oak.treegen", ext) == "C:/out/oak.treegen.treegen.json"
+    ext = ".askrgarden"
+    assert nativepick.ensure_ext("/out/oak", ext) == "/out/oak.askrgarden"
+    assert nativepick.ensure_ext("C:/out/oak", ext) == "C:/out/oak.askrgarden"
+    assert nativepick.ensure_ext("C:/out/oak.askrgarden", ext) == "C:/out/oak.askrgarden"
+    assert nativepick.ensure_ext("C:/out/OAK.ASKRGARDEN", ext) == "C:/out/OAK.ASKRGARDEN"
+    assert nativepick.ensure_ext("C:/out/oak.treegen", ext) == "C:/out/oak.treegen.askrgarden"
+    both = ".askrgarden,.treegen.json"  # a file of an older version keeps its name
+    assert nativepick.ensure_ext("/out/oak.treegen.json", both) == "/out/oak.treegen.json"
+    assert nativepick.ensure_ext("/out/oak", both) == "/out/oak.askrgarden"
     assert nativepick.ensure_ext("/out/oak", ".spm,.stt") == "/out/oak.spm"
     assert nativepick.ensure_ext("/out/oak", " .spm , .stt ") == "/out/oak.spm"
     assert nativepick.ensure_ext("/out/oak", "") == "/out/oak"
@@ -175,22 +178,22 @@ def test_commdlg_error_mapping():
 
 def test_finalize():
     assert nativepick._finalize(None, "open", "", windows=True) is None
-    assert nativepick._finalize("", "save", ".treegen.json", windows=True) is None
-    assert nativepick._finalize("C:\\Users\\me\\oak", "save", ".treegen.json", windows=True) == (
-        "C:/Users/me/oak.treegen.json"
+    assert nativepick._finalize("", "save", ".askrgarden", windows=True) is None
+    assert nativepick._finalize("C:\\Users\\me\\oak", "save", ".askrgarden", windows=True) == (
+        "C:/Users/me/oak.askrgarden"
     )
-    assert nativepick._finalize("C:\\Users\\me\\oak.treegen.json", "save", ".treegen.json", windows=True) == (
-        "C:/Users/me/oak.treegen.json"
+    assert nativepick._finalize("C:\\Users\\me\\oak.askrgarden", "save", ".askrgarden", windows=True) == (
+        "C:/Users/me/oak.askrgarden"
     )
-    assert nativepick._finalize("C:\\Users\\me\\a.spm", "open", ".treegen.json", windows=True) == (
+    assert nativepick._finalize("C:\\Users\\me\\a.spm", "open", ".askrgarden", windows=True) == (
         "C:/Users/me/a.spm"
     )
-    assert nativepick._finalize("C:\\", "folder", ".treegen.json", windows=True) == "C:/"
+    assert nativepick._finalize("C:\\", "folder", ".askrgarden", windows=True) == "C:/"
     assert nativepick._finalize("\\\\server\\share\\dir", "folder", "", windows=True) == "//server/share/dir"
     assert nativepick._finalize("/Users/me/Desktop/", "folder", "", windows=False) == "/Users/me/Desktop"
     assert nativepick._finalize("/", "folder", "", windows=False) == "/"
-    assert nativepick._finalize("/Users/me/oak", "save", ".treegen.json", windows=False) == (
-        "/Users/me/oak.treegen.json"
+    assert nativepick._finalize("/Users/me/oak", "save", ".askrgarden", windows=False) == (
+        "/Users/me/oak.askrgarden"
     )
     assert nativepick._finalize("/tmp/a\\b", "open", "", windows=False) == "/tmp/a\\b"
 
@@ -265,7 +268,7 @@ def test_win_api_signatures():
 def test_win_ofn_open_fields():
     t = nativepick._win_structures()
     ofn, file_buf, keep = nativepick._win_ofn(
-        "open", "Open tree", "C:/Users/me", "ignored.treegen.json", ".treegen.json", owner=4321
+        "open", "Open tree", "C:/Users/me", "ignored.askrgarden", ".askrgarden", owner=4321
     )
     assert ofn.lStructSize == ctypes.sizeof(t.OPENFILENAMEW)
     assert ofn.hwndOwner == 4321
@@ -276,18 +279,18 @@ def test_win_ofn_open_fields():
     assert file_buf.value == ""  # name is a save-mode suggestion only
     assert ofn.lpstrInitialDir == "C:\\Users\\me"
     assert ofn.lpstrTitle == "Open tree"
-    expected_filter = nativepick._win_filter(".treegen.json")
+    expected_filter = nativepick._win_filter(".askrgarden")
     assert keep[0][: len(expected_filter)] == expected_filter
     assert len(keep[0]) == len(expected_filter) + 1
-    assert ofn.lpstrFilter == "TreeGen (*.treegen.json)"
+    assert ofn.lpstrFilter == "AskrGarden (*.askrgarden)"
     assert keep[1] is file_buf
 
 
 @WIN_ONLY
 def test_win_ofn_save_fields():
-    ofn, file_buf, keep = nativepick._win_ofn("save", "", None, "oak.treegen.json", ".treegen.json")
+    ofn, file_buf, keep = nativepick._win_ofn("save", "", None, "oak.askrgarden", ".askrgarden")
     assert ofn.Flags == nativepick._win_flags("save")
-    assert file_buf.value == "oak.treegen.json"
+    assert file_buf.value == "oak.askrgarden"
     assert ofn.lpstrInitialDir is None
     assert ofn.lpstrTitle is None
     assert ofn.hwndOwner is None
@@ -322,7 +325,7 @@ def test_win_pick_file_cancel_and_errors(monkeypatch):
 
     api, dlgs = make(0, 0)
     assert nativepick._win_pick_file(api, "open", "Open", None, None, "") is None
-    assert nativepick._win_pick_file(api, "save", "Save", None, "oak", ".treegen.json") is None
+    assert nativepick._win_pick_file(api, "save", "Save", None, "oak", ".askrgarden") is None
     assert dlgs.used == ["open", "save"]
 
     api, _ = make(0, nativepick.CDERR_INITIALIZATION)
@@ -357,15 +360,15 @@ def test_win_pick_windows_dispatch_and_success(monkeypatch):
 
     def fake_ofn(mode, title, directory, name, ext, owner=None):
         ofn, buf, keep = real_ofn(mode, title, directory, name, ext, owner)
-        buf.value = "C:\\Users\\me\\tree.treegen.json"
+        buf.value = "C:\\Users\\me\\tree.askrgarden"
         return ofn, buf, keep
 
     monkeypatch.setattr(nativepick, "_win_ofn", fake_ofn)
-    assert nativepick._pick_windows("open", "Open", None, None, ".treegen.json") == "C:/Users/me/tree.treegen.json"
+    assert nativepick._pick_windows("open", "Open", None, None, ".askrgarden") == "C:/Users/me/tree.askrgarden"
 
     monkeypatch.setattr(nativepick, "_win_ofn", real_ofn)
-    assert nativepick._pick_windows("save", "Save", None, "C:\\Users\\me\\oak", ".treegen.json") == (
-        "C:/Users/me/oak.treegen.json"
+    assert nativepick._pick_windows("save", "Save", None, "C:\\Users\\me\\oak", ".askrgarden") == (
+        "C:/Users/me/oak.askrgarden"
     )
 
     seen = {}
@@ -375,7 +378,7 @@ def test_win_pick_windows_dispatch_and_success(monkeypatch):
         return "C:\\Users\\me\\Exports"
 
     monkeypatch.setattr(nativepick, "_win_pick_folder", fake_folder)
-    assert nativepick._pick_windows("folder", "Pick", "C:/ignored", None, ".treegen.json") == "C:/Users/me/Exports"
+    assert nativepick._pick_windows("folder", "Pick", "C:/ignored", None, ".askrgarden") == "C:/Users/me/Exports"
     assert seen["title"] == "Pick"
 
 
@@ -490,17 +493,17 @@ def test_osascript_args():
         "set _f to choose file name with prompt \"Save\"",
         *tail,
     ]
-    assert nativepick._osascript_args("save", "Save", "/Users/me", "oak.treegen.json") == [
+    assert nativepick._osascript_args("save", "Save", "/Users/me", "oak.askrgarden") == [
         "osascript",
         "-e",
-        'set _f to choose file name with prompt "Save" default name "oak.treegen.json" '
+        'set _f to choose file name with prompt "Save" default name "oak.askrgarden" '
         'default location (POSIX file "/Users/me" as alias)',
         *tail,
     ]
-    assert nativepick._osascript_args("save", "", None, "oak.treegen.json") == [
+    assert nativepick._osascript_args("save", "", None, "oak.askrgarden") == [
         "osascript",
         "-e",
-        'set _f to choose file name default name "oak.treegen.json"',
+        'set _f to choose file name default name "oak.askrgarden"',
         *tail,
     ]
     assert nativepick._osascript_args("save", "", "/Users/me", None) == [
@@ -525,8 +528,8 @@ def test_pick_macos_missing_helper(monkeypatch):
 def test_pick_macos_open_success(monkeypatch):
     fake_which(monkeypatch, {"osascript": "/usr/bin/osascript"})
     calls = []
-    fake_subprocess(monkeypatch, recording_run(calls, 0, "/Users/me/tree.treegen.json\n", ""))
-    assert nativepick._pick_macos("open", "Open", None, None, ".treegen.json") == "/Users/me/tree.treegen.json"
+    fake_subprocess(monkeypatch, recording_run(calls, 0, "/Users/me/tree.askrgarden\n", ""))
+    assert nativepick._pick_macos("open", "Open", None, None, ".askrgarden") == "/Users/me/tree.askrgarden"
     args, kwargs = calls[0]
     assert args == nativepick._osascript_args("open", "Open", None, None)
     assert kwargs == {"capture_output": True, "text": True}
@@ -536,9 +539,9 @@ def test_pick_macos_save_extension(monkeypatch):
     fake_which(monkeypatch, {"osascript": "/usr/bin/osascript"})
     calls = []
     fake_subprocess(monkeypatch, recording_run(calls, 0, "/Users/me/oak\n", ""))
-    assert nativepick._pick_macos("save", "Save", None, "oak", ".treegen.json") == "/Users/me/oak.treegen.json"
-    fake_subprocess(monkeypatch, recording_run([], 0, "/Users/me/oak.treegen.json\n", ""))
-    assert nativepick._pick_macos("save", "Save", None, "oak", ".treegen.json") == "/Users/me/oak.treegen.json"
+    assert nativepick._pick_macos("save", "Save", None, "oak", ".askrgarden") == "/Users/me/oak.askrgarden"
+    fake_subprocess(monkeypatch, recording_run([], 0, "/Users/me/oak.askrgarden\n", ""))
+    assert nativepick._pick_macos("save", "Save", None, "oak", ".askrgarden") == "/Users/me/oak.askrgarden"
 
 
 def test_pick_macos_cancel_and_errors(monkeypatch):
@@ -576,15 +579,15 @@ def test_pick_macos_directory_and_folder(monkeypatch, tmp_path):
 
     calls.clear()
     fake_subprocess(monkeypatch, recording_run(calls, 0, "/Users/me/oak\n", ""))
-    assert nativepick._pick_macos("save", "Save", str(tmp_path), "oak", ".treegen.json") == (
-        "/Users/me/oak.treegen.json"
+    assert nativepick._pick_macos("save", "Save", str(tmp_path), "oak", ".askrgarden") == (
+        "/Users/me/oak.askrgarden"
     )
     assert f"default location (POSIX file {nativepick._as_quote(str(tmp_path))} as alias)" in calls[0][0][2]
 
     missing_dir = tmp_path / "does-not-exist"
     calls.clear()
     fake_subprocess(monkeypatch, recording_run(calls, 0, "/Users/me/oak\n", ""))
-    nativepick._pick_macos("save", "Save", str(missing_dir), "oak", ".treegen.json")
+    nativepick._pick_macos("save", "Save", str(missing_dir), "oak", ".askrgarden")
     assert "default location" not in calls[0][0][2]
 
 
@@ -605,8 +608,8 @@ def test_pick_routes_to_macos(monkeypatch):
     set_platform(monkeypatch, "darwin")
     fake_which(monkeypatch, {"osascript": "/usr/bin/osascript"})
     calls = []
-    fake_subprocess(monkeypatch, recording_run(calls, 0, "/Users/me/tree.treegen.json\n", ""))
-    assert nativepick.pick("open", "Open") == "/Users/me/tree.treegen.json"
+    fake_subprocess(monkeypatch, recording_run(calls, 0, "/Users/me/tree.askrgarden\n", ""))
+    assert nativepick.pick("open", "Open") == "/Users/me/tree.askrgarden"
     assert calls[0][0] == nativepick._osascript_args("open", "Open", None, None)
 
 
@@ -614,15 +617,15 @@ def test_pick_routes_to_macos(monkeypatch):
 
 
 def test_zenity_filter_and_args():
-    assert nativepick._zenity_filter(".treegen.json") == "TreeGen | *.treegen.json"
+    assert nativepick._zenity_filter(".askrgarden") == "AskrGarden | *.askrgarden"
     assert nativepick._zenity_filter(".spm,.stt") == "SpeedTree | *.spm *.stt"
     assert nativepick._zenity_filter("") is None
-    assert nativepick._zenity_args("open", "Open", "/home/u/proj", None, ".treegen.json") == [
+    assert nativepick._zenity_args("open", "Open", "/home/u/proj", None, ".askrgarden") == [
         "zenity",
         "--file-selection",
         "--title=Open",
         "--filename=/home/u/proj/",
-        "--file-filter=TreeGen | *.treegen.json",
+        "--file-filter=AskrGarden | *.askrgarden",
         "--file-filter=All files | *",
     ]
     assert nativepick._zenity_args("open", "", "/home/u/proj/", None, "") == [
@@ -630,26 +633,26 @@ def test_zenity_filter_and_args():
         "--file-selection",
         "--filename=/home/u/proj/",
     ]
-    assert nativepick._zenity_args("save", "Save", "/home/u/proj", "oak.treegen.json", ".treegen.json") == [
+    assert nativepick._zenity_args("save", "Save", "/home/u/proj", "oak.askrgarden", ".askrgarden") == [
         "zenity",
         "--file-selection",
         "--save",
         "--confirm-overwrite",
         "--title=Save",
-        "--filename=/home/u/proj/oak.treegen.json",
-        "--file-filter=TreeGen | *.treegen.json",
+        "--filename=/home/u/proj/oak.askrgarden",
+        "--file-filter=AskrGarden | *.askrgarden",
         "--file-filter=All files | *",
     ]
-    assert nativepick._zenity_args("save", "", None, "oak.treegen.json", ".treegen.json") == [
+    assert nativepick._zenity_args("save", "", None, "oak.askrgarden", ".askrgarden") == [
         "zenity",
         "--file-selection",
         "--save",
         "--confirm-overwrite",
-        "--filename=oak.treegen.json",
-        "--file-filter=TreeGen | *.treegen.json",
+        "--filename=oak.askrgarden",
+        "--file-filter=AskrGarden | *.askrgarden",
         "--file-filter=All files | *",
     ]
-    assert nativepick._zenity_args("folder", "Pick", "/home/u", None, ".treegen.json") == [
+    assert nativepick._zenity_args("folder", "Pick", "/home/u", None, ".askrgarden") == [
         "zenity",
         "--file-selection",
         "--directory",
@@ -660,28 +663,28 @@ def test_zenity_filter_and_args():
 
 
 def test_kdialog_filter_and_args():
-    assert nativepick._kdialog_filter(".treegen.json") == "TreeGen (*.treegen.json)\nAll files (*)"
+    assert nativepick._kdialog_filter(".askrgarden") == "AskrGarden (*.askrgarden)\nAll files (*)"
     assert nativepick._kdialog_filter(".spm,.stt") == "SpeedTree (*.spm *.stt)\nAll files (*)"
     assert nativepick._kdialog_filter("") is None
-    assert nativepick._kdialog_args("open", "Open", "/home/u", None, ".treegen.json") == [
+    assert nativepick._kdialog_args("open", "Open", "/home/u", None, ".askrgarden") == [
         "kdialog",
         "--title",
         "Open",
         "--getopenfilename",
         "/home/u",
-        "TreeGen (*.treegen.json)\nAll files (*)",
+        "AskrGarden (*.askrgarden)\nAll files (*)",
     ]
     assert nativepick._kdialog_args("open", "", "", None, "") == ["kdialog", "--getopenfilename", "."]
-    assert nativepick._kdialog_args("save", "Save", "/home/u/", "oak.treegen.json", ".treegen.json") == [
+    assert nativepick._kdialog_args("save", "Save", "/home/u/", "oak.askrgarden", ".askrgarden") == [
         "kdialog",
         "--title",
         "Save",
         "--getsavefilename",
-        "/home/u/oak.treegen.json",
-        "TreeGen (*.treegen.json)\nAll files (*)",
+        "/home/u/oak.askrgarden",
+        "AskrGarden (*.askrgarden)\nAll files (*)",
     ]
     assert nativepick._kdialog_args("save", "", None, None, "") == ["kdialog", "--getsavefilename", "."]
-    assert nativepick._kdialog_args("folder", "Pick", "/home/u", None, ".treegen.json") == [
+    assert nativepick._kdialog_args("folder", "Pick", "/home/u", None, ".askrgarden") == [
         "kdialog",
         "--title",
         "Pick",
@@ -705,15 +708,15 @@ def test_linux_zenity_pick_success(monkeypatch):
     fake_which(monkeypatch, {"zenity": "/usr/bin/zenity"})
     calls = []
     fake_subprocess(monkeypatch, recording_run(calls, 0, "/home/u/out/oak\n", ""))
-    assert nativepick.pick("save", "Save", "/home/u/out", "oak", ".treegen.json") == (
-        "/home/u/out/oak.treegen.json"
+    assert nativepick.pick("save", "Save", "/home/u/out", "oak", ".askrgarden") == (
+        "/home/u/out/oak.askrgarden"
     )
-    assert calls[0][0] == nativepick._zenity_args("save", "Save", "/home/u/out", "oak", ".treegen.json")
+    assert calls[0][0] == nativepick._zenity_args("save", "Save", "/home/u/out", "oak", ".askrgarden")
     assert calls[0][1] == {"capture_output": True, "text": True}
 
     calls.clear()
-    fake_subprocess(monkeypatch, recording_run(calls, 0, "/home/u/out/tree.treegen.json", ""))
-    assert nativepick.pick("open", "Open") == "/home/u/out/tree.treegen.json"
+    fake_subprocess(monkeypatch, recording_run(calls, 0, "/home/u/out/tree.askrgarden", ""))
+    assert nativepick.pick("open", "Open") == "/home/u/out/tree.askrgarden"
     assert calls[0][0][:2] == ["zenity", "--file-selection"]
 
     calls.clear()
@@ -728,7 +731,7 @@ def test_linux_cancel_and_errors(monkeypatch):
     fake_which(monkeypatch, {"zenity": "/usr/bin/zenity"})
     fake_subprocess(monkeypatch, recording_run([], 1, "", ""))
     assert nativepick.pick("open") is None
-    assert nativepick.pick("save", "", None, None, ".treegen.json") is None
+    assert nativepick.pick("save", "", None, None, ".askrgarden") is None
     assert nativepick.pick("folder") is None
 
     fake_subprocess(monkeypatch, recording_run([], 255, "", "cannot open display"))
@@ -755,9 +758,9 @@ def test_linux_kdialog_fallback(monkeypatch):
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
     fake_which(monkeypatch, {"kdialog": "/usr/bin/kdialog"})
     calls = []
-    fake_subprocess(monkeypatch, recording_run(calls, 0, "/home/u/tree.treegen.json", ""))
+    fake_subprocess(monkeypatch, recording_run(calls, 0, "/home/u/tree.askrgarden", ""))
     assert nativepick.available() is True
-    assert nativepick.pick("open", "Open") == "/home/u/tree.treegen.json"
+    assert nativepick.pick("open", "Open") == "/home/u/tree.askrgarden"
     assert calls[0][0] == nativepick._kdialog_args("open", "Open", None, None, "")
     calls.clear()
     fake_subprocess(monkeypatch, recording_run(calls, 1, "", ""))

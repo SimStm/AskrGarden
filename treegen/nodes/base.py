@@ -69,6 +69,7 @@ class NodeSpec:
     evaluate: Callable[[EvalContext, dict, dict], dict]
     unique: bool = False
     lod_aware: bool = False  # reads ctx.options["detail"]; only these nodes re-run per LOD
+    season_aware: bool = False  # reads ctx.options["season"]
 
     def param(self, name: str) -> Param:
         for p in self.params:
@@ -83,13 +84,13 @@ class NodeSpec:
         return next((p for p in self.outputs if p.name == name), None)
 
     def defaults(self) -> dict:
-        return {p.name: copy.deepcopy(p.default) for p in self.params}
+        return {p.name: P.json_copy(p.default) for p in self.params}
 
     def full_params(self, given: dict | None) -> dict:
         """Every param: the given ones plus catalog defaults for missing names."""
         out = self.defaults()
         for k, v in (given or {}).items():
-            out[k] = copy.deepcopy(v)
+            out[k] = P.json_copy(v)
         out.setdefault("seed_offset", 0)
         return out
 
@@ -171,17 +172,15 @@ def check_param(p: Param, value: Any) -> str | None:
 
 # ---- JSON Schema of the catalog -------------------------------------------------------------------------------
 
+_CURVE_SCHEMA = {"type": "array", "minItems": 1, "items": {"type": "array", "minItems": 2, "maxItems": 2,
+                                                            "items": {"type": "number"}}}
 _VARYING_SCHEMA = {
     "oneOf": [
         {"type": "number"},
-        {"type": "object", "required": ["value"], "additionalProperties": False,
-         "properties": {"value": {"type": "number"}, "variance": {"type": "number", "minimum": 0}}},
-        {"type": "object", "required": ["curve"], "additionalProperties": False,
-         "properties": {"curve": {"type": "array", "minItems": 1,
-                                  "items": {"type": "array", "minItems": 2, "maxItems": 2,
-                                            "items": {"type": "number"}}},
-                        "domain": {"enum": list(P.DOMAINS)},
-                        "variance": {"type": "number", "minimum": 0}}},
+        {"type": "object", "anyOf": [{"required": ["value"]}, {"required": ["curve"]}], "additionalProperties": False,
+         "properties": {"value": {"type": "number"}, "curve": _CURVE_SCHEMA, "domain": {"enum": list(P.DOMAINS)},
+                        "variance": {"type": "number", "minimum": 0}, "above": {"type": "array", "items": _CURVE_SCHEMA},
+                        "even": {"type": "boolean"}}},
     ]
 }
 
@@ -213,6 +212,26 @@ def param_schema(p: Param) -> dict:
     }[p.kind]
 
 
+# What a number is measured in, for the editor's number boxes. "node.param" wins over "param"; what is not here has no
+# unit (a factor, a share, a count) or says it in its help.
+_DEG = "°"
+UNITS = {
+    **dict.fromkeys(("angle", "lean_angle", "lean_direction", "spread_angle", "roll_jitter", "up_bend", "gravity",
+                     "angle_jitter", "tilt", "face", "pitch", "yaw", "spin", "turn", "stem_fork.twist", "bend.strength",
+                     "wind_sway", "wind_branch"), _DEG),
+    **dict.fromkeys(("length", "base_radius", "spread", "flare_height", "radius", "min_radius", "step", "tip_radius", "clearance",
+                     "min_tip_radius", "leaves.size", "fins.size", "decals.size", "sink", "tile_size_m", "wind_flutter",
+                     "wind_twist"), "m"),
+    **dict.fromkeys(("wind_sway_speed", "wind_branch_speed", "wind_flutter_speed"), "Hz"),
+}
+
+
+def unit_of(node_type: str, param: Param) -> str:
+    if param.kind not in ("float", "int"):
+        return ""
+    return UNITS.get(f"{node_type}.{param.name}", UNITS.get(param.name, ""))
+
+
 def describe(spec: NodeSpec) -> dict:
     def port(p: Port) -> dict:
         return {"name": p.name, "type": p.type, "multi": p.multi, "optional": p.optional, "help": p.help}
@@ -227,6 +246,7 @@ def describe(spec: NodeSpec) -> dict:
         "outputs": [port(p) for p in spec.outputs],
         "params": [
             {"name": p.name, "kind": p.kind, "default": p.default, "min": p.min, "max": p.max, "step": p.step,
+             "unit": unit_of(spec.type, p),
              "options": list(p.options), "varying": p.varying, "group": p.group,
              "label": p.label or {"en": p.name.replace("_", " "), "pt": p.name.replace("_", " ")},
              "help": p.help, **({"fields": list(p.fields)} if p.fields else {})}

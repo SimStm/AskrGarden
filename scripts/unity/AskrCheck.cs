@@ -14,7 +14,7 @@ public static class AskrCheck
 {
     const string Report = "askr_check.txt";
 
-    static void EnsurePipeline()
+    internal static void EnsurePipeline()
     {
         if (GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset) return;
         var saved = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/URP.asset");
@@ -95,6 +95,7 @@ public static class AskrCheck
                 foreach (var k in local) sets.Add(new[] { k });
                 sets.Add(local.Where(k => !k.StartsWith("_ASKRQUALITY")).Concat(new[] { "LOD_FADE_CROSSFADE", "_MAIN_LIGHT_SHADOWS_CASCADE", "_ADDITIONAL_LIGHTS", "_CLUSTER_LIGHT_LOOP", "_SHADOWS_SOFT", "FOG_EXP2", "_CASTING_PUNCTUAL_LIGHT_SHADOW" }).ToArray());
                 sets.Add(new[] { "_MAIN_LIGHT_SHADOWS_SCREEN", "_SCREEN_SPACE_OCCLUSION", "_LIGHT_COOKIES", "_LIGHT_LAYERS", "DOTS_INSTANCING_ON", "INSTANCING_ON" });
+                if (!graphsOnly) sets.Add(new[] { "PROCEDURAL_INSTANCING_ON", "_ALPHATEST_ON", "LOD_FADE_CROSSFADE" }); // AskrGpuForest
                 if (graphsOnly) sets.Add(new[] { "_ALPHATEST_ON", "_DOUBLESIDED_ON", "LOD_FADE_CROSSFADE", "SHADOW_MEDIUM" });
                 int seen = 0;
                 foreach (var set in sets)
@@ -186,6 +187,103 @@ public static class AskrCheck
             errors++;
             sb.AppendLine("EXCEPTION " + e);
         }
+        sb.AppendLine("errors: " + errors);
+        File.WriteAllText(Report, sb.ToString());
+        EditorApplication.Exit(errors == 0 ? 0 : 3);
+    }
+
+    // The export in Assets/Tree as a small stand drawn by AskrGpuForest, against the same trees as GameObjects: first all
+    // meshes, then all impostors. askr_forest_*.png: left GameObjects, right AskrGpuForest.
+    public static void Forest()
+    {
+        var sb = new StringBuilder();
+        int errors = 0;
+        try
+        {
+            EnsurePipeline();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+            sb.AppendLine("device: " + SystemInfo.graphicsDeviceType + "  forest supported: " + AskrGarden.AskrGpuForest.Supported);
+            AskrGarden.Editor.AskrTreeSetup.UseShaderGraph = false;
+            var prefab = AskrGarden.Editor.AskrTreeSetup.SetUp(Directory.GetFiles("Assets/Tree", "*_export.json")[0].Replace('\\', '/'));
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.45f, 0.5f, 0.55f);
+            var sun = new GameObject("Sun").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+            var lods = prefab.GetComponent<LODGroup>().GetLODs();
+            Renderer near = lods[0].renderers[0], far = lods[lods.Length - 1].renderers[0];
+            var size = near.bounds.size;
+            float step = Mathf.Max(size.x, size.z) * 1.1f;
+            var stand = new GameObject("Stand");
+            var trees = new Vector4[9];
+            var turns = new float[9];
+            for (int i = 0; i < 9; i++)
+            {
+                trees[i] = new Vector4((i % 3 - 1) * step, 0.3f * i, (i / 3) * step, 0.7f + 0.05f * i);
+                turns[i] = 40f * i;
+                var copy = (GameObject)PrefabUtility.InstantiatePrefab(prefab, stand.transform);
+                copy.transform.SetPositionAndRotation(trees[i], Quaternion.Euler(0f, turns[i], 0f));
+                copy.transform.localScale = Vector3.one * trees[i].w;
+            }
+            var cam = new GameObject("Camera").AddComponent<Camera>();
+            cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.55f, 0.7f, 0.9f);
+            cam.farClipPlane = 1000f;
+            cam.transform.position = new Vector3(step * 0.6f, size.y * 0.9f, -step * 2.2f);
+            cam.transform.LookAt(new Vector3(0f, size.y * 0.5f, step));
+            const int W = 640;
+            var rt = new RenderTexture(W, W, 24, RenderTextureFormat.ARGB32);
+            cam.targetTexture = rt;
+            var forest = new GameObject("Forest").AddComponent<AskrGarden.AskrGpuForest>();
+            forest.culling = AssetDatabase.LoadAssetAtPath<ComputeShader>("Packages/com.askrgarden.unity/Shaders/AskrForest.compute");
+            forest.view = cam;
+            forest.nearMesh = near.GetComponent<MeshFilter>().sharedMesh;
+            forest.nearMaterials = near.sharedMaterials;
+            forest.impostorMesh = far.GetComponent<MeshFilter>().sharedMesh;
+            forest.impostorMaterial = far.sharedMaterial;
+            forest.trees = trees;
+            forest.turns = turns;
+            forest.shadowDistance = 0f;
+            forest.radiusFromRoot = size.magnitude;
+            foreach (bool mesh in new[] { true, false })
+            {
+                forest.meshDistance = mesh ? 1000f : 0f;
+                forest.Rebuild();
+                stand.SetActive(true); // a group forgets its forced LOD while it is off
+                cam.Render(); // the first picture has no ambient light yet
+                foreach (var g in stand.GetComponentsInChildren<LODGroup>()) g.ForceLOD(mesh ? 0 : lods.Length - 1);
+                var tex = new Texture2D(W * 2, W, TextureFormat.RGB24, false);
+                for (int side = 0; side < 2; side++)
+                {
+                    stand.SetActive(side == 0);
+                    if (side == 1) forest.Submit();
+                    cam.Render();
+                    RenderTexture.active = rt;
+                    tex.ReadPixels(new Rect(0, 0, W, W), side * W, 0);
+                    RenderTexture.active = null;
+                }
+                tex.Apply();
+                var px = tex.GetPixels32();
+                var bg = px[0];
+                long diff = 0; int left = 0, right = 0;
+                for (int y = 0; y < W; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        var a = px[y * W * 2 + x]; var b = px[y * W * 2 + x + W];
+                        diff += Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b);
+                        if (Mathf.Abs(a.r - bg.r) + Mathf.Abs(a.b - bg.b) > 20) left++;
+                        if (Mathf.Abs(b.r - bg.r) + Mathf.Abs(b.b - bg.b) > 20) right++;
+                    }
+                string file = "askr_forest_" + (mesh ? "mesh" : "impostor") + ".png";
+                File.WriteAllBytes(file, tex.EncodeToPNG());
+                double mean = diff / (double)(W * W * 3), cover = right / (double)Mathf.Max(left, 1);
+                sb.AppendLine(file + ": mean abs diff " + mean.ToString("0.00") + " /255, cover forest/GameObjects " + cover.ToString("0.000"));
+                if (left < W * W / 50 || cover < 0.95 || cover > 1.05) { errors++; sb.AppendLine("ERROR the stand does not cover what the GameObjects cover"); }
+            }
+        }
+        catch (System.Exception e) { errors++; sb.AppendLine("EXCEPTION " + e); }
         sb.AppendLine("errors: " + errors);
         File.WriteAllText(Report, sb.ToString());
         EditorApplication.Exit(errors == 0 ? 0 : 3);

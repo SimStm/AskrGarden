@@ -7,14 +7,14 @@ from __future__ import annotations
 
 import os
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
 
 from . import __version__, graph, nodes, project
 from .mesh import WIND_LAYOUT, Mesh, bounds, finite_check, merge_by_material
-from .nodes.output import IMPOSTOR_DEFAULT
+from .nodes.output import IMPOSTOR_DEFAULT, wind_profile
 from .skeleton import Skeleton
 
 _CACHE = graph.Cache(limit=512)
@@ -50,6 +50,7 @@ class TreeResult:
     stats: dict
     metadata: dict
     impostor: Any = None
+    bones: Any = None  # treegen.bones.Bones when the tree output asks for them
 
 
 # ---- catalog, documents, validation ------------------------------------------------------------------------------
@@ -137,6 +138,10 @@ def _output_node(doc: dict) -> dict:
     return next(n for n in doc["graph"]["nodes"] if n["type"] == "tree_output")
 
 
+def _output_params(doc: dict) -> dict:
+    return nodes.REGISTRY["tree_output"].full_params(_output_node(doc).get("params"))
+
+
 def _find_skeleton(doc: dict, results: dict) -> Skeleton:
     edges, _ = graph.parse_edges(doc)
     by_id = {n["id"]: n for n in doc["graph"]["nodes"]}
@@ -149,6 +154,24 @@ def _find_skeleton(doc: dict, results: dict) -> Skeleton:
             if isinstance(v, Skeleton) and len(v.stems) > len(best.stems):
                 best = v
     return best
+
+
+def tree_stems(doc: dict, base_dir: str = ".", cache: graph.Cache | None = _CACHE, cancel=None) -> dict:
+    """Every stem of the full-detail tree, for the hand editing of the 3D view: its path (``stem_edits.paths``), the
+    node that grew it, parent, level, place on the parent, points and radii. Hidden stems are listed too."""
+    from .stem_edits import paths
+
+    doc = project.migrate(doc)
+    params = _output_params(doc)
+    results, _ = graph.evaluate(doc, base_dir=base_dir, cache=cache, cancel=cancel,
+                                options={"detail": min(1.0, max(0.02, float((params["lods"] or [1.0])[0])))})
+    skel = _find_skeleton(doc, results)
+    gone = skel.gone
+    return {"stems": [
+        {"path": path, "node": s.node, "parent": s.parent, "level": s.level, "at": round(float(s.parent_t), 5),
+         "points": np.round(s.points, 4).ravel().tolist(), "radii": np.round(s.radii, 5).tolist(),
+         **({"hidden": True} if gone[i] else {}), **({"drawn": True} if s.drawn else {})}
+        for i, (s, path) in enumerate(zip(skel.stems, paths(skel)))]}
 
 
 def suggested_screen_sizes(n: int, impostor: bool) -> list[float]:
@@ -185,9 +208,13 @@ def _crown_ao(meshes: list[Mesh], centre: np.ndarray, radii: np.ndarray) -> None
         m.color0[:, 3] = ao.astype(np.float32)
 
 
-def _capsules(skel: Skeleton) -> list[dict]:
+def _capsules(skel: Skeleton, saved=()) -> list[dict]:
     if not skel.stems:
         return []
+    rows = [[float(v) for v in r] for r in saved or () if isinstance(r, (list, tuple)) and len(r) == 7]
+    if rows:
+        return [{"stem": 0, "a": [round(v, 4) for v in r[:3]], "b": [round(v, 4) for v in r[3:6]], "radius": round(r[6], 4)}
+                for r in rows]
     trunk_r = max((float(s.radii[0]) for s in skel.stems if s.level == 0), default=0.1)
     out = []
     for i, s in enumerate(skel.stems):
@@ -219,12 +246,11 @@ def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: 
     t0 = time.perf_counter()
     doc = project.migrate(doc)
     out_node = _output_node(doc)
-    from .nodes.base import REGISTRY
-
-    params = REGISTRY["tree_output"].full_params(out_node.get("params"))
+    params = _output_params(doc)
     imp_cfg = dict(IMPOSTOR_DEFAULT)
     imp_cfg.update(params.get("impostor") or {})
     fractions = [float(x) for x in (params["lods"] or [1.0])]
+    season = {} if params["season"] == "none" else {"season": params["season"]}
     want = list(range(len(fractions))) if lods is None else [i for i in lods if 0 <= i < len(fractions)]
     # A partial build (editor preview, per-LOD stats) never bakes; its sizes are those of the full export.
     screen = switch_sizes(params, impostor if lods is None else None)
@@ -238,13 +264,13 @@ def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: 
         detail = min(1.0, max(0.02, fractions[i] * float(detail_scale)))
         if cancel is not None and cancel():
             raise graph.BuildCancelled()
-        results, warns = graph.evaluate(doc, base_dir=base_dir, cache=cache, options={"detail": detail},
+        results, warns = graph.evaluate(doc, base_dir=base_dir, cache=cache, options={"detail": detail, **season},
                                         cancel=cancel)
         if i == want[0]:
             warnings += warns
         res = results[out_node["id"]]["result"]
         if not skeleton.stems:
-            skeleton = _find_skeleton(doc, results)
+            skeleton = _find_skeleton(doc, results).visible()
         meshes = [m for m in res["meshes"] if m.vertex_count]
         if params["merge_by_material"]:
             meshes = merge_by_material(meshes)
@@ -272,7 +298,7 @@ def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: 
             if cancel is not None and cancel():
                 raise graph.BuildCancelled()
             sres, _ = graph.evaluate(doc, base_dir=base_dir, cache=cache,
-                                     options={"detail": min(detail * 0.3, 0.12)}, cancel=cancel)
+                                     options={"detail": min(detail * 0.3, 0.12), **season}, cancel=cancel)
             sh = [m for m in sres[out_node["id"]]["result"]["meshes"] if m.vertex_count]
             sh = merge_by_material(sh)
             lod.shadow = []
@@ -296,6 +322,7 @@ def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: 
     metadata = {
         "name": name,
         "species": params["species"],
+        **season,
         "units": "meters",
         "up_axis": "+Y",
         "height_m": round(float(hi[1] - min(lo[1], 0.0)), 4),
@@ -305,12 +332,18 @@ def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: 
         "lods": [{"index": l.index, "detail": l.detail, "screen_size": l.screen_size, "triangles": l.triangles,
                   "vertices": l.vertices, "meshes": [m.name for m in l.meshes],
                   **({"shadow_meshes": [m.name for m in l.shadow]} if l.shadow else {})} for l in built],
-        "wind": wind_meaning() if params["wind_data"] else None,
-        "collision_capsules": _capsules(skeleton) if params["collision"] else [],
+        "wind": {**wind_meaning(), "profile": wind_profile(params)} if params["wind_data"] else None,
+        "collision_capsules": _capsules(skeleton, params["collision_saved"]) if params["collision"] else [],
         "wind_fade_distance_hint": "fade wind amplitude to 0 before the last LOD switch",
     }
+    rig = None
+    if params["bones"] and skeleton.stems:
+        from . import bones
+
+        rig = bones.make(skeleton, params["bone_levels"], params["bones_per_stem"], params["bones_max"])
+        metadata["bones"] = rig.metadata()
     result = TreeResult(name=name, lods=built, materials=materials, settings=params, skeleton=skeleton,
-                        warnings=warnings, stats={}, metadata=metadata)
+                        warnings=warnings, stats={}, metadata=metadata, bones=rig)
     bake = imp_cfg["enabled"] if impostor is None else impostor
     if bake and lods is None:
         from .impostor import bake_impostor
@@ -319,7 +352,7 @@ def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: 
         metadata["impostor"] = result.impostor.metadata()
     leaves_n = 0
     if built:
-        leaves_n = sum(m.triangle_count for m in built[0].meshes if m.kind == "leaves") // 2
+        leaves_n = sum(m.cards for m in built[0].meshes)
     result.stats = {
         "build_ms": round((time.perf_counter() - t0) * 1000, 1),
         "stems": len(skeleton.stems),
@@ -405,9 +438,14 @@ def build_preview_glb(doc: dict, base_dir: str = ".", lod: int = 0, cache: graph
                    cancel=cancel)
     if cancel is not None and cancel():
         raise graph.BuildCancelled()
-    tex = TextureExporter(prefix=result.name, target="gltf")
-    data = glb_bytes(result, tex)
-    info = {"stats": result.stats, "warnings": result.warnings + tex.warnings, "metadata": result.metadata,
+    tex = TextureExporter(prefix=result.name, target="gltf", level=1, through_px=512)
+    # the skeleton is drawn from the metadata: turning bones on sends the same mesh again
+    plain = replace(result, bones=None, metadata={k: v for k, v in result.metadata.items() if k != "bones"})
+    data = glb_bytes(plain, tex)
+    # the pictures each material really uses, also those that come from a texture pack's manifest
+    used = {m.name: {slot: r.abs_path.replace("\\", "/") for slot, r in m.textures.items() if r.data is None}
+            for m in result.materials.values()}
+    info = {"stats": result.stats, "materials": used, "warnings": result.warnings + tex.warnings, "metadata": result.metadata,
             "skeleton": skeleton_lines(result.skeleton), "draft": bool(detail_scale < 0.999)}
     return data, info
 
@@ -528,8 +566,8 @@ def import_speedtree(path: str, name: str | None = None, scale: float | None = N
     return {"doc": doc, "report": report}
 
 
-def speedtree_original(doc: Any) -> str | None:
-    """The original SpeedTree ``.spm`` / ``.stt`` path recorded when ``doc`` was imported, or None."""
+def spm_original_path(doc: Any) -> str | None:
+    """The original ``.spm`` / ``.stt`` path recorded when ``doc`` was imported, or None."""
     if not isinstance(doc, dict):
         return None
     source = doc.get("source")
@@ -544,11 +582,11 @@ def speedtree_original(doc: Any) -> str | None:
     return None
 
 
-def export_speedtree(doc: dict, out_path: str, base_dir: str = ".", write_back: bool = False,
+def export_spm(doc: dict, out_path: str, base_dir: str = ".", write_back: bool = False,
                      original: str | None = None, allow_overwrite: bool | None = None) -> dict:
-    """Write a SpeedTree ``.spm`` from ``doc`` and return the report of ``treegen.spm_write.write``.
+    """Write a ``.spm`` from ``doc`` and return the report of ``treegen.spm_write.write``.
 
-    ``write_back=True`` (or an explicit ``original``) patches the original SpeedTree file recorded on the document
+    ``write_back=True`` (or an explicit ``original``) patches the original .spm file recorded on the document
     (``doc.source.spm.original``) keeping everything else as it was; otherwise a new project is synthesized.
     ``allow_overwrite``: True allows replacing the original file, False refuses it, None allows it only when
     ``write_back`` asked for the original as the output path.

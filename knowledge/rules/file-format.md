@@ -1,7 +1,7 @@
 ---
 type: Playbook
 title: Native file format changes
-description: The .treegen.json format is versioned; changes need a schema bump, a migration and a fixture.
+description: The .askrgarden format is versioned; changes need a schema bump, a migration and a fixture.
 tags: [agents, rules, file-format]
 ---
 

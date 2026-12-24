@@ -20,58 +20,64 @@ class ImageError(Exception):
     pass
 
 
-def _paeth(a, b, c):
-    p = a + b - c
-    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-    if pa <= pb and pa <= pc:
-        return a
-    return b if pb <= pc else c
-
-
 def _unfilter(raw: bytes, height: int, stride: int, bpp: int) -> np.ndarray:
-    out = np.zeros((height, stride), dtype=np.uint8)
-    prev_np = np.zeros(stride, dtype=np.uint8)
-    prev = bytearray(stride)
-    pos = 0
-    for y in range(height):
-        ftype = raw[pos]
-        if ftype in (0, 2):
-            line = np.frombuffer(raw, dtype=np.uint8, count=stride, offset=pos + 1)
-            cur_np = line.copy() if ftype == 0 else (line + prev_np).astype(np.uint8)
-            out[y] = cur_np
-            prev_np = cur_np
-            prev = None
-            pos += stride + 1
-            continue
-        if prev is None:
-            prev = bytearray(prev_np.tobytes())
-        cur = bytearray(raw[pos + 1:pos + 1 + stride])
-        pos += stride + 1
-        if ftype == 1:
-            for i in range(bpp, stride):
-                cur[i] = (cur[i] + cur[i - bpp]) & 0xFF
-        elif ftype == 3:
-            for i in range(stride):
-                left = cur[i - bpp] if i >= bpp else 0
-                cur[i] = (cur[i] + ((left + prev[i]) >> 1)) & 0xFF
-        elif ftype == 4:
-            for i in range(stride):
-                if i >= bpp:
-                    a, c = cur[i - bpp], prev[i - bpp]
-                else:
-                    a = c = 0
-                b = prev[i]
-                p = a + b - c
-                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                pred = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
-                cur[i] = (cur[i] + pred) & 0xFF
-        else:
-            raise ImageError(f"bad PNG filter {ftype}")
-        cur_np = np.frombuffer(bytes(cur), dtype=np.uint8)
-        out[y] = cur_np
-        prev_np = cur_np
-        prev = cur
+    """Undo the PNG row filters. ``Average`` and ``Paeth`` rows go through ``_unfilter_diagonals``."""
+    if len(raw) < height * (stride + 1):
+        raise ImageError("PNG data is truncated")
+    lines = np.frombuffer(raw, dtype=np.uint8, count=height * (stride + 1)).reshape(height, stride + 1)
+    kinds, lines = lines[:, 0], lines[:, 1:]
+    if height and kinds.max() > 4:
+        raise ImageError(f"bad PNG filter {kinds[kinds > 4][0]}")
+    if (kinds > 2).any():
+        return _unfilter_diagonals(lines, kinds, bpp)
+    out = lines.copy()
+    for y in np.flatnonzero(kinds).tolist():
+        if kinds[y] == 1:
+            px = out[y].reshape(-1, bpp)
+            np.cumsum(px, axis=0, dtype=np.uint8, out=px)
+        elif y:
+            out[y] += out[y - 1]
     return out
+
+
+def _unfilter_diagonals(lines: np.ndarray, kinds: np.ndarray, bpp: int) -> np.ndarray:
+    """All row filters, one anti-diagonal at a time.
+
+    A pixel needs its left, upper and upper-left neighbours. These sit on the two previous anti-diagonals
+    (x + y = d - 1 and d - 2), so every pixel of one anti-diagonal can be computed at once. The last diagonals are kept
+    by row number + 1: slot 0 and the slots not reached yet stay 0, which is what the format asks for at the borders.
+    """
+    h, stride = lines.shape
+    w = stride // bpp
+    src = np.zeros((h, w + 1, bpp), np.uint8)  # one spare column, so the step along a diagonal is never 0
+    src[:, :w] = lines.reshape(h, w, bpp)
+    flat = src.reshape(-1, bpp)
+    only = {k: (kinds == k).astype(np.int16)[:, None] for k in (1, 2, 3, 4) if (kinds == k).any()}
+    one, two, new = (np.zeros((h + 1, bpp), np.int16) for _ in range(3))
+    for d in range(w + h - 1):
+        lo, hi = max(0, d - w + 1), min(h, d + 1)
+        cells = flat[lo * w + d:(hi - 1) * w + d + 1:w]
+        left, up, corner = one[lo + 1:hi + 1], one[lo:hi], two[lo:hi]
+        guess = np.zeros((hi - lo, bpp), np.int16)
+        for k, rows in only.items():
+            if k == 1:
+                value = left
+            elif k == 2:
+                value = up
+            elif k == 3:
+                value = (left + up) >> 1
+            else:
+                da, db = up - corner, left - corner
+                dc = np.abs(da + db)
+                da, db = np.abs(da), np.abs(db)
+                value = np.where((da <= db) & (da <= dc), left, np.where(db <= dc, up, corner))
+            guess += value * rows[lo:hi]
+        guess += cells
+        guess &= 0xFF
+        cells[:] = guess
+        new[lo + 1:hi + 1] = guess
+        one, two, new = new, one, two
+    return src[:, :w].reshape(h, stride)
 
 
 def read_png(path: str | Path) -> np.ndarray:
@@ -138,8 +144,11 @@ def _chunk(kind: bytes, body: bytes) -> bytes:
     return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
 
 
-def encode_png(img: np.ndarray, bits: int = 8) -> bytes:
-    """Encode a float (0-1) or integer array (h, w[, c]) to PNG bytes. Filter: Up (2) on every row."""
+def encode_png(img: np.ndarray, bits: int = 8, level: int = 6) -> bytes:
+    """Encode a float (0-1) or integer array (h, w[, c]) to PNG bytes. Filter: Up (2) on every row.
+
+    ``level`` is the zlib level: files keep 6, the editor preview uses 1 (same pixels, larger, much faster).
+    """
     a = np.asarray(img)
     if a.ndim == 2:
         a = a[..., None]
@@ -158,7 +167,7 @@ def encode_png(img: np.ndarray, bits: int = 8) -> bytes:
     filt[0, 0] = 0
     raw = np.concatenate([filt, up.astype(np.uint8)], axis=1).tobytes()
     ihdr = struct.pack(">IIBBBBB", w, h, bits, ctype, 0, 0, 0)
-    return SIGNATURE + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(raw, 6)) + _chunk(b"IEND", b"")
+    return SIGNATURE + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(raw, level)) + _chunk(b"IEND", b"")
 
 
 def write_png(path: str | Path, img: np.ndarray, bits: int = 8) -> None:

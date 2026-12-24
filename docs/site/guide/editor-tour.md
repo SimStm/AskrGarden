@@ -1,19 +1,40 @@
 # Tour of the editor
 
 The editor works like a desktop program inside the browser: a menu bar, panels you arrange, shortcuts and dialogs.
-`askrgarden-cli serve --app` opens it in its own window. It is available in **Portuguese** and **English** (the language
-button in the title bar).
+`askrgarden-cli serve --app` opens it in its own window. It is available in **Portuguese** and **English** (**View**
+menu or **Preferences**).
 
 ![The editor, dark theme](/images/editor.png)
 
+## Welcome window {#welcome}
+
+![The welcome window](/images/editor/welcome.png)
+
+It opens with the app: a new tree, open a project, import, or continue where you left off; ready trees to start from; and
+your recent projects. Turn it off in the window or in **Preferences**; the File menu opens it again.
+
+AskrGarden keeps an automatic draft of the tree you are editing. After a crash or a closed window, **Recover draft**
+brings it back.
+
 ## Title bar {#title-bar}
 
-From left to right: the AskrGarden icon, the menus (**File**, **Edit**, **View**, **Graph**, **Help**), undo / redo,
-open / save, the project name and path (with a mark when there are unsaved changes), the **Seed** with its re-roll
-button, the command palette, the theme, the language and **Export**. A thin bar under the title bar runs while the
-tree is being built, baked, saved or exported.
+From left to right: the AskrGarden icon, the menus (**File**, **Edit**, **View**, **Help**), the
+[workspaces](#workspaces), undo / redo / save, the name of the tree and whether it is saved, the command palette, the
+preferences and **Export**. A thin bar under the title bar runs while the tree is being built, baked, saved or exported.
 
 On a narrow window the labels drop away in steps; each one stays as a tooltip and in the menus.
+
+## Workspaces {#workspaces}
+
+The switch in the title bar (or the keys `1`, `2`, `3`) changes what is around the 3D view. The tree and the camera stay.
+
+| Workspace | For |
+| --- | --- |
+| **Model** | the nodes, the **Scene** (what grows on what), the graph and the properties |
+| **Materials** | the materials, their **Maps**, the [leaf cutout](../building/leaves#cutout) and the [seasons](../building/seasons) |
+| **Wind** | wind **Conditions**, **Gusts** in time, the wind numbers of the tree and its [skeleton](../export/bones) |
+
+Each one keeps its own arrangement of panels.
 
 ## The panels {#panels}
 
@@ -46,7 +67,10 @@ has its own icon, also in the right-click menu of the graph.
 
 ## Properties {#properties}
 
-The fields of the selected node, in collapsible groups (Main, Advanced, Textures, LODs, Engine, Impostor…) with a
+Three tabs: **Node** (the selected node), **Tree** (name, **Seed**, facts about the tree) and **Output** (LODs, engine,
+impostor). The Wind workspace adds **Wind**.
+
+The fields are in collapsible groups (Main, Advanced, Textures, LODs, Engine, Impostor…) with a
 filter box. Next to each field:
 
 ![Properties of a Branches node, with the info card of Angle open](/images/editor/inspector.png)
@@ -64,13 +88,19 @@ the picture, with **Browse**, drop a file, or pick from the project ([Materials 
 Orbit with the left mouse button, zoom with the wheel. The **axis gizmo** at the top right turns with the camera:
 click X, Y or Z to look from that side, click the centre for perspective, drag it to orbit.
 
-The toolbar is icons only; hover for the name.
+The bar over the view:
 
-| Row | Buttons |
+| Button | What it holds |
 | --- | --- |
-| LOD | `0`, `1`, `2`… one per LOD, then **Impostor** |
-| Shading | **Shaded**, then `R`, `G`, `B`, `A`: one wind channel as grey ([LODs and wind data](../building/lods-and-wind#channels)) |
-| Toggles | wireframe, skeleton (coloured by level), grid (1 m), shadows, turntable, background (dark, light, sky, studio), frame the tree, save picture (PNG) |
+| **Rules**, **Branch**, **Draw** | [edit single branches](../building/hand-editing) |
+| **Light** | direction, height and strength of the sun, shadows, background; for an imported tree, **Light of the imported file** |
+| **Wind** | on or off, strength, gusts, direction |
+| **Season** | [spring to winter](../building/seasons) |
+| **Show** | the surface (**Lit**, **Color**, **Normals**, **Occlusion**, **UV**, **Parts**), one [wind channel](../building/lods-and-wind#channels), wireframe, skeleton, grid, scale, turntable |
+| **LOD** | one per LOD, then **Impostor** |
+| **Photo**, **Frame** | save a picture (PNG); fit the tree in the view |
+
+In a narrow view the names go away and stay as tooltips.
 
 With the impostor shown, more toggles appear: **Blend 3 views**, **Parallax**, **Show views**, **Side by side**,
 **Debug** and **Bake impostor again** ([Impostors](../building/impostors#preview)).
@@ -104,14 +134,16 @@ shortcut.
 | `L` | auto layout |
 | `R` | re-roll the seed |
 | `+` / `-` | zoom |
+| `1`, `2`, `3` | workspace: Model, Materials, Wind |
 | `F1` | keyboard shortcuts |
 
 ## Preferences {#preferences}
 
 `Ctrl+,` opens **Preferences**: language; theme (dark, light, system), accent colour and density; autosave after
-each change; warn before discarding changes; the wait before rebuilding; graph options (snap to grid, minimap,
+each change; warn before discarding changes; the wait before rebuilding; how many cores, or the graphics card, draw the impostors; graph options (snap to grid, minimap,
 thumbnails and values on nodes, animated links, link style, background); inline help under each field; the
-technical key of each parameter; and, under **Files**, the default folder for your trees. Preferences are stored in
+technical key of each parameter; under **Files**, the default folder for your trees; and, under
+**Forge apps**, the other Forge apps found on this computer, such as PBrokkR. Preferences are stored in
 the browser; the default folder is stored for your user account.
 
 ![The Preferences dialog](/images/editor/preferences.png)

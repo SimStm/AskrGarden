@@ -34,7 +34,7 @@ CHROME = {
         "title": "Tool reference",
         "generated": "This page is generated from the MCP server's tool list by `scripts/docs_mcp.py`. The "
         "descriptions are the ones an agent receives from `tools/list`.",
-        "intro": "Every tool that works on a project takes `path`: a `.treegen.json` file, relative to the workspace "
+        "intro": "Every tool that works on a project takes `path`: a `.askrgarden` file, relative to the workspace "
         "root or absolute inside an allowed folder. Editing tools save the file and return the validation of the "
         "result (`ok`, `errors`, `warnings`). A tool error (bad argument, refused path, invalid project) comes back "
         "as a normal result marked `isError`, with a message that says how to fix the call.",
@@ -73,7 +73,7 @@ CHROME = {
         "title": "Referência das ferramentas",
         "generated": "Esta página é gerada a partir da lista de ferramentas do servidor MCP por "
         "`scripts/docs_mcp.py`. As descrições ficam em inglês: são as que o agente recebe de `tools/list`.",
-        "intro": "Toda ferramenta que trabalha num projeto recebe `path`: um arquivo `.treegen.json`, relativo à raiz "
+        "intro": "Toda ferramenta que trabalha num projeto recebe `path`: um arquivo `.askrgarden`, relativo à raiz "
         "do espaço de trabalho ou absoluto dentro de uma pasta permitida. As ferramentas de edição salvam o arquivo e "
         "devolvem a validação do resultado (`ok`, `errors`, `warnings`). Um erro de ferramenta (argumento ruim, "
         "caminho recusado, projeto inválido) volta como resultado normal marcado `isError`, com uma mensagem que diz "

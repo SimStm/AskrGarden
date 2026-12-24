@@ -84,7 +84,7 @@ O PBrokkR é procurado nesta ordem, e o primeiro que for achado vale:
 
 | Ordem | Onde | Exemplo |
 | --- | --- | --- |
-| 1 | a pasta salva em **Preferências > Arquivos > Local do PBrokkR** | `C:\Users\voce\AppData\Local\Programs\PBrokkR` |
+| 1 | a pasta salva em **Preferências > Apps do Forge** | `C:\Users\voce\AppData\Local\Programs\PBrokkR` |
 | 2 | a variável de ambiente `TREEGEN_PBRGEN` | os mesmos tipos de pasta acima |
 | 3 | o aviso que cada execução do PBrokkR deixa (registro dos apps do Forge) | `%APPDATA%\SIMSDEV Forge\apps\pbrokkr.json` |
 | 4 | o `pbrokkr-cli` no PATH | marcado por padrão no instalador do PBrokkR |
@@ -102,7 +102,7 @@ Uma pasta salva errada aparece como erro; o AskrGarden nunca usa outro PBrokkR n
 
 ```powershell
 .\askrgarden-cli.cmd pbrgen                                            # where PBrokkR was found, and its version
-.\askrgarden-cli.cmd make-textures photos\oak_bark.jpg --kind bark --project my.treegen.json
+.\askrgarden-cli.cmd make-textures photos\oak_bark.jpg --kind bark --project my.askrgarden
 ```
 
 O novo conjunto vai para `<pasta do projeto>/textures/<nome>/`. Veja [`make-textures`](../reference/cli#make-textures)
@@ -129,7 +129,7 @@ termina, o manifesto e as texturas do material são definidos de uma vez, e **De
 importado. Se falhar, a mensagem e o registro ficam na caixa de diálogo.
 
 Quando o PBrokkR não é encontrado, a caixa de diálogo diz o motivo e deixa você escolher a pasta dele (a do programa
-ou a do código) ou **Detectar sozinho**. O mesmo local está em **Preferências > Arquivos > Local do PBrokkR**.
+ou a do código) ou **Detectar sozinho**. O mesmo local está em **Preferências > Apps do Forge**.
 
 Limites: a entrada é uma imagem, não uma descrição em texto; uma geração por vez; sem botão de cancelar (a caixa de
 diálogo fica aberta enquanto roda); uma geração para após 300 segundos.

@@ -33,7 +33,7 @@ Unreal materials are binary assets tied to an engine version, so `engine/unreal/
 1. Export the tree as FBX with its impostor:
 
    ```sh
-   askrgarden-cli export oak.treegen.json -f fbx -o out/oak --impostor
+   askrgarden-cli export oak.askrgarden -f fbx -o out/oak --impostor
    ```
 
    Keep `oak_export.json`, the textures and the `oak_Impostor_*.png` files together.

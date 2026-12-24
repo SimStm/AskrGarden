@@ -43,6 +43,12 @@ the slug comes from `KNOWN_APPS` by package, else from a `*-cli.cmd|.sh` launche
 today: `pbrokkr-integration.md`. `interop.call(app, feature, args)` runs another app's contract and is ready for the
 day AskrGarden needs more than PBrokkR's `generate`.
 
+## In the editor
+
+Preferences > **Forge apps** lists what `interop.locate` finds for every slug of `KNOWN_APPS` plus the ones the user linked
+(`GET /api/apps`, `probe=1` also runs each `manifest` for its version). **Link** takes a program or a source folder and
+stores it in `settings.json`; unlinking goes back to finding it. A wrong choice is shown as a problem, not hidden.
+
 ## Keeping the twins in step
 
 `treegen/interop.py` and PBrokkR's `pbrgen/interop.py` differ only in the docstring and the `APP_*` constants. A change

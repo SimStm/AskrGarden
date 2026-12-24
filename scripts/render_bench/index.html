@@ -1,0 +1,93 @@
+<!doctype html>
+<body style="margin:0">
+<script type="importmap">
+{ "imports": { "three": "/three/build/BUILD", "three/webgpu": "/three/build/three.webgpu.js", "three/tsl": "/three/build/three.tsl.js", "three/addons/": "/three/examples/jsm/" } }
+</script>
+<script type="module">
+// One frame-time measurement: N instanced trees, one shadowed sun, image light, MSAA. The page address says which
+// renderer: ?r=webgl | webgpu & n=<trees> & glb=<name> & a2c=1 (alpha to coverage) & shadow=static | live
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const q = new URLSearchParams(location.search);
+const gpu = q.get("r") === "webgpu";
+const N = +(q.get("n") ?? 1);
+const W = 1720, H = 900;
+const r = gpu ? new THREE.WebGPURenderer({ antialias: true, trackTimestamp: true }) : new THREE.WebGLRenderer({ antialias: true });
+if (gpu) await r.init();
+r.setSize(W, H);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+r.shadowMap.enabled = true;
+r.shadowMap.type = THREE.PCFShadowMap;
+document.body.append(r.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x88aadd);
+const pm = new THREE.PMREMGenerator(r);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(40, W / H, 0.1, 2000);
+const { scene: tree } = await new GLTFLoader().loadAsync("/glb/" + (q.get("glb") ?? "english_oak"));
+const parts = [];
+tree.updateMatrixWorld(true);
+tree.traverse((o) => o.isMesh && parts.push(o));
+const side = Math.ceil(Math.sqrt(N)), step = 12, ext = Math.max(12, (side * step) / 1.4);
+let triangles = 0;
+for (const o of parts) {
+  const m = new THREE.InstancedMesh(o.geometry, o.material, N);
+  o.material.vertexColors = false; // wind data, not colour
+  if (o.material.alphaTest > 0 && q.get("a2c")) o.material.alphaToCoverage = true;
+  for (let i = 0; i < N; i++) m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(((i % side) - (side - 1) / 2) * step, 0, (Math.floor(i / side) - (side - 1) / 2) * step));
+  m.castShadow = m.receiveShadow = true;
+  m.frustumCulled = false;
+  triangles += ((o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3) * N;
+  scene.add(m);
+}
+const ground = new THREE.Mesh(new THREE.CircleGeometry(600, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb3a98b }));
+ground.receiveShadow = true;
+const sun = new THREE.DirectionalLight(0xfff1d8, 2.8);
+sun.position.set(ext, ext * 2, ext);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: ext * 5 });
+scene.add(ground, sun, new THREE.HemisphereLight(0xdbe8fa, 0xa79b80, 1));
+if (q.get("shadow") === "static") sun.shadow.autoUpdate = false, (sun.shadow.needsUpdate = true);
+
+// GPU time: a disjoint timer query on WebGL, timestamp queries on WebGPU
+const gl = gpu ? null : r.getContext();
+const ext2 = gl?.getExtension("EXT_disjoint_timer_query_webgl2");
+const waiting = [], gpuMs = [], cpuMs = [], frameMs = [];
+const D = Math.max(14, ext * 1.15);
+let n = 0, last = 0;
+const seconds = +(q.get("s") ?? 3);
+let t0 = 0;
+r.setAnimationLoop(async (now) => {
+  const a = n * 0.01; // the same path whatever the speed
+  camera.position.set(Math.sin(a) * D, D * 0.35, Math.cos(a) * D);
+  camera.lookAt(0, 4, 0);
+  let query = null;
+  if (ext2 && waiting.length < 8) { query = gl.createQuery(); gl.beginQuery(ext2.TIME_ELAPSED_EXT, query); }
+  const c0 = performance.now();
+  r.render(scene, camera);
+  const cpu = performance.now() - c0;
+  if (query) { gl.endQuery(ext2.TIME_ELAPSED_EXT); waiting.push(query); }
+  n++;
+  if (n === 40) { t0 = last = now; return; }
+  if (n < 40) return;
+  cpuMs.push(cpu); frameMs.push(now - last); last = now;
+  while (waiting.length && gl.getQueryParameter(waiting[0], gl.QUERY_RESULT_AVAILABLE)) {
+    const w = waiting.shift();
+    if (!gl.getParameter(ext2.GPU_DISJOINT_EXT)) gpuMs.push(gl.getQueryParameter(w, gl.QUERY_RESULT) / 1e6);
+    gl.deleteQuery(w);
+  }
+  if (gpu && n % 10 === 0) r.resolveTimestampsAsync("render").then(() => r.info.render.timestamp > 0 && gpuMs.push(r.info.render.timestamp));
+  if (now - t0 > seconds * 1000) {
+    r.setAnimationLoop(null);
+    const median = (v) => (v.length ? [...v].sort((x, y) => x - y)[v.length >> 1] : null);
+    window.RESULT = {
+      renderer: gpu ? (r.backend.isWebGPUBackend ? "webgpu" : "webgpu-fallback-webgl") : "webgl", trees: N, triangles,
+      frame: (now - t0) / frameMs.length, cpu: median(cpuMs), gpu: median(gpuMs), samples: gpuMs.length,
+      device: gl ? gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) : "",
+    };
+  }
+});
+</script>

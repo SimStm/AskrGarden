@@ -49,12 +49,14 @@ uniform bool layer_branch = true;
 uniform bool layer_flutter = true;
 uniform bool rotate_normals = false; // B4: normal rotation for sway and branch; skip it from LOD1 on
 uniform float tree_height = 8.0; // height_m of <name>_export.json
-uniform float sway_amp : hint_range(0.0, 8.0, 0.01) = 3.0; // degrees at the crown top, at local wind 1
-uniform float sway_freq : hint_range(0.05, 1.0, 0.01) = 0.25; // Hz
-uniform float branch_amp : hint_range(0.0, 25.0, 0.1) = 12.0; // degrees
-uniform float branch_freq : hint_range(0.1, 2.0, 0.01) = 0.6; // Hz
-uniform float flutter_amp : hint_range(0.0, 0.1, 0.001) = 0.03; // metres
-uniform float flutter_freq : hint_range(0.5, 6.0, 0.01) = 2.5; // Hz
+uniform float sway_amp : hint_range(0.0, 30.0, 0.01) = 3.0; // degrees at the crown top, at local wind 1
+uniform float sway_freq : hint_range(0.02, 3.0, 0.01) = 0.25; // Hz
+uniform float branch_amp : hint_range(0.0, 60.0, 0.1) = 12.0; // degrees
+uniform float branch_freq : hint_range(0.02, 5.0, 0.01) = 0.6; // Hz
+uniform float branch_independence : hint_range(0.0, 1.0, 0.01) = 0.35; // how far a branch may leave the wind direction
+uniform float flutter_amp : hint_range(0.0, 0.3, 0.001) = 0.03; // metres
+uniform float flutter_freq : hint_range(0.1, 12.0, 0.01) = 2.5; // Hz
+uniform float leaf_twist : hint_range(0.0, 0.3, 0.001) = 0.0; // metres, sideways within the plane of the leaf
 group_uniforms;
 
 group_uniforms debug;
@@ -85,7 +87,8 @@ void vertex() {
 		askr_wind(wpos, wnrm, origin, wpivot, COLOR.r, COLOR.g, COLOR.b, CUSTOM0.y, TIME, sqrt(s2),
 				distance(origin, CAMERA_POSITION_WORLD),
 				layer_sway ? sway_amp : 0.0, sway_freq, layer_branch ? branch_amp : 0.0, branch_freq,
-				layer_flutter ? flutter_amp : 0.0, flutter_freq, tree_height, rotate_normals);
+				layer_flutter ? flutter_amp : 0.0, flutter_freq, tree_height, rotate_normals,
+				branch_independence, layer_flutter ? leaf_twist : 0.0);
 		VERTEX += (transpose(m3) * (wpos - wpos0)) / s2; // world displacement back to model space
 		if (rotate_normals) {
 			NORMAL = normalize(transpose(m3) * wnrm);

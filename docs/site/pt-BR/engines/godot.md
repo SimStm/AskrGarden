@@ -4,10 +4,10 @@
 
 Nas versões com pacotes separados, baixe `AskrGarden-Godot-X.Y.Z.zip` da mesma versão do exportador. A integração usa a licença MIT.
 
-::: warning Não validado
-O add-on da Godot em `engine/godot/` foi escrito a partir da documentação da Godot 4. **Nenhum dos arquivos dele foi
-compilado ou rodou na Godot ainda** (roteiro `godot-shaders`, em validação). A lista do que olhar primeiro é a seção
-"Not validated" de `engine/godot/README.md`.
+::: tip Conferido na Godot 4.8
+Executado em 2026-12-23 com o renderizador Forward+ no Windows: plugin, script de importação, shaders, troca de LOD,
+impostor, vento e ossos. Não conferidos: os renderizadores Mobile e Compatibility, MultiMesh e desempenho. Sob sol forte o
+impostor fica mais claro que a última malha. A lista está em `engine/godot/README.md`.
 :::
 
 ## Qual formato {#format}
@@ -36,7 +36,7 @@ pivôs de vento não precisam de conversão. FBX pelo importador da Godot não �
 1. Exporte a árvore como GLB com o impostor:
 
    ```sh
-   askrgarden-cli export oak.treegen.json -f glb -o out/oak --impostor
+   askrgarden-cli export oak.askrgarden -f glb -o out/oak --impostor
    ```
 
    Deixe o `oak_export.json` e os arquivos `oak_Impostor_*.png` ao lado do `oak.glb`.

@@ -87,7 +87,7 @@ this way (the *Forge app contract*), and so can your own scripts:
 ```powershell
 askrgarden-cli manifest                                    # name, version and every tool with its arguments
 askrgarden-cli call list_presets                           # run one tool, print its JSON result
-askrgarden-cli call new_project --args "{\"path\": \"C:/trees/oak.treegen.json\", \"preset\": \"broadleaf\"}"
+askrgarden-cli call new_project --args "{\"path\": \"C:/trees/oak.askrgarden\", \"preset\": \"broadleaf\"}"
 askrgarden-cli call export_project --args @export.json     # the arguments from a file
 ```
 

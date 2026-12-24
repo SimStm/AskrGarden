@@ -4,8 +4,7 @@
 #ifndef ASKR_IMPOSTOR_PASSES_INCLUDED
 #define ASKR_IMPOSTOR_PASSES_INCLUDED
 
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "AskrForest.hlsl"
+#include "AskrForest.hlsl" // and URP's Core.hlsl
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
 

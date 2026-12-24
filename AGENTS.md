@@ -5,10 +5,10 @@ Agent-facing guide for this repository. Read it whole before changing anything. 
 
 **AskrGarden** (formerly TreeGenerator; slogan "Plant a graph. Grow a tree.") is **a node-based tree generator for
 game engines and render.** The product name is AskrGarden and the command line is `askrgarden-cli` (from a checkout:
-`askrgarden-cli.cmd` / `.sh`); the Python package and the file extensions keep the short name `treegen`
-(`.treegen.json`, `.treegenz`), so existing projects work unchanged. `treegen.cmd` / `.sh` remain only as old
+`askrgarden-cli.cmd` / `.sh`); the Python package, the JSON `format` field and the bundle (`.treegenz`) keep the short
+name `treegen`. Project files end in `.askrgarden`; `.treegen.json` (up to 1.5) opens and saves in place. `treegen.cmd` / `.sh` remain only as old
 aliases of `askrgarden-cli`: docs, UI and examples name `askrgarden-cli`. A tree is a graph of nodes (trunk, branches, leaves,
-meshers, PBR materials, output) saved as one JSON document (`.treegen.json`). A headless Python core evaluates the
+meshers, PBR materials, output) saved as one JSON document (`.askrgarden`). A headless Python core evaluates the
 graph into meshes and writes GLB/glTF, FBX, OBJ and USD, with PBR textures bound to bark and leaves. Front ends: a
 CLI, a local web editor (React Flow graph + three.js preview), an MCP server (`askrgarden-cli mcp`), engine packages for
 Unity, Godot and Unreal (`engine/`), and two released programs, `askrgarden` (the editor window) and `askrgarden-cli`
@@ -23,25 +23,26 @@ TreeGenerator's materials (`knowledge/product/textures-and-materials.md`).
 Portuguese; durable artifacts stay in English.
 
 **State (2026-12-04):** version 1.0.0 tagged; releases are made by the manual GitHub Actions workflow
-`.github/workflows/release.yml` (never tag or release by hand). Later work lives in `knowledge/roadmap/`.
+`.github/workflows/release.yml` (never tag or release by hand). Later work is planned outside this repository
+(`knowledge/rules/roadmap.md`).
 
 ## Before you start
 
 1. Read this file.
 2. Read every `knowledge/rules/*.md` file **except** `knowledge/rules/README.md`.
 3. Skim the relevant `knowledge/product/` docs (start with `architecture.md`).
-4. For planned work, check `knowledge/roadmap/` first: future work lives only there.
+4. For planned work, ask the owner: the roadmap is not in this public repository (`knowledge/rules/roadmap.md`).
 5. For the *why* behind a design choice, see `knowledge/research/` (sources in `sources.md`).
 
 ## Stack
 
 | Layer | Choice |
 | --- | --- |
-| Core | Python 3.12+ (developed on 3.13), numpy only |
+| Core | Python 3.12+ (developed on 3.13), numpy only; `wgpu` optional, for impostors drawn by the graphics card |
 | CLI | `argparse` (`treegen/cli.py`), launchers `askrgarden-cli.cmd` / `askrgarden-cli.sh` |
 | Server | Python standard library `http.server`, bound to 127.0.0.1 (`treegen/server.py`) |
 | Editor | Vite + React + TypeScript, `@xyflow/react` (React Flow), three.js, in `web/` |
-| Formats | own writers/readers: GLB/glTF, FBX binary 7.4, OBJ+MTL, USDA; native `.treegen.json` |
+| Formats | own writers/readers: GLB/glTF, FBX binary 7.4, OBJ+MTL, USDA; native `.askrgarden` |
 | Tests | pytest (`tests/`); Node tests in `web/` (three.js loaders, gltf-validator); headless browser UI smoke |
 | Lint / format | none configured; 120-column lines, double quotes in Python, Prettier defaults in `web/` |
 
@@ -62,7 +63,7 @@ treegen/             core library + CLI + server (see knowledge/product/architec
 web/                 the editor (Vite + React + React Flow + three.js)
 samples/             sample projects and texture sets
 tests/               pytest suites and fixtures (tests/fixtures/projects/v<N>/ for format migrations)
-scripts/             UI smoke test, screenshots
+scripts/             UI smoke test, screenshots, render_bench/ (GPU time of the preview)
 docs/images/         README screenshots
 docs/brand/          logos (originals in source/; sizes made by scripts/make_brand_assets.py)
 knowledge/
@@ -70,7 +71,6 @@ knowledge/
   product/           durable product knowledge
   research/          market, papers, talks and format studies with sources
   changes/           OKF change bundles
-  roadmap/           future work, one folder per item, grouped by status
 ```
 
 Generated, never committed: `.venv/`, `.cache/`, `out/`, `web/node_modules/`, `web/dist/`.
@@ -124,10 +124,10 @@ knowledge/changes/<yyyy-MM-dd>/<feature-or-fix-name>/
 3. The bundle `README.md` lists issues/tasks (id and URL when known) and affected repositories.
 4. Every file has OKF frontmatter (`type` required; prefer `title`, `description`, `tags`).
 
-### Roadmap — `knowledge/roadmap/`
+### Roadmap
 
-Future work lives only here, one folder per item under its status folder (`pending`, `in-progress`,
-`in-validation`, `recheck-in-future`, `done`). Rule: `knowledge/rules/roadmap.md`.
+Plans for later live in the owner's private hub, not here. This repository keeps the changes, the product docs and
+the rules. Rule: `knowledge/rules/roadmap.md`.
 
 ### Self-learning loop
 
@@ -137,7 +137,7 @@ Future work lives only here, one folder per item under its status folder (`pendi
 | Durable product/domain behaviour | `knowledge/product/<topic>.md` |
 | New study of tools, papers or formats | `knowledge/research/<topic>.md` + `sources.md` |
 | This feature/fix set | `knowledge/changes/<date>/<name>/` |
-| Work for later, or a status change of planned work | `knowledge/roadmap/<status>/<item>/` + index |
+| Work for later, or a status change of planned work | the owner's private hub (`knowledge/rules/roadmap.md`) |
 | Human macro history | `CHANGELOG.md` (link the OKF bundle) |
 | Human onboarding / run / structure changed | `README.md` |
 
@@ -163,7 +163,7 @@ folder and name) and linking the OKF path. Keep a Changelog categories: Added, C
 
 `README.md` is the human manual: install, quick starts (CLI and editor), how to build a tree, textures, export,
 Unity notes, CLI reference, limitations. Update it in the same change when any of those change. Its "Known
-limitations" list mirrors the open items of `knowledge/roadmap/pending/`.
+limitations" list names what the program does not do yet.
 
 ## Code quality bar
 
@@ -178,17 +178,15 @@ limitations" list mirrors the open items of `knowledge/roadmap/pending/`.
 
 ## Commands
 
-The commands below come alive slice by slice (`knowledge/roadmap/README.md`).
-
 ```powershell
 # Windows (PowerShell), from the repo root
 py -3.13 -m venv .venv
 $env:PIP_CACHE_DIR = "$PWD\.cache\pip"
 .venv\Scripts\python -m pip install -r requirements.txt
 
-.\askrgarden-cli.cmd new out\oak.treegen.json                      # sample project
-.\askrgarden-cli.cmd validate out\oak.treegen.json
-.\askrgarden-cli.cmd export out\oak.treegen.json -f glb -o out\oak  # GLB (also gltf, fbx, obj, usda)
+.\askrgarden-cli.cmd new out\oak.askrgarden                      # sample project
+.\askrgarden-cli.cmd validate out\oak.askrgarden
+.\askrgarden-cli.cmd export out\oak.askrgarden -f glb -o out\oak  # GLB (also gltf, fbx, obj, usda)
 .\askrgarden-cli.cmd serve --open                                  # editor on http://127.0.0.1:8770
 .\askrgarden.cmd                                            # the editor in its own window (the released program)
 .venv\Scripts\python -m pytest -q tests

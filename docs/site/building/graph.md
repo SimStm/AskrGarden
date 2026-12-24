@@ -8,7 +8,7 @@ node made to the next one. The **Tree output** node at the end is what gets buil
 | Family | Nodes | Job |
 | --- | --- | --- |
 | Generators | [Trunk](../reference/nodes#trunk), [Branches](../reference/nodes#branches), [Space colonization](../reference/nodes#space_colonization), [Volume](../reference/nodes#volume_shape) | make stems |
-| Modifiers | [Bend](../reference/nodes#bend), [Prune](../reference/nodes#prune), [Radius rule](../reference/nodes#radius_rule), [Wobble](../reference/nodes#wobble) | change stems that exist |
+| Modifiers | [Bend](../reference/nodes#bend), [Prune](../reference/nodes#prune), [Radius rule](../reference/nodes#radius_rule), [Wobble](../reference/nodes#wobble), [Age](../reference/nodes#age) | change stems that exist |
 | Foliage | [Leaves](../reference/nodes#leaves) | place leaf cards on stems |
 | Meshers | [Bark mesher](../reference/nodes#bark_mesher), [Leaf mesher](../reference/nodes#leaf_mesher), [Mesh input](../reference/nodes#mesh_input) | turn stems and leaves into triangles, or bring a mesh file in |
 | Materials | [PBR material](../reference/nodes#pbr_material) | textures and colours |
@@ -73,7 +73,7 @@ This one mechanism covers many classic needs. "Branches are longer at the base a
 
 ## Seeds and re-rolls {#seeds}
 
-The project has one **seed** (title bar). Each node draws its random numbers from its own stream, made from the seed
+The project has one **seed** (**Properties → Tree**). Each node draws its random numbers from its own stream, made from the seed
 and the node's id. Two consequences:
 
 - Changing the project seed gives a sibling tree: same character, different details.

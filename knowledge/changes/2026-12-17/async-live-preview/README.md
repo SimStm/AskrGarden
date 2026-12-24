@@ -8,7 +8,7 @@ tags: [editor, preview, performance, async, server, textures]
 # Async live preview
 
 - **Date:** 2026-12-17
-- **Request:** owner asked for asynchronous computation/rendering, so that
+- **Request:** owner asked for asynchronous computation and rendering, so that
   changes appear on screen almost in real time, and to make edits render faster.
 - **Affected repositories:** TreeGenerator (AskrGarden) only.
 
@@ -39,6 +39,6 @@ tags: [editor, preview, performance, async, server, textures]
 - Measured edit of `english_oak` leaf mesher (`fold`): draft 124 ms (8,941 tris, 2.9 MB GLB) vs full 360 ms
   (72,146 tris, 7.9 MB); repeated draft 17 ms. `royal_palm`: draft 21 ms vs full 23 ms (cached); textured broadleaf:
   draft 38 ms vs full 71 ms.
-- Visual comparison of a fresh editor screenshot against `reference/picture-1.png`–`picture-4.png`: the preview look
+- Visual comparison of a fresh editor screenshot with the one before: the preview look
   (scene sky/ground/grid/shadows/figure/ruler) is unchanged; only update latency and the new preference toggle
   changed.

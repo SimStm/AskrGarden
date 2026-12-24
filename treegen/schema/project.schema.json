@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://treegen.local/schema/project.schema.json",
-  "title": "TreeGenerator project (.treegen.json), schema_version 1",
+  "title": "TreeGenerator project (.askrgarden), schema_version 1",
   "description": "The document shell. Each node's params are checked against the node catalog (askrgarden-cli nodes --json).",
   "type": "object",
   "required": ["format", "schema_version", "graph"],
@@ -9,6 +9,14 @@
     "format": {"enum": ["treegen"]},
     "schema_version": {"type": "integer", "minimum": 1},
     "generator": {"type": "string"},
+    "preview": {
+      "type": "object",
+      "description": "A picture of the tree for file managers and galleries. Readers may ignore it.",
+      "properties": {
+        "of": {"type": "string", "description": "Key of the content it shows; another key means it is out of date."},
+        "view": {"type": "string", "description": "PNG in base64."}
+      }
+    },
     "name": {"type": "string"},
     "units": {"enum": ["meters"]},
     "up_axis": {"enum": ["+Y"]},

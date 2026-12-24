@@ -63,8 +63,8 @@ em uma rede.
 ## Experimente a linha de comando {#try-the-cli}
 
 ```powershell
-.\askrgarden-cli.cmd new out\oak.treegen.json --preset broadleaf
-.\askrgarden-cli.cmd export out\oak.treegen.json -f glb -o out\oak
+.\askrgarden-cli.cmd new out\oak.askrgarden --preset broadleaf
+.\askrgarden-cli.cmd export out\oak.askrgarden -f glb -o out\oak
 ```
 
 O primeiro comando grava um projeto a partir de uma predefinição; o segundo o gera e grava `out\oak\oak.glb` com

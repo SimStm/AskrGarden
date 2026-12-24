@@ -1,12 +1,12 @@
 // Export, preferences, shortcuts and about dialogs.
-import { Download, ExternalLink, FolderOpen, FolderOutput, PackageCheck, Terminal } from "lucide-react";
+import { Boxes, Download, ExternalLink, FolderOpen, FolderOutput, LayoutPanelLeft, Link2, PackageCheck, RefreshCw, SlidersHorizontal, Terminal, Unlink } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type ExportResult, type ServerSettings } from "../api";
+import { api, type ExportResult, type ForgeApp, type ForgeApps, type ServerSettings } from "../api";
 import { pickPath } from "./FileDialog";
-import { t } from "../i18n";
+import { t, type StringKey } from "../i18n";
 import { resetPrefs, setPrefs, usePrefs, type Prefs } from "../prefs";
 import type { Lang, TreeDoc } from "../types";
-import { Modal, Segmented, Spinner, Toggle, toast } from "../ui";
+import { Modal, Segmented, Spinner, Tabs, Toggle, toast } from "../ui";
 import type { Command } from "./Shell";
 
 const FORMATS: { id: string; label: string; note: "fmtGlb" | "fmtGltf" | "fmtFbx" | "fmtObj" | "fmtUsda" | "fmtSpm" }[] = [
@@ -15,7 +15,7 @@ const FORMATS: { id: string; label: string; note: "fmtGlb" | "fmtGltf" | "fmtFbx
   { id: "fbx", label: "FBX", note: "fmtFbx" },
   { id: "obj", label: "OBJ", note: "fmtObj" },
   { id: "usda", label: "USD", note: "fmtUsda" },
-  { id: "spm", label: "SpeedTree", note: "fmtSpm" },
+  { id: "spm", label: "SPM", note: "fmtSpm" },
 ];
 
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -45,7 +45,7 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
   const nodeImpostor = doc.graph.nodes.some((n) => n.type === "tree_output" && !!(n.params.impostor as { enabled?: boolean } | undefined)?.enabled);
   const [impChoice, setImpChoice] = useState<boolean | null>(null);
   const withImpostor = o.textures && !(o.cards && o.cardsOnly) && (impChoice ?? (nodeImpostor || o.impostor));
-  // SpeedTree write-back: only for a tree imported from a .spm, and it overwrites that file, so it always starts off
+  // write-back: only for a tree imported from a .spm, and it overwrites that file, so it always starts off
   const spmOriginal = typeof doc.source?.spm?.original === "string" ? doc.source.spm.original : "";
   const canWriteBack = formats.includes("spm") && !!spmOriginal;
   const [writeBack, setWriteBack] = useState(false);
@@ -54,7 +54,7 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
   }, [open, canWriteBack]);
   const spmWriteBack = canWriteBack && writeBack;
   const cli =
-    `askrgarden-cli export "${path ?? "<project>.treegen.json"}" -f ${formats.join(",") || "glb"}` +
+    `askrgarden-cli export "${path ?? "<project>.askrgarden"}" -f ${formats.join(",") || "glb"}` +
     (o.delivery === "folder" ? ` -o "${o.outDir || defaultDir}"` : "") +
     (spmWriteBack ? " --spm-write-back" : "") +
     (o.textures ? "" : " --no-textures") +
@@ -286,8 +286,83 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
   );
 }
 
+type PrefsTab = "general" | "files" | "apps" | "panels";
+
+/** The other Forge apps of this computer: how each was found, its version, and linking one by its folder. */
+function AppsPage({ lang }: { lang: Lang }) {
+  const [apps, setApps] = useState<ForgeApp[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (job: () => Promise<ForgeApps>) => {
+    setBusy(true);
+    try {
+      const r = await job();
+      setApps(r.apps);
+      return r;
+    } catch (e) {
+      toast((e as Error).message, "error");
+      setApps((a) => a ?? []);
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    void run(() => api.apps());
+  }, []);
+  const link = async () => {
+    const dir = await pickPath({ mode: "folder", title: t(lang, "linkApp") });
+    if (!dir) return;
+    await run(async () => {
+      const r = await api.linkApp(dir);
+      toast(`${r.added.name} ${r.added.version ?? ""}`, "ok", { title: t(lang, "appLinked"), detail: r.added.root });
+      return r;
+    });
+  };
+  return (
+    <section className="prefs-page">
+      <h4 className="form-title">{t(lang, "forgeApps")}</h4>
+      <div className="block">
+        <span>{t(lang, "forgeAppsHelp")}</span>
+        <ul className="app-list">
+          {apps === null && <li className="muted">…</li>}
+          {apps?.length === 0 && <li className="muted">{t(lang, "forgeAppsNone")}</li>}
+          {apps?.map((a) => (
+            <li key={a.slug} data-app={a.slug} data-problem={a.problem ? true : undefined}>
+              <strong>{a.name}</strong>
+              <span className="muted">
+                {[a.version, t(lang, `kind_${a.kind || "unknown"}` as StringKey), a.found_by && t(lang, `found_${a.found_by}` as StringKey)].filter(Boolean).join(" · ")}
+                {a.contract === false && ` · ${t(lang, "noContract")}`}
+              </span>
+              {a.found_by === "linked" ? (
+                <button type="button" className="ghost" data-app-unlink={a.slug} disabled={busy} onClick={() => void run(() => api.unlinkApp(a.slug))}>
+                  <Unlink size={13} /> {t(lang, "unlinkApp")}
+                </button>
+              ) : (
+                <span />
+              )}
+              <code className="path-box" title={a.root}>
+                {a.root || "—"}
+              </code>
+              {a.problem && <span className="field-error">{a.problem}</span>}
+            </li>
+          ))}
+        </ul>
+        <span className="path-row">
+          <button type="button" data-pref="app-link" disabled={busy} onClick={() => void link()}>
+            <Link2 size={14} /> {t(lang, "linkApp")}
+          </button>
+          <button type="button" className="ghost" data-pref="app-probe" disabled={busy} onClick={() => void run(() => api.apps(true))}>
+            <RefreshCw size={13} /> {t(lang, "probeApps")}
+          </button>
+          {busy && <Spinner />}
+        </span>
+      </div>
+    </section>
+  );
+}
+
 export function PrefsDialog({ open, lang, onClose, onResetLayout, onLibrary }: { open: boolean; lang: Lang; onClose: () => void; onResetLayout: () => void; onLibrary: (library: string) => void }) {
   const p = usePrefs();
+  const [tab, setTab] = useState<PrefsTab>("general");
   const [cfg, setCfg] = useState<ServerSettings | null>(null);
   useEffect(() => {
     if (open) api.settings().then(setCfg, () => setCfg(null));
@@ -297,7 +372,7 @@ export function PrefsDialog({ open, lang, onClose, onResetLayout, onLibrary }: {
       const r = await api.setLibrary(path);
       setCfg(r);
       onLibrary(r.library);
-      toast(`${t(lang, "folderChanged")}: ${r.library}`, "ok");
+      toast(t(lang, "folderChanged"), "ok", { detail: r.library });
     } catch (e) {
       toast((e as Error).message, "error");
     }
@@ -333,163 +408,182 @@ export function PrefsDialog({ open, lang, onClose, onResetLayout, onLibrary }: {
         </>
       }
     >
-      <div className="prefs-grid">
-        <section className="prefs-wide">
-          <h4 className="form-title">{t(lang, "prefsFiles")}</h4>
-          <div className="block">
-            <span>
-              {t(lang, "defaultFolder")}. {t(lang, "defaultFolderHelp")}
-            </span>
-            <span className="path-row">
-              <code className="path-box" data-pref="library" title={cfg?.library}>
-                {cfg?.library ?? "…"}
-              </code>
-              <button
-                type="button"
-                data-pref="library-change"
-                disabled={!cfg}
-                onClick={async () => {
-                  const dir = await pickPath({ mode: "folder", title: t(lang, "defaultFolder"), dir: cfg?.library });
-                  if (dir) void setLibrary(dir);
-                }}
-              >
-                <FolderOpen size={14} /> {t(lang, "changeFolder")}
-              </button>
-              <button type="button" className="ghost" data-pref="library-default" disabled={!cfg || cfg.library === cfg.library_default} onClick={() => void setLibrary("")}>
-                {t(lang, "useDefault")}
-              </button>
-              <button type="button" className="ghost" disabled={!cfg?.library_exists} onClick={() => cfg && api.reveal(cfg.library).catch((e) => toast((e as Error).message, "error"))}>
-                {t(lang, "openFolder")}
-              </button>
-            </span>
-          </div>
-          <div className="block">
-            <span>
-              {t(lang, "pbkLocation")}. {t(lang, "pbkLocationHelp")}
-            </span>
-            <span className="path-row">
-              <code className="path-box" data-pref="pbrgen" title={cfg?.pbrgen_status.path ?? ""}>
-                {cfg ? cfg.pbrgen || cfg.pbrgen_status.path || "—" : "…"}
-              </code>
-              <button
-                type="button"
-                data-pref="pbrgen-change"
-                disabled={!cfg}
-                onClick={async () => {
-                  const dir = await pickPath({ mode: "folder", title: t(lang, "pbkFolder"), dir: cfg?.pbrgen || cfg?.pbrgen_status.path || undefined });
-                  if (!dir) return;
-                  try {
-                    setCfg(await api.setPbrgen(dir));
-                  } catch (e) {
-                    toast((e as Error).message, "error");
-                  }
-                }}
-              >
-                <FolderOpen size={14} /> {t(lang, "changeFolder")}
-              </button>
-              <button
-                type="button"
-                className="ghost"
-                data-pref="pbrgen-auto"
-                disabled={!cfg?.pbrgen}
-                onClick={() => api.setPbrgen("").then(setCfg, (e) => toast((e as Error).message, "error"))}
-              >
-                {t(lang, "pbkAuto")}
-              </button>
-              {cfg && !cfg.pbrgen_status.found && <span className="error-line">{cfg.pbrgen_status.error ?? t(lang, "pbkNotFound")}</span>}
-            </span>
-          </div>
-        </section>
-        <section>
-          <h4 className="form-title">{t(lang, "prefsGeneral")}</h4>
-          <div className="form-row">
-            <span>{t(lang, "language")}</span>
-            <Segmented name="lang" value={p.lang} onChange={(v) => setPrefs({ lang: v })} options={[{ value: "pt", label: "Português" }, { value: "en", label: "English" }]} />
-          </div>
-          <div className="form-row">
-            <span>{t(lang, "theme")}</span>
-            <Segmented
-              name="theme"
-              value={p.theme}
-              onChange={(v) => setPrefs({ theme: v })}
-              options={[
-                { value: "dark", label: t(lang, "themeDark") },
-                { value: "light", label: t(lang, "themeLight") },
-                { value: "system", label: t(lang, "themeSystem") },
-              ]}
-            />
-          </div>
-          <div className="form-row">
-            <span>{t(lang, "accent")}</span>
-            <div className="accents">
-              {(["green", "blue", "amber", "violet"] as const).map((a) => (
-                <button key={a} type="button" className={`accent-dot a-${a}${p.accent === a ? " on" : ""}`} aria-label={a} data-accent={a} onClick={() => setPrefs({ accent: a })} />
-              ))}
-            </div>
-          </div>
-          <div className="form-row">
-            <span>{t(lang, "density")}</span>
-            <Segmented
-              name="density"
-              value={p.density}
-              onChange={(v) => setPrefs({ density: v })}
-              options={[
-                { value: "comfortable", label: t(lang, "densityComfortable") },
-                { value: "compact", label: t(lang, "densityCompact") },
-              ]}
-            />
-          </div>
-          <Toggle checked={p.autosave} onChange={(v) => setPrefs({ autosave: v })} label={t(lang, "autosave")} data-pref="autosave" />
-          <Toggle checked={p.confirmUnsaved} onChange={(v) => setPrefs({ confirmUnsaved: v })} label={t(lang, "confirmUnsaved")} data-pref="confirmUnsaved" />
-          <label className="form-row">
-            <span>{t(lang, "rebuildDelay")}</span>
-            <input type="range" min={0} max={1000} step={50} value={p.rebuildDelay} onChange={(e) => setPrefs({ rebuildDelay: +e.target.value })} />
-            <code>{p.rebuildDelay} ms</code>
-          </label>
-          <Toggle checked={p.livePreview} onChange={(v) => setPrefs({ livePreview: v })} label={t(lang, "livePreview")} data-pref="livePreview" />
-        </section>
-        <section>
-          <h4 className="form-title">{t(lang, "prefsGraph")}</h4>
-          <Toggle checked={p.graph.snap} onChange={(v) => g({ snap: v })} label={t(lang, "snapGrid")} data-pref="snap" />
-          <Toggle checked={p.graph.minimap} onChange={(v) => g({ minimap: v })} label={t(lang, "minimap")} data-pref="minimap" />
-          <Toggle checked={p.graph.previews} onChange={(v) => g({ previews: v })} label={t(lang, "nodePreviews")} data-pref="previews" />
-          <Toggle checked={p.graph.animated} onChange={(v) => g({ animated: v })} label={t(lang, "animatedEdges")} data-pref="animated" />
-          <div className="form-row">
-            <span>{t(lang, "edgeStyle")}</span>
-            <Segmented
-              name="edges"
-              value={p.graph.edges}
-              onChange={(v) => g({ edges: v })}
-              options={[
-                { value: "bezier", label: t(lang, "edgeBezier") },
-                { value: "smoothstep", label: t(lang, "edgeStep") },
-                { value: "straight", label: t(lang, "edgeStraight") },
-              ]}
-            />
-          </div>
-          <div className="form-row">
-            <span>{t(lang, "graphBackground")}</span>
-            <Segmented
-              name="graphbg"
-              value={p.graph.background}
-              onChange={(v) => g({ background: v })}
-              options={[
-                { value: "dots", label: "⋯" },
-                { value: "lines", label: "▦" },
-                { value: "cross", label: "＋" },
-                { value: "none", label: "∅" },
-              ]}
-            />
-          </div>
-          <h4 className="form-title">{t(lang, "inspector")}</h4>
-          <Toggle checked={p.inspector.inlineHelp} onChange={(v) => i({ inlineHelp: v })} label={t(lang, "inlineHelp")} data-pref="inlineHelp" />
-          <Toggle checked={p.inspector.showKeys} onChange={(v) => i({ showKeys: v })} label={t(lang, "showKeys")} data-pref="showKeys" />
-          <h4 className="form-title">{t(lang, "layout")}</h4>
-          <button type="button" onClick={onResetLayout} data-prefs="reset-layout">
-            {t(lang, "resetLayout")}
-          </button>
-        </section>
-      </div>
+      <Tabs
+        name="prefs"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          {
+            id: "general",
+            label: t(lang, "prefsGeneral"),
+            icon: <SlidersHorizontal size={14} />,
+            content: (
+              <section className="prefs-page">
+                <div className="form-row">
+                  <span>{t(lang, "language")}</span>
+                  <Segmented name="lang" value={p.lang} onChange={(v) => setPrefs({ lang: v })} options={[{ value: "pt", label: "Português" }, { value: "en", label: "English" }]} />
+                </div>
+                <div className="form-row">
+                  <span>{t(lang, "theme")}</span>
+                  <Segmented
+                    name="theme"
+                    value={p.theme}
+                    onChange={(v) => setPrefs({ theme: v })}
+                    options={[
+                      { value: "dark", label: t(lang, "themeDark") },
+                      { value: "light", label: t(lang, "themeLight") },
+                      { value: "system", label: t(lang, "themeSystem") },
+                    ]}
+                  />
+                </div>
+                <div className="form-row">
+                  <span>{t(lang, "accent")}</span>
+                  <div className="accents">
+                    {(["green", "blue", "amber", "violet"] as const).map((a) => (
+                      <button key={a} type="button" className={`accent-dot a-${a}${p.accent === a ? " on" : ""}`} aria-label={a} data-accent={a} onClick={() => setPrefs({ accent: a })} />
+                    ))}
+                  </div>
+                </div>
+                <div className="form-row">
+                  <span>{t(lang, "density")}</span>
+                  <Segmented
+                    name="density"
+                    value={p.density}
+                    onChange={(v) => setPrefs({ density: v })}
+                    options={[
+                      { value: "comfortable", label: t(lang, "densityComfortable") },
+                      { value: "compact", label: t(lang, "densityCompact") },
+                    ]}
+                  />
+                </div>
+                <Toggle checked={p.welcome} onChange={(v) => setPrefs({ welcome: v })} label={t(lang, "welcomeShowPref")} data-pref="welcome-show" />
+                <label className="form-row">
+                  <span>{t(lang, "rebuildDelay")}</span>
+                  <input type="range" min={0} max={1000} step={50} value={p.rebuildDelay} onChange={(e) => setPrefs({ rebuildDelay: +e.target.value })} />
+                  <code>{p.rebuildDelay} ms</code>
+                </label>
+                {cfg && (
+                  <label className="form-row" title={t(lang, "coresHint")}>
+                    <span>{t(lang, "coresPref")}</span>
+                    <select data-pref="cores" value={cfg.cores} onChange={(e) => void api.setCores(+e.target.value).then(setCfg, (x: Error) => toast(x.message, "error"))}>
+                      <option value={0}>{t(lang, "coresAuto").replace("{n}", String(Math.max(1, Math.min(8, Math.floor(cfg.cores_all / 2)))))}</option>
+                      {[...new Set([1, 2, 4, 8, 12, 16, 24, 32, cfg.cores_all, cfg.cores])]
+                        .filter((n) => n > 0 && n <= Math.max(cfg.cores_all, cfg.cores))
+                        .sort((a, b) => a - b)
+                        .map((n) => (
+                          <option key={n} value={n}>
+                            {n}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
+                {cfg && (
+                  <div title={t(lang, "gpuHint")}>
+                    <Toggle
+                      checked={cfg.gpu}
+                      onChange={(v) => {
+                        if (v) toast(t(lang, "gpuOpening"));
+                        void api.setGpu(v).then(setCfg, (x: Error) => toast(x.message, "error"));
+                      }}
+                      label={t(lang, "gpuPref")}
+                      data-pref="gpu"
+                    />
+                  </div>
+                )}
+                <Toggle checked={p.livePreview} onChange={(v) => setPrefs({ livePreview: v })} label={t(lang, "livePreview")} data-pref="livePreview" />
+              </section>
+            ),
+          },
+          {
+            id: "files",
+            label: t(lang, "prefsFiles"),
+            icon: <FolderOpen size={14} />,
+            content: (
+              <section className="prefs-page">
+                <div className="block">
+                  <span>
+                    {t(lang, "defaultFolder")}. {t(lang, "defaultFolderHelp")}
+                  </span>
+                  <span className="path-row">
+                    <code className="path-box" data-pref="library" title={cfg?.library}>
+                      {cfg?.library ?? "…"}
+                    </code>
+                    <button
+                      type="button"
+                      data-pref="library-change"
+                      disabled={!cfg}
+                      onClick={async () => {
+                        const dir = await pickPath({ mode: "folder", title: t(lang, "defaultFolder"), dir: cfg?.library });
+                        if (dir) void setLibrary(dir);
+                      }}
+                    >
+                      <FolderOpen size={14} /> {t(lang, "changeFolder")}
+                    </button>
+                    <button type="button" className="ghost" data-pref="library-default" disabled={!cfg || cfg.library === cfg.library_default} onClick={() => void setLibrary("")}>
+                      {t(lang, "useDefault")}
+                    </button>
+                    <button type="button" className="ghost" disabled={!cfg?.library_exists} onClick={() => cfg && api.reveal(cfg.library).catch((e) => toast((e as Error).message, "error"))}>
+                      {t(lang, "openFolder")}
+                    </button>
+                  </span>
+                </div>
+                <Toggle checked={p.autosave} onChange={(v) => setPrefs({ autosave: v })} label={t(lang, "autosave")} data-pref="autosave" />
+                <Toggle checked={p.confirmUnsaved} onChange={(v) => setPrefs({ confirmUnsaved: v })} label={t(lang, "confirmUnsaved")} data-pref="confirmUnsaved" />
+              </section>
+            ),
+          },
+          { id: "apps", label: t(lang, "forgeApps"), icon: <Boxes size={14} />, content: <AppsPage lang={lang} /> },
+          {
+            id: "panels",
+            label: t(lang, "prefsPanels"),
+            icon: <LayoutPanelLeft size={14} />,
+            content: (
+              <section className="prefs-page">
+                <h4 className="form-title">{t(lang, "prefsGraph")}</h4>
+                <Toggle checked={p.graph.snap} onChange={(v) => g({ snap: v })} label={t(lang, "snapGrid")} data-pref="snap" />
+                <Toggle checked={p.graph.minimap} onChange={(v) => g({ minimap: v })} label={t(lang, "minimap")} data-pref="minimap" />
+                <Toggle checked={p.graph.previews} onChange={(v) => g({ previews: v })} label={t(lang, "nodePreviews")} data-pref="previews" />
+                <Toggle checked={p.graph.animated} onChange={(v) => g({ animated: v })} label={t(lang, "animatedEdges")} data-pref="animated" />
+                <div className="form-row">
+                  <span>{t(lang, "edgeStyle")}</span>
+                  <Segmented
+                    name="edges"
+                    value={p.graph.edges}
+                    onChange={(v) => g({ edges: v })}
+                    options={[
+                      { value: "bezier", label: t(lang, "edgeBezier") },
+                      { value: "smoothstep", label: t(lang, "edgeStep") },
+                      { value: "straight", label: t(lang, "edgeStraight") },
+                    ]}
+                  />
+                </div>
+                <div className="form-row">
+                  <span>{t(lang, "graphBackground")}</span>
+                  <Segmented
+                    name="graphbg"
+                    value={p.graph.background}
+                    onChange={(v) => g({ background: v })}
+                    options={[
+                      { value: "dots", label: "⋯" },
+                      { value: "lines", label: "▦" },
+                      { value: "cross", label: "＋" },
+                      { value: "none", label: "∅" },
+                    ]}
+                  />
+                </div>
+                <h4 className="form-title">{t(lang, "inspector")}</h4>
+                <Toggle checked={p.inspector.inlineHelp} onChange={(v) => i({ inlineHelp: v })} label={t(lang, "inlineHelp")} data-pref="inlineHelp" />
+                <Toggle checked={p.inspector.showKeys} onChange={(v) => i({ showKeys: v })} label={t(lang, "showKeys")} data-pref="showKeys" />
+                <h4 className="form-title">{t(lang, "layout")}</h4>
+                <button type="button" onClick={onResetLayout} data-prefs="reset-layout">
+                  {t(lang, "resetLayout")}
+                </button>
+              </section>
+            ),
+          },
+        ]}
+      />
     </Modal>
   );
 }

@@ -3,17 +3,16 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { cardWireframe, disposeImpostor, makeImpostor, setImpostorOptions } from "../impostor";
 import type { ImpostorMeta, ImpostorOptions } from "../impostor";
 import type { ViewportCfg } from "../prefs";
-import type { BuildInfo, Lang } from "../types";
+import type { BoneRow, BuildInfo, FileLight, Lang } from "../types";
 import {
   FOG_COLOR,
   buildScaleRig,
   disposeObject,
   makeGround,
-  makeSceneGrid,
   makeSky,
   type ScaleRig,
   type SkyRig,
@@ -30,7 +29,11 @@ import {
   type SunGizmo,
   type WindGizmo,
 } from "./viewportGizmos";
-import { DEBUG_WIND_VERTEX, makeWindUniforms, patchWindMaterial, type WindUniforms } from "./viewportWind";
+import { FILE_AMBIENT, FILE_EXPOSURE, FILE_MIRROR, LEAF_MIRROR, makeSkyLight, patchGround, skyOf, patchTreeMaterial, treeDepthMaterial, type GroundUniforms } from "./viewportLight";
+import { GpuClock, nextScale } from "./viewportPace";
+import { StemTools, type StemEvents, type StemState } from "./viewportStems";
+import { DEBUG_WIND_VERTEX, makeWindUniforms, setWindProfile, type WindUniforms } from "./viewportWind";
+import { DEFAULT_WIND, type WindProfile } from "./windModel";
 
 export interface ImpostorView {
   meta: ImpostorMeta;
@@ -53,6 +56,8 @@ export interface ViewHandle {
   tree: THREE.Object3D | null;
   quad: THREE.Mesh | null;
   render: () => void;
+  /** the branches being edited by hand */
+  stems: StemTools;
 }
 
 export function viewHandle(id: string): ViewHandle | undefined {
@@ -66,8 +71,6 @@ interface ViewCtx extends ViewHandle {
   framed: boolean;
   /** the classic 1 m grid of the flat backgrounds */
   grid: THREE.GridHelper;
-  /** the subtle 1 m ground grid of the scene background */
-  sceneGrid: THREE.LineSegments;
   /** shadow catcher of the flat backgrounds */
   ground: THREE.Mesh;
   /** matte ground of the scene background */
@@ -76,7 +79,14 @@ interface ViewCtx extends ViewHandle {
   hemi: THREE.HemisphereLight;
   fog: THREE.Fog;
   sky: SkyRig;
+  /** image light of the scene look (the app's sky) and of the flat backgrounds (a neutral room) */
+  skyLight: THREE.Texture;
+  roomLight: THREE.Texture;
+  /** contact shadow and 1 m grid of the scene ground */
+  soil: GroundUniforms;
   wind: WindUniforms;
+  /** share of the reflected surroundings that reaches a leaf */
+  mirror: { value: THREE.Vector2 };
   /** true while the wind loop advances the clock and renders every frame */
   windEnabled: boolean;
   /** size of the loaded tree (placeholder before the first GLB arrives) */
@@ -101,16 +111,53 @@ interface SceneCfg {
   sunAzimuth: number;
   sunElevation: number;
   sunIntensity: number;
+  fileLight: FileLight | null;
   windDir: number;
   windStrength: number;
+  windGust: number;
+  windProfile: WindProfile;
   wind: boolean;
   scaleFigure: boolean;
+  mode: ViewportCfg["mode"];
   channel: string;
   wireframe: boolean;
   lang: Lang;
 }
 
+const NO_EDIT: StemState = { tool: "rules", stems: [], stem: null, bend: undefined, built: undefined, leaves: true };
 const LEVEL_COLORS = [0xffb060, 0x60d0ff, 0xff60c0, 0x90ff60, 0xffff60, 0xb090ff];
+/** Every bone as a long diamond, wide near its base, over the tree; those that follow `picked` on its branch stand out. */
+function boneLines(bones: BoneRow[], picked: number | null): THREE.Group {
+  const group = new THREE.Group();
+  const stem = (i: number) => bones[i].name.replace(/_\d+$/, "");
+  const lines = new Map<number, number[]>();
+  bones.forEach((b, i) => {
+    if (b.parent < 0) return;
+    const colour = picked !== null && stem(i) === stem(picked) ? 0xffffff : LEVEL_COLORS[b.level % LEVEL_COLORS.length];
+    const at = lines.get(colour) ?? [];
+    lines.set(colour, at);
+    const head = new THREE.Vector3(...b.head);
+    const tail = new THREE.Vector3(...b.tail);
+    const axis = tail.clone().sub(head);
+    const length = axis.length();
+    axis.normalize();
+    const x = new THREE.Vector3(Math.abs(axis.x) < 0.9 ? 1 : 0, 0, Math.abs(axis.x) < 0.9 ? 0 : 1).cross(axis).normalize();
+    const y = axis.clone().cross(x);
+    const wide = Math.min(length * 0.12, Math.max(b.radius * 1.6, length * 0.04));
+    const ring = [x, y, x.clone().negate(), y.clone().negate()].map((d) => head.clone().addScaledVector(axis, length * 0.15).addScaledVector(d, wide));
+    ring.forEach((p, k) => {
+      for (const q of [head, tail, ring[(k + 1) % 4]]) at.push(...p.toArray(), ...q.toArray());
+    });
+  });
+  for (const [color, at] of lines) {
+    const geo = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+    const seg = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true }));
+    seg.renderOrder = 11;
+    group.add(seg);
+  }
+  return group;
+}
+
 const DEFAULT_SUN_INTENSITY = 2.8;
 
 export default function Viewport({
@@ -118,11 +165,13 @@ export default function Viewport({
   skeleton,
   wireframe,
   showSkeleton,
+  mode = "lit",
   channel,
   impostor,
   impostorOptions,
   onLoaded,
   id = "viewport:1",
+  treeKey = "",
   view = "persp",
   grid = true,
   shadows = true,
@@ -132,17 +181,26 @@ export default function Viewport({
   sunAzimuth = 35,
   sunElevation = 45,
   sunIntensity = DEFAULT_SUN_INTENSITY,
+  fileLight = null,
   windDir = 30,
   windStrength = 0.35,
+  windGust = 0.5,
+  windProfile = DEFAULT_WIND,
   wind = true,
   scaleFigure = true,
   lang = "pt",
   onCfg,
+  bones,
+  bone = null,
+  edit = NO_EDIT,
+  editEvents,
 }: {
   glbUrl: string | null;
   skeleton: BuildInfo["skeleton"];
   wireframe: boolean;
   showSkeleton: boolean;
+  /** lit, or one part of the material at a time */
+  mode?: ViewportCfg["mode"];
   /** "" = shaded; "r" | "g" | "b" | "a" = show one channel of COLOR_0 (wind data) in grey */
   channel: string;
   /** when set, the baked impostor replaces the mesh (or stands beside it with options.compare) */
@@ -151,6 +209,9 @@ export default function Viewport({
   onLoaded?: (ok: boolean) => void;
   /** panel id; the first viewport is also the one scripts read through window.__treegenView */
   id?: string;
+  /** changes when another tree is opened: the camera frames it. The same tree keeps the camera, also when the panel is
+   *  taken away and put back (another workspace). */
+  treeKey?: string;
   view?: ViewName;
   grid?: boolean;
   shadows?: boolean;
@@ -163,10 +224,16 @@ export default function Viewport({
   /** degrees above the horizon (5..85) */
   sunElevation?: number;
   sunIntensity?: number;
+  /** the sun and sky an imported tree was saved with, used by the scene look in place of ours */
+  fileLight?: FileLight | null;
   /** degrees the wind blows towards: 0 = +Z, 90 = +X */
   windDir?: number;
   /** 0..1 */
   windStrength?: number;
+  /** 0..1 */
+  windGust?: number;
+  /** how far and how fast this tree moves (`tree_output`, group "wind") */
+  windProfile?: WindProfile;
   /** animate the tree with the wind vertex data in the GLB */
   wind?: boolean;
   /** the 1.8 m human figure and the height ruler beside the tree */
@@ -174,6 +241,12 @@ export default function Viewport({
   lang?: Lang;
   /** lets the scene handles write their angles back to the preview settings */
   onCfg?: (patch: Partial<ViewportCfg>) => void;
+  /** bones drawn over the tree, and the first one of the chosen branch */
+  bones?: BoneRow[];
+  bone?: number | null;
+  /** editing branches by hand: what is drawn over the tree, and what the pointer did */
+  edit?: StemState;
+  editEvents?: StemEvents;
 }) {
   const opts = impostorOptions ?? { blend: true, parallax: true, frames: false, compare: false };
   const optsRef = useRef(opts);
@@ -189,10 +262,14 @@ export default function Viewport({
     sunAzimuth,
     sunElevation,
     sunIntensity,
+    fileLight,
     windDir,
     windStrength,
+    windGust,
+    windProfile,
     wind,
     scaleFigure,
+    mode,
     channel,
     wireframe,
     lang,
@@ -206,26 +283,40 @@ export default function Viewport({
     sunAzimuth,
     sunElevation,
     sunIntensity,
+    fileLight,
     windDir,
     windStrength,
+    windGust,
+    windProfile,
     wind,
     scaleFigure,
+    mode,
     channel,
     wireframe,
     lang,
   };
+  const treeRef = useRef(treeKey);
+  treeRef.current = treeKey;
   const onCfgRef = useRef(onCfg);
   onCfgRef.current = onCfg;
+  const eventsRef = useRef(editEvents);
+  eventsRef.current = editEvents;
+  const editing = useRef(edit);
+  editing.current = edit;
 
   // set up once
   useEffect(() => {
     const el = host.current!;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // an opaque canvas: the soft leaf edges write their coverage in alpha, which must not reach the page
+    const own = document.createElement("canvas");
+    const context = own.getContext("webgl2", { alpha: false, antialias: true, stencil: false, powerPreference: "high-performance" });
+    const renderer = new THREE.WebGLRenderer({ canvas: own, context: context ?? undefined, antialias: true });
+    const fullRatio = () => Math.min(window.devicePixelRatio, 2);
+    renderer.setPixelRatio(fullRatio());
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    // the shadow map is re-made only when the light or the tree changes (applyScene), not on every wind frame
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    // the shadow map is re-made when the light, the tree or the wind moves something, not when only the camera does
     renderer.shadowMap.autoUpdate = false;
     el.appendChild(renderer.domElement);
     const canvas = renderer.domElement;
@@ -233,9 +324,10 @@ export default function Viewport({
     const bgColor = new THREE.Color(0x1c2026);
     scene.background = bgColor;
     const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const roomLight = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
-    scene.environmentIntensity = 0.6;
+    const skyLight = makeSkyLight(renderer);
+    let fileSky: { of: FileLight; map: THREE.Texture } | null = null; // made when a tree brings its own light
     const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 500);
     camera.position.set(9, 6, 12);
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -255,39 +347,43 @@ export default function Viewport({
     scene.add(sky.mesh);
     const gridHelper = new THREE.GridHelper(20, 20, 0x5a6270, 0x353b45); // the classic 1 m grid (flat backgrounds)
     scene.add(gridHelper);
-    const sceneGrid = makeSceneGrid();
-    scene.add(sceneGrid);
     const ground = new THREE.Mesh(new THREE.CircleGeometry(12, 48), new THREE.ShadowMaterial({ opacity: 0.35 }));
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
     const sceneGround = makeGround();
     scene.add(sceneGround);
+    const soil = patchGround(sceneGround.material as THREE.MeshStandardMaterial);
     const fog = new THREE.Fog(FOG_COLOR, 30, 180);
     const windU = makeWindUniforms();
     const sunGizmo = makeSunGizmo();
     const windGizmo = makeWindGizmo();
     scene.add(sunGizmo.group, windGizmo.group);
 
-    let raf = 0;
+    const clock = new GpuClock(renderer.getContext() as WebGL2RenderingContext);
     let loopRaf = 0;
+    let wanted = true; // something changed since the last frame
+    let shown = true; // the panel is on screen (a hidden tab of the dock is not drawn)
+    let scale = 1; // resolution while moving; a picture at rest is always at full resolution
+    let restAt = 0;
+    let shadowAt = 0;
     let alive = true;
     let last = performance.now();
     let windTime = 0;
     let drag: { kind: "sun" | "wind"; x: number; y: number; az: number; el: number; dir: number } | null = null;
 
-    /** draw on the next frame (camera moves, option changes); the loop below also draws while the wind runs */
+    /** draw on the next frame (camera moves, option changes) */
     const render = () => {
-      if (!alive) return;
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        if (!alive) return;
-        controls.update();
-        renderer.render(scene, camera);
-      });
+      wanted = true;
+    };
+    const setRatio = (k: number) => {
+      const ratio = fullRatio() * k;
+      if (Math.abs(renderer.getPixelRatio() - ratio) > 1e-3) renderer.setPixelRatio(ratio);
     };
 
+    const stems = new StemTools({ scene, camera, controls, canvas, render, tree: () => ctx.current?.tree ?? null, events: () => eventsRef.current });
     const c: ViewCtx = {
+      stems,
       renderer,
       scene,
       camera,
@@ -299,14 +395,17 @@ export default function Viewport({
       card: null,
       framed: false,
       grid: gridHelper,
-      sceneGrid,
       ground,
       sceneGround,
       sun,
       hemi,
       fog,
       sky,
+      skyLight,
+      roomLight,
+      soil,
       wind: windU,
+      mirror: { value: new THREE.Vector2(...LEAF_MIRROR) },
       windEnabled: false,
       frame: DEFAULT_FRAME,
       hasTree: false,
@@ -318,6 +417,16 @@ export default function Viewport({
       applyScene: () => {},
     };
     ctx.current = c;
+    const kept = cameras.get(id);
+    if (kept && kept.tree === treeRef.current) {
+      camera.position.copy(kept.position);
+      controls.target.copy(kept.target);
+      camera.near = kept.near;
+      camera.far = kept.far;
+      camera.updateProjectionMatrix();
+      controls.update();
+      c.framed = true;
+    }
 
     const dropScale = () => {
       c.scale?.dispose();
@@ -330,9 +439,11 @@ export default function Viewport({
       const cfg = live.current;
       const sceneMode = cfg.background === "scene";
       const tf = c.frame;
-      const elevation = THREE.MathUtils.clamp(cfg.sunElevation, 5, 85);
+      const file = sceneMode ? cfg.fileLight : null;
+      const azimuth = file?.azimuth ?? cfg.sunAzimuth;
+      const elevation = THREE.MathUtils.clamp(file?.elevation ?? cfg.sunElevation, 5, 85);
       const intensity = Math.max(0, cfg.sunIntensity);
-      const dir = sunDirection(cfg.sunAzimuth, elevation);
+      const dir = sunDirection(azimuth, elevation);
 
       // sky and atmosphere
       sky.mesh.visible = sceneMode;
@@ -344,14 +455,22 @@ export default function Viewport({
         scene.background = bgColor;
         scene.fog = null;
       }
-      scene.environmentIntensity = sceneMode ? 0.45 : 0.6;
+      if (file && fileSky?.of !== file) {
+        fileSky?.map.dispose();
+        fileSky = { of: file, map: makeSkyLight(renderer, skyOf(file)) };
+      }
+      scene.environment = file ? fileSky!.map : sceneMode ? skyLight : roomLight;
+      c.mirror.value.set(...(file ? FILE_MIRROR : LEAF_MIRROR)); // the leaves of an imported file reflect more of the sky
+      scene.environmentIntensity = file ? file.ambient * FILE_AMBIENT : sceneMode ? 1.05 : 0.6;
+      soil.uAskrTree.value.set(tf.centre.x, tf.centre.z, Math.max(tf.crownRadius, 0.05), Math.max(tf.trunkRadius, 0.02));
+      soil.uAskrContact.value = c.hasTree && cfg.shadows ? 1 : 0;
 
       // ground and grid
       ground.visible = !sceneMode && cfg.shadows;
       sceneGround.visible = sceneMode;
       sceneGround.receiveShadow = cfg.shadows;
       gridHelper.visible = !sceneMode && cfg.grid;
-      sceneGrid.visible = sceneMode && cfg.grid;
+      soil.uAskrGrid.value = cfg.grid ? 0.45 : 0;
 
       // sun and ambient, fitted to the loaded tree so the shadow map covers it
       const R = tf.sphereRadius;
@@ -361,11 +480,10 @@ export default function Viewport({
       let sunDist: number;
       if (sceneMode) {
         sunDist = R * 3.5 + 6;
-        sun.color.setHex(0xfff1d8);
-        sun.intensity = intensity;
-        hemi.color.setHex(0xdbe8fa);
-        hemi.groundColor.setHex(0xa79b80);
-        hemi.intensity = 1.0;
+        if (file) sun.color.setRGB(...file.color, THREE.SRGBColorSpace);
+        else sun.color.setHex(0xfff1d8);
+        sun.intensity = file ? file.intensity * Math.PI * FILE_EXPOSURE : intensity;
+        hemi.intensity = 0; // the sky's own image light does this, with a direction
         // the ground fades into the horizon haze before the edge of the ground plane and of the 1 m grid
         fog.near = Math.max(12, R * 5);
         fog.far = Math.min(Math.max(60, R * 24), 590);
@@ -394,15 +512,18 @@ export default function Viewport({
       const wd = windDirection(cfg.windDir);
       windU.uWindDir.value.set(wd.x, wd.z);
       windU.uWindStrength.value = THREE.MathUtils.clamp(cfg.windStrength, 0, 1);
-      windU.uWindOn.value = cfg.wind && cfg.channel === "" ? 1 : 0;
+      windU.uWindGust.value = THREE.MathUtils.clamp(cfg.windGust, 0, 1);
+      setWindProfile(windU, cfg.windProfile);
+      const blows = cfg.wind && cfg.channel === "" && editing.current.tool === "rules"; // a branch being bent keeps still
+      windU.uWindOn.value = blows ? 1 : 0;
       windU.uTreeHeight.value = Math.max(tf.height, 0.1);
-      c.windEnabled = cfg.wind && cfg.channel === "" && c.hasTree;
+      c.windEnabled = blows && c.hasTree;
 
       // the impostor is lit from the same direction as the mesh
       if (c.quad) {
         const u = (c.quad.material as THREE.ShaderMaterial).uniforms;
         (u.lightDir.value as THREE.Vector3).copy(dir);
-        if (sceneMode) (u.shade.value as THREE.Vector3).set(0.64, 0.3, 0.07);
+        if (sceneMode) (u.shade.value as THREE.Vector3).set(0.54, 0.3, 0.04);
         else (u.shade.value as THREE.Vector3).set(0.7, 0.2, 0.06);
       }
 
@@ -422,7 +543,7 @@ export default function Viewport({
       // scene handles
       sunGizmo.group.visible = cfg.gizmo === "sun";
       windGizmo.group.visible = cfg.gizmo === "wind";
-      if (cfg.gizmo === "sun") sunGizmo.set(cfg.sunAzimuth, elevation, tf);
+      if (cfg.gizmo === "sun") sunGizmo.set(azimuth, elevation, tf);
       if (cfg.gizmo === "wind") windGizmo.set(cfg.windDir, cfg.windStrength, tf);
       if (!cfg.gizmo && !drag) canvas.style.cursor = "";
 
@@ -448,7 +569,8 @@ export default function Viewport({
       const kind = hitHandle(e);
       if (!kind) return;
       const cfg = live.current;
-      drag = { kind, x: e.clientX, y: e.clientY, az: cfg.sunAzimuth, el: cfg.sunElevation, dir: cfg.windDir };
+      const from = (cfg.background === "scene" && cfg.fileLight) || { azimuth: cfg.sunAzimuth, elevation: cfg.sunElevation };
+      drag = { kind, x: e.clientX, y: e.clientY, az: from.azimuth, el: from.elevation, dir: cfg.windDir };
       controls.enabled = false; // no orbiting while a handle is being turned
       canvas.setPointerCapture(e.pointerId);
       canvas.style.cursor = "grabbing";
@@ -464,6 +586,7 @@ export default function Viewport({
           onCfgRef.current?.({
             sunAzimuth: normDeg(drag.az + dx * 0.5),
             sunElevation: Math.round(THREE.MathUtils.clamp(drag.el - dy * 0.35, 5, 85)),
+            fileLight: false, // the hand decides now
           });
         } else {
           onCfgRef.current?.({ windDir: normDeg(drag.dir + dx * 0.5) });
@@ -490,6 +613,10 @@ export default function Viewport({
     el.addEventListener("pointerup", endDrag, true);
     el.addEventListener("pointercancel", endDrag, true);
     el.addEventListener("pointerleave", onPointerLeave);
+    el.addEventListener("pointerdown", stems.down, true);
+    el.addEventListener("pointermove", stems.move, true);
+    el.addEventListener("pointerup", stems.up, true);
+    el.addEventListener("pointercancel", stems.up, true);
 
     // ---- frame loop: damping, turntable and the live wind -----------------------------------------------------------
     const tick = (now: number) => {
@@ -497,14 +624,29 @@ export default function Viewport({
       loopRaf = requestAnimationFrame(tick);
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
-      let dirty = controls.update(); // damping and auto-rotate report whether the camera moved
+      if (!shown) return;
+      if (controls.update()) wanted = true; // damping and auto-rotate report whether the camera moved
       const cur = ctx.current;
+      let moving = wanted;
       if (cur && cur.windEnabled && cur.tree?.visible) {
         windTime += dt;
         cur.wind.uTime.value = windTime;
-        dirty = true;
+        if (live.current.shadows && now - shadowAt > (scale > 0.5 ? 15 : 250)) {
+          renderer.shadowMap.needsUpdate = true; // the shadow sways with the tree, 60 times a second at most, 4 on a slow computer
+          shadowAt = now;
+        }
+        moving = true;
       }
-      if (dirty) renderer.render(scene, camera);
+      const cost = clock.read(now, moving);
+      if (cost !== null && moving) scale = nextScale(scale, cost);
+      if (moving) restAt = now + 200;
+      else if (scale === 1 || !restAt || now < restAt) return;
+      else restAt = 0; // at rest: once more, at full resolution
+      setRatio(moving ? scale : 1);
+      wanted = false;
+      clock.begin();
+      renderer.render(scene, camera);
+      clock.end();
     };
     loopRaf = requestAnimationFrame(tick);
 
@@ -519,6 +661,11 @@ export default function Viewport({
     };
     const ro = new ResizeObserver(resize);
     ro.observe(el);
+    const io = new IntersectionObserver((entries) => {
+      shown = entries[entries.length - 1].isIntersecting;
+      wanted = true;
+    });
+    io.observe(el);
 
     // read-only handles for the UI smoke test and debugging in the browser console
     const w = window as unknown as { __treegenView: unknown; __treegenViews: Record<string, unknown> };
@@ -526,15 +673,24 @@ export default function Viewport({
     if (id === "viewport:1" || !w.__treegenView) w.__treegenView = c;
     resize();
     return () => {
+      if (c.framed) {
+        cameras.set(id, { tree: treeRef.current, position: camera.position.clone(), target: controls.target.clone(), near: camera.near, far: camera.far });
+      }
       alive = false;
-      cancelAnimationFrame(raf);
       cancelAnimationFrame(loopRaf);
       ro.disconnect();
+      io.disconnect();
+      clock.dispose();
       el.removeEventListener("pointerdown", onPointerDown, true);
       el.removeEventListener("pointermove", onPointerMove, true);
       el.removeEventListener("pointerup", endDrag, true);
       el.removeEventListener("pointercancel", endDrag, true);
       el.removeEventListener("pointerleave", onPointerLeave);
+      el.removeEventListener("pointerdown", stems.down, true);
+      el.removeEventListener("pointermove", stems.move, true);
+      el.removeEventListener("pointerup", stems.up, true);
+      el.removeEventListener("pointercancel", stems.up, true);
+      stems.dispose();
       controls.dispose();
       if (c.tree) disposeTree(c.tree);
       if (c.quad) disposeImpostor(c.quad);
@@ -544,13 +700,14 @@ export default function Viewport({
       }
       dropScale();
       disposeObject(gridHelper);
-      disposeObject(sceneGrid);
       disposeObject(ground);
       disposeObject(sceneGround);
       sky.dispose();
       sunGizmo.dispose();
       windGizmo.dispose();
-      scene.environment?.dispose();
+      skyLight.dispose();
+      fileSky?.map.dispose();
+      roomLight.dispose();
       renderer.dispose();
       el.removeChild(renderer.domElement);
       if (w.__treegenViews) delete w.__treegenViews[id];
@@ -569,15 +726,36 @@ export default function Viewport({
     c.applyScene();
     c.render();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [grid, shadows, background, turntable, scaleFigure, gizmo, sunAzimuth, sunElevation, sunIntensity, windDir, windStrength, wind, lang]);
+  }, [grid, shadows, background, turntable, scaleFigure, gizmo, sunAzimuth, sunElevation, sunIntensity, fileLight, windDir, windStrength, windGust, windProfile, wind, lang]);
 
-  // camera presets keep the distance and the target
+  // editing branches by hand
   useEffect(() => {
     const c = ctx.current;
     if (!c) return;
+    c.stems.set(edit);
+    c.applyScene();
+    c.render();
+  }, [edit]);
+
+  // camera presets keep the distance and the target
+  const firstView = useRef(true);
+  useEffect(() => {
+    const c = ctx.current;
+    if (!c) return;
+    if (firstView.current) {
+      firstView.current = false;
+      if (c.framed) return; // the camera was brought back as the user left it
+    }
     setView(c.camera, c.controls, view);
     c.render();
   }, [view]);
+
+  // another tree: its first build is framed
+  const firstTree = useRef(true);
+  useEffect(() => {
+    if (firstTree.current) firstTree.current = false;
+    else if (ctx.current) ctx.current.framed = false;
+  }, [treeKey]);
 
   // load the GLB
   useEffect(() => {
@@ -586,13 +764,10 @@ export default function Viewport({
     let cancelled = false;
     new GLTFLoader().load(
       glbUrl,
-      (gltf) => {
-        if (cancelled || !ctx.current) return;
-        if (c.tree) {
-          c.scene.remove(c.tree);
-          disposeTree(c.tree);
-        }
+      async (gltf) => {
         const root = gltf.scene;
+        await throughMaps(gltf);
+        if (cancelled || !ctx.current) return disposeTree(root);
         root.traverse((o) => {
           const m = o as THREE.Mesh;
           if (m.isMesh) {
@@ -600,13 +775,16 @@ export default function Viewport({
             m.receiveShadow = true;
           }
         });
+        if (c.tree) c.scene.remove(c.tree);
+        const old = c.tree;
         c.scene.add(root);
         c.tree = root;
         if (c.quad) root.visible = optsRef.current.compare;
-        prepare(root, c.wind);
-        setChannel(root, live.current.channel);
+        prepare(root, c.wind, c.mirror);
+        setLook(root, live.current.channel, live.current.mode);
         setWire(root, live.current.wireframe);
-        c.frame = treeFrame(new THREE.Box3().setFromObject(root));
+        c.stems.showLeaves();
+        c.frame = treeFrame(new THREE.Box3().setFromObject(root), trunkRadius(root));
         c.hasTree = true;
         if (!c.framed) {
           frame(c.camera, c.controls, root);
@@ -614,6 +792,8 @@ export default function Viewport({
           c.framed = true;
         }
         c.applyScene();
+        c.renderer.compile(c.scene, c.camera);
+        if (old) disposeTree(old); // only now, so the new tree takes over the compiled shaders of the old one
         c.render();
         onLoaded?.(true);
       },
@@ -630,12 +810,12 @@ export default function Viewport({
     const c = ctx.current;
     if (!c) return;
     if (c.tree) {
-      setChannel(c.tree, channel);
+      setLook(c.tree, channel, mode);
       setWire(c.tree, wireframe);
     }
     c.applyScene(); // a debug channel keeps the tree still
     c.render();
-  }, [wireframe, channel]);
+  }, [wireframe, channel, mode]);
 
   // the impostor quad
   useEffect(() => {
@@ -762,6 +942,22 @@ export default function Viewport({
     c.render();
   }, [skeleton, showSkeleton]);
 
+  useEffect(() => {
+    const c = ctx.current;
+    if (!c || !bones?.length) return;
+    const group = boneLines(bones, bone);
+    c.scene.add(group);
+    c.render();
+    return () => {
+      c.scene.remove(group);
+      group.traverse((o) => {
+        (o as THREE.LineSegments).geometry?.dispose();
+        ((o as THREE.LineSegments).material as THREE.Material | undefined)?.dispose();
+      });
+      c.render();
+    };
+  }, [bones, bone]);
+
   return <div className="viewport-canvas" ref={host} />;
 }
 
@@ -770,52 +966,102 @@ export default function Viewport({
  * the shaded view ignores it (the wind shader reads it as weights) and a debug view shows one channel. The shaded
  * material is kept in userData, the debug one is built here with the same wind code.
  */
-function prepare(root: THREE.Object3D, wind: WindUniforms) {
+function prepare(root: THREE.Object3D, wind: WindUniforms, mirror: { value: THREE.Vector2 }) {
+  const parts: string[] = [];
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     const mat = m.material as THREE.MeshStandardMaterial;
     mat.vertexColors = false;
-    patchWindMaterial(mat, wind);
+    patchTreeMaterial(mat, wind, mirror);
+    m.customDepthMaterial = treeDepthMaterial(wind, mat);
     m.userData.shaded = mat;
-    if (m.geometry.getAttribute("color")) {
-      m.userData.debug = new THREE.ShaderMaterial({
-        uniforms: {
-          map: { value: mat.map },
-          hasMap: { value: mat.map ? 1 : 0 },
-          alphaTest: { value: mat.alphaTest },
-          channel: { value: 0 },
-          ...wind,
-        },
-        vertexColors: true,
-        side: mat.side,
-        vertexShader: DEBUG_WIND_VERTEX,
-        fragmentShader: `
-          uniform sampler2D map;
-          uniform int hasMap;
-          uniform float alphaTest;
-          uniform int channel;
-          varying vec4 vColor;
-          varying vec2 vUv;
-          void main() {
-            if (hasMap == 1 && texture2D(map, vUv).a < alphaTest) discard;
-            float v = channel == 0 ? vColor.r : channel == 1 ? vColor.g : channel == 2 ? vColor.b : vColor.a;
-            gl_FragColor = vec4(vec3(v), 1.0);
-          }`,
-      });
+    // trees without wind data have no vertex colours: the plain views still work with neutral ones
+    for (const [name, size] of [["uv", 2], ["uv1", 2], ["uv2", 2]] as const) {
+      if (!m.geometry.getAttribute(name)) m.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(m.geometry.getAttribute("position").count * size), size));
     }
+    const plain = !m.geometry.getAttribute("color");
+    if (plain) m.geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(m.geometry.getAttribute("position").count * 4).fill(1), 4));
+    m.userData.debug = new THREE.ShaderMaterial({
+      uniforms: {
+        map: { value: mat.map },
+        hasMap: { value: mat.map ? 1 : 0 },
+        aoMap: { value: mat.aoMap },
+        hasAo: { value: mat.aoMap ? 1 : 0 },
+        tint: { value: mat.color },
+        part: { value: new THREE.Color().setHSL((parts.length * 0.381966 + 0.08) % 1, 0.62, 0.55) },
+        alphaTest: { value: mat.alphaTest },
+        channel: { value: 0 },
+        ...wind,
+        ...(plain ? { uWindOn: { value: 0 } } : {}),
+      },
+      vertexColors: true,
+      side: mat.side,
+      vertexShader: DEBUG_WIND_VERTEX,
+      fragmentShader: LOOK_FRAGMENT,
+    });
+    parts.push(m.name);
   });
 }
 
-function setChannel(root: THREE.Object3D, channel: string) {
-  const idx = channel ? "rgba".indexOf(channel) : -1; // indexOf("") is 0
+/** One flat picture per look: a wind channel (0-3) or a part of the material (4 colour, 5 normals, 6 occlusion, 7 UV, 8 parts). */
+const LOOK_FRAGMENT = /* glsl */ `
+uniform sampler2D map;
+uniform int hasMap;
+uniform sampler2D aoMap;
+uniform int hasAo;
+uniform vec3 tint;
+uniform vec3 part;
+uniform float alphaTest;
+uniform int channel;
+varying vec4 vColor;
+varying vec2 vUv;
+varying vec3 vNrm;
+void main() {
+  vec4 tex = hasMap == 1 ? texture2D(map, vUv) : vec4(1.0);
+  if (tex.a < alphaTest) discard;
+  vec3 c = vec3(0.0);
+  vec3 n = normalize(vNrm) * (gl_FrontFacing ? 1.0 : -1.0);
+  bool linearColour = false;
+  if (channel == 0) c = vec3(vColor.r);
+  else if (channel == 1) c = vec3(vColor.g);
+  else if (channel == 2) c = vec3(vColor.b);
+  else if (channel == 3) c = vec3(vColor.a);
+  else if (channel == 4) { c = tex.rgb * tint; linearColour = true; }
+  else if (channel == 5) c = n * 0.5 + 0.5;
+  else if (channel == 6) c = vec3(vColor.a * (hasAo == 1 ? texture2D(aoMap, vUv).r : 1.0));
+  else if (channel == 7) {
+    vec2 cell = floor(vUv * 8.0);
+    float dark = mod(cell.x + cell.y, 2.0);
+    c = vec3(fract(vUv), 0.35) * mix(0.55, 1.0, dark);
+  } else c = part * (0.45 + 0.55 * abs(dot(n, normalize(vec3(0.5, 0.8, 0.35)))));
+  gl_FragColor = vec4(c, 1.0);
+  if (linearColour) gl_FragColor = linearToOutputTexel(gl_FragColor);
+}`;
+const LOOKS = ["r", "g", "b", "a", "color", "normals", "ao", "uv", "parts"];
+
+/** Radius of the trunk where it leaves the ground, from the vertices of the solid (not cut-out) meshes near it. */
+function trunkRadius(root: THREE.Object3D): number {
+  const radii: number[] = [];
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || (m.userData.shaded as THREE.Material).alphaTest > 0) return;
+    const pos = m.geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) if (pos.getY(i) < 0.4 && pos.getY(i) > -0.05) radii.push(Math.hypot(pos.getX(i), pos.getZ(i)));
+  });
+  return radii.length ? radii.sort((a, b) => a - b)[radii.length >> 1] : 0.05;
+}
+
+/** Shade the tree, or show one wind channel or one part of its material (LOOKS). */
+function setLook(root: THREE.Object3D, channel: string, mode: string) {
+  const idx = LOOKS.indexOf(channel || mode); // "lit" is not in the list: shaded
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || !m.userData.shaded) return;
-    const dbg = m.userData.debug as THREE.ShaderMaterial | undefined;
-    if (idx >= 0 && dbg) {
-      dbg.uniforms.channel.value = idx;
-      m.material = dbg;
+    const flat = m.userData.debug as THREE.ShaderMaterial | undefined;
+    if (idx >= 0 && flat) {
+      flat.uniforms.channel.value = idx;
+      m.material = flat;
     } else {
       m.material = m.userData.shaded;
     }
@@ -842,6 +1088,12 @@ const VIEW_DIRS: Record<string, [number, number, number]> = {
   top: [0, 1, 0.001],
   bottom: [0, -1, 0.001],
 };
+
+/** Where the user left each preview's camera, for the tree that was open then. */
+const cameras = new Map<string, { tree: string; position: THREE.Vector3; target: THREE.Vector3; near: number; far: number }>();
+
+/** The wind clock of a preview in seconds (the gust chart follows it). */
+export const windTimeOf = (id: string): number => (viewHandle(id) as ViewCtx | undefined)?.wind.uTime.value ?? 0;
 
 /** Put a viewport's camera on one side, keeping its distance and target (the axis gizmo). */
 export function snapView(id: string, view: string) {
@@ -883,6 +1135,8 @@ export function frameView(id: string, view: string) {
 export function snapshotView(id: string): string | null {
   const c = viewHandle(id);
   if (!c) return null;
+  // the picture on screen may be drawn smaller while the tree moves; a saved one never is
+  c.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   c.renderer.render(c.scene, c.camera);
   return c.renderer.domElement.toDataURL("image/png");
 }
@@ -917,14 +1171,31 @@ function frameBox(camera: THREE.PerspectiveCamera, controls: OrbitControls, box:
   controls.update();
 }
 
+/** The maps of the light through the leaves, which glTF has no slot for: put where `patchTreeMaterial` looks for them. */
+async function throughMaps(gltf: GLTF) {
+  const waiting = new Map<THREE.Material, number>();
+  gltf.scene.traverse((o) => {
+    const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
+    const at = mat?.userData.treegen?.through_texture as number | undefined;
+    if (mat && at !== undefined) waiting.set(mat, at);
+  });
+  await Promise.all([...waiting].map(async ([mat, at]) => {
+    const map = (await gltf.parser.getDependency("texture", at).catch(() => null)) as THREE.Texture | null;
+    if (!map) return;
+    map.colorSpace = THREE.SRGBColorSpace;
+    mat.userData.askrThroughMap = map;
+  }));
+}
+
 function disposeTree(root: THREE.Object3D) {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     m.geometry.dispose();
+    m.customDepthMaterial?.dispose();
     (m.userData.debug as THREE.Material | undefined)?.dispose();
     for (const mat of [m.userData.shaded ?? m.material].flat()) {
-      for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose();
+      for (const v of [...Object.values(mat), mat.userData.askrThroughMap]) if (v instanceof THREE.Texture) v.dispose();
       mat.dispose();
     }
   });

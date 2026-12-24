@@ -7,6 +7,7 @@ and file exports. Rules: knowledge/product/textures-and-materials.md ("How each 
 from __future__ import annotations
 
 import os
+import threading
 from collections import OrderedDict
 from pathlib import Path
 
@@ -15,51 +16,75 @@ import numpy as np
 from . import imageio
 from .material import Material, TextureRef
 
-_DECODED: dict[tuple, np.ndarray] = {}
-_ENCODED: OrderedDict[tuple, bytes] = OrderedDict()  # encoded PNG bytes, shared across exports (editor previews)
-_ENCODED_MAX = 12
+
+class _Recent:
+    """The last values put in, up to a total size in bytes. Shared by every build of the process (thread safe)."""
+
+    def __init__(self, max_bytes: int):
+        self.max_bytes, self.size = max_bytes, 0
+        self._items: OrderedDict[tuple, tuple] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def get(self, key):
+        with self._lock:
+            if key not in self._items:
+                return None
+            self._items.move_to_end(key)
+            return self._items[key][0]
+
+    def put(self, key, value, size: int):
+        with self._lock:
+            if key in self._items:
+                self.size -= self._items.pop(key)[1]
+            self._items[key] = (value, size)
+            self.size += size
+            while self.size > self.max_bytes and len(self._items) > 1:
+                self.size -= self._items.popitem(last=False)[1][1]
+        return value
 
 
-def _encode_cached(img: np.ndarray, bits: int = 8) -> bytes:
-    """``imageio.encode_png`` with a small LRU of the last encoded images (same pixels -> same bytes)."""
-    a = np.ascontiguousarray(img)
-    key = (a.shape, str(a.dtype), bits, hash(a.tobytes()))
-    data = _ENCODED.get(key)
-    if data is not None:
-        _ENCODED.move_to_end(key)
-        return data
-    data = imageio.encode_png(img, bits)
-    _ENCODED[key] = data
-    while len(_ENCODED) > _ENCODED_MAX:
-        _ENCODED.popitem(last=False)
-    return data
+_DECODED = _Recent(256 << 20)  # pixels of the source textures
+_ENCODED = _Recent(128 << 20)  # PNG bytes of the maps made from them (packed, converted, alpha added)
 
 
-def _decode(path: str) -> np.ndarray | None:
+def _identity(ref: TextureRef | None) -> tuple | None:
+    """What tells one version of a texture from another, without reading it. ``None``: the file is missing."""
+    if ref is None:
+        return ()
+    if ref.data is not None:
+        return ("mem", len(ref.data), hash(ref.data))
     try:
-        st = os.stat(path)
+        st = os.stat(ref.abs_path)
     except OSError:
         return None
-    key = (path, st.st_mtime_ns, st.st_size)
-    if key not in _DECODED:
-        if not path.lower().endswith(".png"):
-            return None
-        if len(_DECODED) > 32:
-            _DECODED.clear()
-        _DECODED[key] = imageio.read_png(path)
-    return _DECODED[key]
+    return ("file", ref.abs_path, st.st_mtime_ns, st.st_size)
 
 
-def _decode_ref(ref: TextureRef) -> np.ndarray | None:
-    """Pixels of a texture ref: its in-memory bytes (made by the build) or the PNG file."""
-    if ref.data is not None:
-        key = ("mem", ref.abs_path, len(ref.data), hash(ref.data))
-        if key not in _DECODED:
-            if len(_DECODED) > 32:
-                _DECODED.clear()
-            _DECODED[key] = imageio.decode_png(ref.data)
-        return _DECODED[key]
-    return _decode(ref.abs_path)
+def decoded(ref: TextureRef) -> np.ndarray | None:
+    """Pixels of a texture (read-only array, shared): its in-memory bytes (made by the build) or the PNG file."""
+    key = _identity(ref)
+    if key is None or (ref.data is None and not ref.abs_path.lower().endswith(".png")):
+        return None
+    img = _DECODED.get(key)
+    if img is None:
+        img = imageio.read_png(ref.abs_path) if ref.data is None else imageio.decode_png(ref.data)
+        img.flags.writeable = False
+        _DECODED.put(key, img, img.nbytes)
+    return img
+
+
+def _map_key(*parts) -> tuple | None:
+    """Key of a map made from textures: each part is a value or a texture with the channel and inversion it uses."""
+    out = []
+    for p in parts:
+        if isinstance(p, TextureRef):
+            who = _identity(p)
+            if who is None:
+                return None
+            out.append((who, p.channel, p.invert))
+        else:
+            out.append(p)
+    return tuple(out)
 
 
 def _channel(img: np.ndarray, ch: str) -> np.ndarray:
@@ -81,10 +106,15 @@ def _safe(name: str) -> str:
 
 
 class TextureExporter:
-    """Prepares texture files for one export. ``target``: gltf, fbx, obj, usda."""
+    """Prepares texture files for one export. ``target``: gltf, fbx, obj, usda.
 
-    def __init__(self, prefix: str, target: str):
+    ``level``: zlib level of the maps made here. Files keep 6; the editor preview uses 1.
+    """
+
+    def __init__(self, prefix: str, target: str, level: int = 6, through_px: int = 0):
         self.prefix = _safe(prefix)
+        self.level = level
+        self.through_px = through_px  # > 0 (editor preview): the GLB carries the light-through map, this big at most
         self.target = target
         self.files: dict[str, bytes] = {}
         self.listing: list[dict] = []
@@ -98,6 +128,11 @@ class TextureExporter:
         self.files[name] = data
         self.listing.append({"file": name, "material": mat, "slot": slot, "color_space": color_space, **(extra or {})})
         return name
+
+    def _made(self, key: tuple | None, img: np.ndarray, bits: int = 8) -> bytes:
+        """Encode a map and remember it, so the next build with the same textures skips the pixel work."""
+        data = imageio.encode_png(img, bits, self.level)
+        return data if key is None else _ENCODED.put(key, data, len(data))
 
     def copy(self, mat: Material, ref: TextureRef) -> str | None:
         key = ("copy", ref.abs_path)
@@ -123,16 +158,42 @@ class TextureExporter:
         key = ("gray", ref.abs_path, ref.channel, ref.invert)
         if key in self._memo:
             return self._memo[key]
-        img = _decode_ref(ref)
-        if img is None:
-            self._warn(f"{ref.path}: only PNG can be split into channels; the file is copied as is")
-            return self.copy(mat, ref)
-        g = _channel(img, ref.channel)
-        if ref.invert:
-            g = 1.0 - g
+        bits = 16 if ref.slot == "height" else 8
+        made = _map_key("gray", ref, bits, self.level)
+        data = _ENCODED.get(made)
+        if data is None:
+            img = decoded(ref)
+            if img is None:
+                self._warn(f"{ref.path}: only PNG can be split into channels; the file is copied as is")
+                return self.copy(mat, ref)
+            g = _channel(img, ref.channel)
+            data = self._made(made, 1.0 - g if ref.invert else g, bits)
         name = f"{self.prefix}_{_safe(mat.name)}_{ref.slot}.png"
-        self._memo[key] = self._add(name, _encode_cached(g, 16 if ref.slot == "height" else 8), mat.name,
-                                    ref.slot, "linear")
+        self._memo[key] = self._add(name, data, mat.name, ref.slot, "linear")
+        return self._memo[key]
+
+    def opacity(self, mat: Material) -> str | None:
+        """Cut-out map for readers that take one file: grey and alpha both hold the opacity.
+
+        Some programs read the grey, Blender reads the alpha. A base colour that already has alpha serves as is.
+        """
+        ref = mat.textures.get("opacity")
+        if ref is None:
+            return self.base_color(mat)
+        key = ("opacity", ref.abs_path, ref.channel, ref.invert)
+        if key in self._memo:
+            return self._memo[key]
+        made = _map_key("opacity", ref, self.level)
+        data = _ENCODED.get(made)
+        if data is None:
+            img = decoded(ref)
+            if img is None:
+                return self.gray(mat, ref)
+            g = _channel(img, ref.channel)
+            g = 1.0 - g if ref.invert else g
+            data = self._made(made, np.stack([g, g], axis=-1))
+        name = f"{self.prefix}_{_safe(mat.name)}_opacity.png"
+        self._memo[key] = self._add(name, data, mat.name, "opacity", "linear")
         return self._memo[key]
 
     def normal(self, mat: Material, want: str = "opengl") -> str | None:
@@ -144,14 +205,18 @@ class TextureExporter:
         key = ("normal", ref.abs_path, want)
         if key in self._memo:
             return self._memo[key]
-        img = _decode_ref(ref)
-        if img is None:
-            self._warn(f"{ref.path}: a {ref.normal_convention} normal map must be PNG to convert it to {want}")
-            return self.copy(mat, ref)
-        out = img[..., :3].copy()
-        out[..., 1] = 1.0 - out[..., 1]
+        made = _map_key("normal", ref, self.level)  # only one conversion exists: green flipped
+        data = _ENCODED.get(made)
+        if data is None:
+            img = decoded(ref)
+            if img is None:
+                self._warn(f"{ref.path}: a {ref.normal_convention} normal map must be PNG to convert it to {want}")
+                return self.copy(mat, ref)
+            out = img[..., :3].copy()
+            out[..., 1] = 1.0 - out[..., 1]
+            data = self._made(made, out)
         name = f"{self.prefix}_{_safe(mat.name)}_normal.png"
-        self._memo[key] = self._add(name, _encode_cached(out), mat.name, "normal", "linear",
+        self._memo[key] = self._add(name, data, mat.name, "normal", "linear",
                                     {"normal_convention": want, "converted_from": ref.normal_convention})
         return self._memo[key]
 
@@ -166,24 +231,28 @@ class TextureExporter:
         key = ("basealpha", base.abs_path if base else None, op.abs_path, op.channel, op.invert)
         if key in self._memo:
             return self._memo[key]
-        a_img = _decode_ref(op)
-        b_img = _decode_ref(base) if base else None
-        if a_img is None or (base and b_img is None):
-            self._warn("base colour + opacity can only be combined from PNG files; base colour copied without alpha")
-            return self.copy(mat, base) if base else None
-        alpha = _channel(a_img, op.channel if op.channel not in ("rgb", "rgba") else "r")
-        if op.invert:
-            alpha = 1 - alpha
-        if b_img is None:
-            rgb = np.ones(alpha.shape + (3,), np.float32)
-        else:
-            rgb = b_img[..., :3] if b_img.shape[2] >= 3 else np.repeat(b_img[..., :1], 3, axis=2)
-        if rgb.shape[:2] != alpha.shape:
-            self._warn("opacity and base colour sizes differ; alpha not combined")
-            return self.copy(mat, base) if base else None
-        rgba = np.concatenate([rgb, alpha[..., None]], axis=2)
+        made = _map_key("basealpha", base or (), op, self.level)
+        data = _ENCODED.get(made)
+        if data is None:
+            a_img = decoded(op)
+            b_img = decoded(base) if base else None
+            if a_img is None or (base and b_img is None):
+                self._warn("base colour + opacity can only be combined from PNG files; base colour copied without alpha")
+                return self.copy(mat, base) if base else None
+            alpha = _channel(a_img, op.channel if op.channel not in ("rgb", "rgba") else "r")
+            if op.invert:
+                alpha = 1 - alpha
+            if b_img is None:
+                rgb = np.ones(alpha.shape + (3,), np.float32)
+            else:
+                rgb = b_img[..., :3] if b_img.shape[2] >= 3 else np.repeat(b_img[..., :1], 3, axis=2)
+            if rgb.shape[:2] != alpha.shape:
+                self._warn("opacity and base colour sizes differ; alpha not combined")
+                return self.copy(mat, base) if base else None
+            rgba = np.concatenate([rgb, alpha[..., None]], axis=2)
+            data = self._made(made, rgba)
         name = f"{self.prefix}_{_safe(mat.name)}_base_color.png"
-        self._memo[key] = self._add(name, _encode_cached(rgba), mat.name, "base_color", "srgb",
+        self._memo[key] = self._add(name, data, mat.name, "base_color", "srgb",
                                     {"alpha": "opacity"})
         return self._memo[key]
 
@@ -195,26 +264,31 @@ class TextureExporter:
         key = ("mr", r and (r.abs_path, r.channel, r.invert), m and (m.abs_path, m.channel, m.invert))
         if key in self._memo:
             return self._memo[key]
-        imgs = {k: _decode_ref(v) if v else None for k, v in (("r", r), ("m", m))}
-        if (r and imgs["r"] is None) or (m and imgs["m"] is None):
-            self._warn("roughness/metallic can only be packed for glTF from PNG files; they are skipped")
-            self._memo[key] = None
-            return None
-        shape = (imgs["r"] if r else imgs["m"]).shape[:2]
-        rough = np.ones(shape, np.float32)
-        metal = np.zeros(shape, np.float32)
-        if r:
-            rough = _channel(imgs["r"], r.channel if r.channel not in ("rgb", "rgba") else "r")
-            rough = 1 - rough if r.invert else rough
-        if m:
-            mm = _channel(imgs["m"], m.channel if m.channel not in ("rgb", "rgba") else "r")
-            metal = (1 - mm) if m.invert else mm
-            if metal.shape != shape:
-                self._warn("metallic and roughness sizes differ; metallic left out of the packed map")
-                metal = np.zeros(shape, np.float32)
-        packed = np.stack([np.ones(shape, np.float32), rough, metal], axis=2)
+        made = _map_key("mr", r or (), m or (), self.level)
+        data = _ENCODED.get(made)
+        if data is None:
+            imgs = {k: decoded(v) if v else None for k, v in (("r", r), ("m", m))}
+            if (r and imgs["r"] is None) or (m and imgs["m"] is None):
+                self._warn("roughness/metallic can only be packed for glTF from PNG files; they are skipped")
+                self._memo[key] = None
+                return None
+            shape = (imgs["r"] if r else imgs["m"]).shape[:2]
+            rough = np.ones(shape, np.float32)
+            metal = np.zeros(shape, np.float32)
+            if r:
+                rough = _channel(imgs["r"], r.channel if r.channel not in ("rgb", "rgba") else "r")
+                rough = 1 - rough if r.invert else rough
+            if m:
+                mm = _channel(imgs["m"], m.channel if m.channel not in ("rgb", "rgba") else "r")
+                metal = (1 - mm) if m.invert else mm
+                if metal.shape != shape:
+                    made = None  # not remembered: the warning has to come back on every build
+                    self._warn("metallic and roughness sizes differ; metallic left out of the packed map")
+                    metal = np.zeros(shape, np.float32)
+            packed = np.stack([np.ones(shape, np.float32), rough, metal], axis=2)
+            data = self._made(made, packed)
         name = f"{self.prefix}_{_safe(mat.name)}_metallic_roughness.png"
-        self._memo[key] = self._add(name, _encode_cached(packed), mat.name, "metallic_roughness", "linear",
+        self._memo[key] = self._add(name, data, mat.name, "metallic_roughness", "linear",
                                     {"channels": {"G": "roughness", "B": "metallic"}})
         return self._memo[key]
 
@@ -233,6 +307,28 @@ class TextureExporter:
         if slot in ("translucency", "emissive"):
             return self.copy(mat, ref)
         return self.gray(mat, ref)
+
+    def through_small(self, mat: Material) -> str | None:
+        """The translucency map at ``through_px``: a blurred light needs no more, and the preview stays light."""
+        ref = mat.textures.get("translucency")
+        if ref is None or not self.through_px:
+            return None
+        made = _map_key("through", ref, self.through_px, self.level)
+        data = _ENCODED.get(made)
+        if data is None:
+            img = decoded(ref)
+            if img is None:
+                return None
+            step = max(1, -(-max(img.shape[:2]) // self.through_px))
+            h, w = (n // step * step for n in img.shape[:2])
+            if min(h, w) == 0:
+                return None
+            rgb = img[:h, :w, :3] if img.shape[2] >= 3 else np.repeat(img[:h, :w, :1], 3, axis=2)
+            small = rgb.reshape(h // step, step, w // step, step, 3).mean(axis=(1, 3))
+            data = self._made(made, small)
+        name = f"{self.prefix}_{_safe(mat.name)}_through.png"
+        self.files[name] = data
+        return name
 
     def write(self, out_dir: str) -> list[str]:
         written = []

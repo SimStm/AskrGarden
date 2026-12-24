@@ -12,9 +12,11 @@ export interface TreeFrame {
   crownRadius: number;
   /** radius of a sphere around the box: the shadow camera and the camera distance use it */
   sphereRadius: number;
+  /** radius of the trunk at the ground */
+  trunkRadius: number;
 }
 
-export function treeFrame(box: THREE.Box3): TreeFrame {
+export function treeFrame(box: THREE.Box3, trunkRadius = 0.1): TreeFrame {
   const size = box.getSize(new THREE.Vector3());
   const centre = box.getCenter(new THREE.Vector3());
   const sphere = box.getBoundingSphere(new THREE.Sphere());
@@ -25,6 +27,7 @@ export function treeFrame(box: THREE.Box3): TreeFrame {
     height: Math.max(box.max.y, 0.05),
     crownRadius: Math.max(size.x, size.z) * 0.5,
     sphereRadius: Math.max(sphere.radius, 0.5),
+    trunkRadius,
   };
 }
 

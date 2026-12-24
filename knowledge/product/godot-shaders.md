@@ -40,7 +40,8 @@ impostor PNGs beside the GLB.
   `askr_gust_scale` (m), `askr_gust_speed` (m/s), `askr_gust_amount`, `askr_fade_start`, `askr_fade_end` (m). Same set
   and defaults as the Unity globals and the Unreal `MPC_AskrWind`.
 - **Material parameters** (B4 defaults): `sway_amp` 3 deg, `sway_freq` 0.25, `branch_amp` 12 deg, `branch_freq` 0.6,
-  `flutter_amp` 0.03 m, `flutter_freq` 2.5, `tree_height` (= `height_m`), `rotate_normals` off; leaves: `alpha_cutoff`,
+  `flutter_amp` 0.03 m, `flutter_freq` 2.5, `branch_independence` 0.35, `leaf_twist` 0 m (all taken from the export's
+  `wind.profile` by the import helper), `tree_height` (= `height_m`), `rotate_normals` off; leaves: `alpha_cutoff`,
   `translucency`, `face_camera_normal`, tint mask, `instance_variation`; `ao_strength`; `debug_view`.
 - **Impostor parameters**: `grid`, `hemi`, `frame_px`, `centre`, `radius`, `card_strips` (from the sidecar), `quality`
   (3 frames + parallax / 3 frames / nearest), `strips` (8/4/2/1), `card_margin`, `roughness`, `backlight`, `show_frames`.

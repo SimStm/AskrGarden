@@ -26,9 +26,9 @@ def test_manifest_lists_every_tool_as_a_feature(capsys):
 def test_call_runs_a_tool_and_reports_errors(capsys, tmp_path):
     code, out = _run(capsys, ["call", "list_presets"])
     assert code == 0 and out["presets"]
-    path = (tmp_path / "oak.treegen.json").as_posix()  # outside the current folder: the CLI is not confined
+    path = (tmp_path / "oak.askrgarden").as_posix()  # outside the current folder: the CLI is not confined
     code, out = _run(capsys, ["call", "new_project", "--args", json.dumps({"path": path, "preset": "broadleaf"})])
-    assert code == 0 and (tmp_path / "oak.treegen.json").is_file(), out
+    assert code == 0 and (tmp_path / "oak.askrgarden").is_file(), out
     args = tmp_path / "args.json"
     args.write_text(json.dumps({"path": path}))
     code, out = _run(capsys, ["call", "validate_project", "--args", f"@{args}"])

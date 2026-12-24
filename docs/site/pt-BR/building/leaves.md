@@ -86,6 +86,31 @@ borda de baixo.
 O material da folha usa **Alpha** `mask` com **Limite do alpha** (0,5 por padrão) e **Dois lados** ligado. Mais em
 [Materiais e texturas](./materials#leaves).
 
+## Recortar o cartão na folha {#cutout}
+
+![O contorno de uma folha de carvalho no painel Recorte e malha](/images/editor/leaf-cutout.png)
+
+Um retângulo em volta de uma folha é quase todo vazio, e a placa de vídeo paga pela parte vazia. Um recorte é uma malha
+justa na imagem. No ambiente **Materiais**, abra **Recorte e malha**:
+
+- **Contorno** acha o recorte na imagem, com o número de cantos que você escolher;
+- **Pontos**: arraste, dois cliques para criar, `Del` para apagar;
+- **Dividir** põe pontos na nervura central, onde a folha dobra e curva;
+- **Alinhar** diz onde a folha se prende (verde) e para onde ela aponta (amarelo), para imagens desenhadas inclinadas;
+- **Cartão inteiro** volta ao retângulo.
+
+Mais cantos dão menos espaço vazio e mais triângulos: uma folha com 8 cantos e uma dobra tem 8 triângulos em vez de 2.
+O painel mostra quanto da malha é folha. Cada região do atlas tem seu próprio recorte. LODs distantes usam o contorno sem os
+pontos de dentro.
+
+## Folhas que entram umas nas outras {#room}
+
+Dois campos do node **Folhas**, desligados no começo, tiram folhas que caem no lugar errado:
+
+- **Espaço entre folhas**: quão perto duas folhas podem ficar, em tamanhos de folha. 0,5 pode tirar mais da metade de uma
+  copa densa.
+- **Fora da casca**: nenhuma folha dentro de outro galho.
+
 ## Folhas em malhas próprias, frutos {#custom}
 
 Ligue um node [Malha importada](../reference/nodes#mesh_input) (GLB, glTF, OBJ ou FBX) à entrada opcional de malha da

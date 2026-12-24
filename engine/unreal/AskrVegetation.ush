@@ -48,7 +48,7 @@ float3 AskrWindOffset(float3 WorldPos, float3 ObjectOrigin, float3 PivotRel, flo
 	float FlutterW, float Phase, float BendW, float Level, float Time, float3 CameraPos, float3 ScaleRef,
 	float2 WindDir, float WindStrength, float GustScale, float GustSpeed, float GustAmount, float FadeStart, float FadeEnd,
 	float SwayAmp, float SwayFreq, float BranchAmp, float BranchFreq, float FlutterAmp, float FlutterFreq,
-	float TreeHeight)
+	float TreeHeight, float BranchIndependence, float LeafTwist)
 {
 	const float3 Up = float3(0.0, 0.0, 1.0);
 	float scale = max(length(ScaleRef), 1e-4); // object scale
@@ -79,13 +79,17 @@ float3 AskrWindOffset(float3 WorldPos, float3 ObjectOrigin, float3 PivotRel, flo
 	float3 pos = r0;
 
 	// Layer 1, flutter (GPU Gems 3 "detail bending", frequencies 1.975 and 0.793): along the normal plus a small
-	// vertical term. FlutterAmp is in metres.
+	// vertical term. FlutterAmp and LeafTwist are in metres.
 	float a = AskrSmoothTriangle(Time * FlutterFreq * 1.975 + Phase + ph0);
 	float c = AskrSmoothTriangle(Time * FlutterFreq * 0.793 + Phase * 1.7 + ph0);
-	pos += FlutterW * FlutterAmp * 100.0 * scale * wl * ff * (a * normalize(NormalWS) + 0.5 * c * Up);
+	float3 across = cross(NormalWS, Up); // the twist swings the leaf sideways within its own plane
+	float acrossLength = length(across);
+	across = acrossLength > 1e-3 ? across / acrossLength : P3;
+	pos += FlutterW * 100.0 * scale * wl * ff
+		* (FlutterAmp * (a * normalize(NormalWS) + 0.5 * c * Up) + LeafTwist * (c * 2.0 - 1.0) * across);
 
 	// Layer 2, branch bend: rigid rotation about the stem pivot, with a per-stem direction jitter.
-	float3 wb = normalize(lerp(W3, P3, 0.35 * sin(ASKR_TAU * Phase)));
+	float3 wb = normalize(lerp(W3, P3, BranchIndependence * sin(ASKR_TAU * Phase)));
 	float w2 = 0.6 + 0.4 * AskrSmoothTriangle(Time * BranchFreq * (1.0 + 0.8 * Level) + Phase + ph0);
 	float thb = radians(BranchAmp) * wl * fd * BendW * BendW * w2;
 	float3 kb = normalize(cross(Up, wb)); // rotating about Up x W takes Up towards W (also in a left-handed space)

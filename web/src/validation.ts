@@ -19,10 +19,13 @@ function numberSchema(spec: Pick<ParamSpec, "kind" | "min" | "max">): z.ZodNumbe
 const unit = z.number().min(0).max(1);
 
 /** What a list holds, read from its default value (the catalog has one list kind for all of them). */
-export type ListShape = "color" | "numbers" | "points" | "rects" | "json";
+export type ListShape = "color" | "numbers" | "points" | "rects" | "profile" | "saved" | "edits" | "cutouts" | "json";
 export function listShape(spec: ParamSpec): ListShape {
   const d = spec.default;
   if (!Array.isArray(d)) return "json";
+  if (spec.name === "saved") return "saved";
+  if (spec.name === "edits" || spec.name === "cutouts") return spec.name;
+  if (spec.name === "radius_profile") return "profile";
   if (spec.name.includes("color") && d.length >= 3 && d.every((v) => typeof v === "number")) return "color";
   if (d.every((v) => typeof v === "number")) return "numbers";
   if (d.length && d.every((v) => Array.isArray(v) && v.length === 2)) return "points";
@@ -41,18 +44,19 @@ export function schemaFor(spec: ParamSpec): z.ZodType {
     case "float":
     case "int": {
       const n = numberSchema(spec);
+      const curveOf = (y: z.ZodType<number>) =>
+        z
+          .array(z.tuple([unit, y]))
+          .min(2)
+          .refine((pts) => pts.every((p, i) => i === 0 || p[0] >= pts[i - 1][0]), { error: "x: 0 → 1" });
+      const domain = z.enum(["along_parent", "along_stem", "level"]);
+      const more = { variance: z.number().min(0).optional(), above: z.array(curveOf(z.number())).optional(), even: z.boolean().optional() };
       s = spec.varying
         ? z.union([
             n,
-            z.object({ value: n, variance: z.number().min(0).optional() }),
-            z.object({
-              curve: z
-                .array(z.tuple([unit, n]))
-                .min(2)
-                .refine((pts) => pts.every((p, i) => i === 0 || p[0] >= pts[i - 1][0]), { error: "x: 0 → 1" }),
-              domain: z.enum(["along_parent", "along_stem", "level"]),
-              variance: z.number().min(0).optional(),
-            }),
+            z.strictObject({ value: n, ...more }),
+            z.strictObject({ value: n, curve: curveOf(z.number()), domain, ...more }), // the curve multiplies the value
+            z.strictObject({ curve: curveOf(n), domain, ...more }),
           ])
         : n;
       break;
@@ -95,6 +99,7 @@ export function schemaFor(spec: ParamSpec): z.ZodType {
         s = spec.name === "lods" ? z.array(item).min(1).max(8) : z.array(item);
       } else if (shape === "points") s = z.array(z.tuple([unit, unit])).min(2);
       else if (shape === "rects") s = z.array(z.tuple([unit, unit, unit, unit])).min(1);
+      else if (shape === "profile") s = z.array(z.tuple([unit, z.number().min(0)]));
       else s = z.array(z.unknown());
       break;
     }

@@ -1,4 +1,4 @@
-"""extra nodes: cap, knots, fins, decals; bark_mesher level filtering."""
+"""Detail nodes: cap, knots, fins, decals; bark_mesher level filtering."""
 
 from __future__ import annotations
 
@@ -98,7 +98,8 @@ def test_catalog_describes_extra_nodes():
         assert [p["name"] for p in cat[ntype]["outputs"]] == ["foliage"]
 
     cp = {p["name"]: p for p in cat["cap"]["params"]}
-    assert set(cp) == {"select", "size", "height", "lip_height", "lip_thickness", "slope", "segments", "seed_offset"}
+    assert set(cp) == {"select", "size", "height", "lip_height", "lip_thickness", "slope", "segments", "rings", "bottom",
+                       "source_node", "saved", "seed_offset"}
     assert cp["select"]["default"] == "level_0" and "all" in cp["select"]["options"]
     assert cp["size"]["default"] == 1.0 and cp["size"]["min"] == 0.05 and cp["size"]["max"] == 5
     assert cp["height"]["default"] == 0.8 and cp["height"]["min"] == 0 and cp["height"]["max"] == 4
@@ -108,7 +109,8 @@ def test_catalog_describes_extra_nodes():
     assert cp["segments"]["default"] == 8 and cp["segments"]["min"] == 3 and cp["segments"]["max"] == 24
 
     kp = {p["name"]: p for p in cat["knots"]["params"]}
-    assert set(kp) == {"select", "count", "range_start", "range_end", "size", "height", "segments", "seed_offset"}
+    assert set(kp) == {"select", "count", "range_start", "range_end", "size", "height", "segments", "source_node", "saved",
+                       "seed_offset"}
     assert kp["select"]["default"] == "level_0" and "all" in kp["select"]["options"]
     assert kp["count"]["default"] == 4 and kp["count"]["min"] == 0 and kp["count"]["max"] == 64
     assert kp["range_start"]["default"] == 0.15 and kp["range_end"]["default"] == 0.85

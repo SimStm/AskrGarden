@@ -1,4 +1,4 @@
-// "Save tree" dialog: a new tree or an example is filed in the library as <kind>/<category>/<name>.treegen.json.
+// "Save tree" dialog: a new tree or an example is filed in the library as <kind>/<category>/<name>.askrgarden.
 // The kind (tree, bush, grass) is guessed from the document, the category is a combobox over the folders that exist
 // plus suggestions (a new name creates its folder on save), and "Other folder…" opens the free file dialog.
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -6,9 +6,9 @@ import { api, type LibraryInfo, type LibraryKind } from "../api";
 import { getPrefs } from "../prefs";
 import type { Lang, TreeDoc } from "../types";
 import { Modal, Segmented, Spinner, confirmBox } from "../ui";
+import { PROJECT_EXT, PROJECT_EXTS, projectStem } from "../projectFile";
 import { pickPath } from "./FileDialog";
 
-const EXT = ".treegen.json";
 
 const S = {
   trees: { pt: "Árvore", en: "Tree" },
@@ -43,9 +43,7 @@ export function slugify(text: string): string {
 
 /** File name stem: keeps the user's letters, drops what a file name cannot hold. */
 const cleanName = (text: string) =>
-  text
-    .trim()
-    .replace(/\.treegen\.json$/i, "")
+  projectStem(text.trim())
     .replace(/[\\/:*?"<>|]/g, "_")
     .replace(/^\.+/, "")
     .trim();
@@ -63,7 +61,7 @@ export function guessTarget(doc: TreeDoc, categories: Record<string, string> = {
   return { kind: "trees", category: cat };
 }
 
-/** `<library>/<kind>/<category>/<name>.treegen.json` taken apart; null when the path is not filed that way. */
+/** `<library>/<kind>/<category>/<name>.askrgarden` taken apart; null when the path is not filed that way. */
 function parseOwn(own: string, root: string): { kind: LibraryKind; category: string; name: string } | null {
   const p = own.replace(/\\/g, "/");
   const r = root.replace(/\\/g, "/").replace(/\/$/, "");
@@ -71,7 +69,7 @@ function parseOwn(own: string, root: string): { kind: LibraryKind; category: str
   const parts = p.slice(r.length + 1).split("/");
   const kind = parts[0] as LibraryKind;
   if (!["trees", "bushes", "grass"].includes(kind) || parts.length < 2 || parts.length > 3) return null;
-  return { kind, category: parts.length === 3 ? parts[1] : "", name: parts[parts.length - 1].replace(/\.treegen\.json$/i, "") };
+  return { kind, category: parts.length === 3 ? parts[1] : "", name: projectStem(parts[parts.length - 1]) };
 }
 
 export type SaveTreeOptions = {
@@ -150,7 +148,7 @@ function SaveDialog({ req }: { req: Req }) {
   const info = lib?.kinds[kind];
   const slug = slugify(category);
   const stem = cleanName(name);
-  const rel = [kind, slug, stem + EXT].filter(Boolean).join("/");
+  const rel = [kind, slug, stem + PROJECT_EXT].filter(Boolean).join("/");
   const path = lib ? `${lib.root.replace(/\/$/, "")}/${rel}` : "";
   const exists = useMemo(() => {
     if (!info || !stem) return false;
@@ -172,7 +170,7 @@ function SaveDialog({ req }: { req: Req }) {
   };
 
   const other = async () => {
-    const p = await pickPath({ mode: "save", title: req.title, dir: req.otherDir ?? "", name: (stem || "tree") + EXT, ext: EXT });
+    const p = await pickPath({ mode: "save", title: req.title, dir: req.otherDir ?? "", name: (stem || "tree") + PROJECT_EXT, ext: PROJECT_EXTS });
     if (p) done(p);
   };
 

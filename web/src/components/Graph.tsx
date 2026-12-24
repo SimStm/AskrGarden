@@ -21,6 +21,7 @@ import { linearToHex } from "../color";
 import { connectionProblem, edgeId, reachesOutput, specOf, splitRef } from "../docOps";
 import { TYPE_COLORS, category, t, tr } from "../i18n";
 import { GRID, layoutGraph } from "../graphLayout";
+import { factOf } from "../nodeFacts";
 import { CATEGORY_ICON, NodeIcon } from "../nodeIcons";
 import { setPrefs, type Prefs } from "../prefs";
 import type { Catalog, DocNode, Issue, Lang, TreeDoc } from "../types";
@@ -28,7 +29,7 @@ import { IconBtn, Spinner } from "../ui";
 import TreeNode, { type NodeActions, type NodePreview, type TreeFlowNode } from "./TreeNode";
 
 const nodeTypes = { tree: TreeNode };
-const CATEGORY_ORDER = ["generators", "modifiers", "foliage", "meshers", "materials", "output"];
+const CATEGORY_ORDER = ["generators", "foliage", "modifiers", "meshers", "materials", "output"];
 
 export interface GraphApi {
   center: () => [number, number];
@@ -48,6 +49,8 @@ interface Props {
   errors: Issue[];
   warnings: Issue[];
   project: string | null;
+  /** the files the last build used, by material name and slot */
+  used?: Record<string, Record<string, string>>;
   busy: boolean;
   prefs: Prefs["graph"];
   selection: string[];
@@ -71,45 +74,24 @@ interface Props {
   apiRef: { current: GraphApi | null };
 }
 
-/** What a node shows under its ports: a texture thumbnail, a colour, a few telling values, a curve. */
-function previewOf(n: DocNode, project: string | null): NodePreview {
+/** What a node shows beside its name: a texture thumbnail or a colour, the telling fact, a curve. */
+function previewOf(n: DocNode, project: string | null, lang: Lang, used: Props["used"]): NodePreview {
   const p = n.params;
-  const out: NodePreview = { chips: [] };
-  const num = (v: unknown): number | null =>
-    typeof v === "number" ? v : v && typeof v === "object" && "value" in v ? (v as { value: number }).value : null;
+  const out: NodePreview = { fact: factOf(n, lang) };
   for (const v of Object.values(p)) {
     if (v && typeof v === "object" && "curve" in v && Array.isArray((v as { curve: unknown }).curve)) {
       out.curve = (v as { curve: [number, number][] }).curve;
       break;
     }
   }
-  const chip = (s: string | null | false | undefined) => s && out.chips!.length < 3 && out.chips!.push(s);
   if (n.type === "pbr_material") {
     const f = p.base_color_factor as number[] | undefined;
     if (Array.isArray(f) && f.length >= 3) out.color = linearToHex(f);
     const tex = p.base_color as { path?: string } | null;
-    if (tex?.path) out.image = api.fileUrl(tex.path, project);
-    chip(typeof p.name === "string" && p.name);
-    chip(p.pbrgen_manifest ? "manifest" : null);
-    chip(p.alpha_mode === "mask" ? "mask" : null);
-    return out;
+    const file = tex?.path || used?.[(p.name as string) || n.id]?.base_color;
+    if (file) out.image = api.fileUrl(file, project);
+    if (typeof p.name === "string" && p.name) out.fact = p.name;
   }
-  if (n.type === "tree_output") {
-    chip(typeof p.name === "string" && p.name);
-    chip(Array.isArray(p.lods) ? `${p.lods.length} LOD` : null);
-    chip((p.impostor as { enabled?: boolean } | undefined)?.enabled ? "impostor" : null);
-    return out;
-  }
-  const count = num(p.count);
-  const length = num(p.length);
-  chip(count ? `× ${+count.toFixed(1)}` : null);
-  chip(n.type === "trunk" && length ? `${+length.toFixed(1)} m` : null);
-  for (const k of ["placement", "shape", "card", "select", "direction"]) {
-    if (typeof p[k] === "string" && p[k] !== "newest_level" && p[k] !== "all") chip(p[k] as string);
-  }
-  const size = num(p.size);
-  chip(n.type === "leaves" && size ? `${+size.toFixed(2)} m` : null);
-  chip(typeof p.attractors === "number" ? `${p.attractors} pts` : null);
   return out;
 }
 
@@ -140,7 +122,7 @@ export default function Graph(p: Props) {
         d.graph.edges,
       );
       live.current.onMoved(moved, true);
-      window.setTimeout(() => flow.fitView({ padding: 0.15, duration: 300 }), 60);
+      window.setTimeout(() => flow.fitView({ padding: 0.08, duration: 300 }), 60);
     } finally {
       setLaying(false);
     }
@@ -158,7 +140,7 @@ export default function Graph(p: Props) {
       const r = box.current?.getBoundingClientRect();
       return !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     },
-    fit: () => flow.fitView({ padding: 0.15, duration: 300 }),
+    fit: () => flow.fitView({ padding: 0.08, duration: 300 }),
     layout,
     selectAll: () => setNodes((ns) => ns.map((n) => ({ ...n, selected: true }))),
     zoom: (dir) => (dir > 0 ? flow.zoomIn({ duration: 150 }) : flow.zoomOut({ duration: 150 })),
@@ -215,7 +197,7 @@ export default function Graph(p: Props) {
               lang,
               error: errorOf.get(n.id),
               warning: warnOf.get(n.id),
-              preview: prefs.previews ? previewOf(n, project) : {},
+              preview: prefs.previews ? previewOf(n, project, lang, p.used) : {},
               live: reach.has(n.id),
               busy,
               actions,
@@ -224,7 +206,7 @@ export default function Graph(p: Props) {
         })
         .filter((n): n is TreeFlowNode => n !== null);
     });
-  }, [doc.graph.nodes, doc.editor?.positions, catalog, lang, errorOf, warnOf, reach, busy, project, prefs.previews, actions]);
+  }, [doc.graph.nodes, doc.editor?.positions, catalog, lang, errorOf, warnOf, reach, busy, project, prefs.previews, p.used, actions]);
 
   useEffect(() => {
     if (!p.selectRequest.n) return;
@@ -356,7 +338,7 @@ export default function Graph(p: Props) {
             connectionRadius={28}
             elevateNodesOnSelect
             fitView
-            fitViewOptions={{ padding: 0.15 }}
+            fitViewOptions={{ padding: 0.08 }}
             proOptions={{ hideAttribution: true }}
           >
             {prefs.background !== "none" && (
@@ -392,13 +374,15 @@ export default function Graph(p: Props) {
                 {laying ? <Spinner size={13} /> : <LayoutGrid size={13} />}
                 {t(lang, "autoLayout")}
               </button>
-              <button type="button" onClick={() => flow.fitView({ padding: 0.15, duration: 300 })} data-graph="fit" title={t(lang, "fitView")}>
+              <button type="button" onClick={() => flow.fitView({ padding: 0.08, duration: 300 })} data-graph="fit" title={t(lang, "fitView")}>
                 <Maximize size={13} />
               </button>
             </Panel>
-            <Panel position="bottom-center" className="graph-hint">
-              {p.selection.length > 1 ? `${p.selection.length} ${t(lang, "selectedNodes")}` : t(lang, "graphHint")}
-            </Panel>
+            {p.selection.length > 1 && (
+              <Panel position="bottom-center" className="graph-hint">
+                {p.selection.length} {t(lang, "selectedNodes")}
+              </Panel>
+            )}
           </ReactFlow>
         </div>
       </ContextMenu.Trigger>
@@ -461,7 +445,7 @@ export default function Graph(p: Props) {
               <ContextMenu.Item className="menu-item" onSelect={layout}>
                 <LayoutGrid size={14} /> {t(lang, "autoLayout")} <kbd>L</kbd>
               </ContextMenu.Item>
-              <ContextMenu.Item className="menu-item" onSelect={() => flow.fitView({ padding: 0.15, duration: 300 })}>
+              <ContextMenu.Item className="menu-item" onSelect={() => flow.fitView({ padding: 0.08, duration: 300 })}>
                 <Maximize size={14} /> {t(lang, "fitView")} <kbd>F</kbd>
               </ContextMenu.Item>
             </>

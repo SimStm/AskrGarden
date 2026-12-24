@@ -33,13 +33,14 @@ botão de fechar da aba e traga-o de volta em **Exibir → Painéis**.
 
 | Layout | Organização |
 | --- | --- |
-| **Padrão** | Preview \| Propriedades + Nodes \| Grafo + Problemas |
+| **Padrão** | Nodes + Cena \| Preview sobre Grafo + Problemas \| Propriedades |
+| **Grafo grande** | Preview \| Propriedades + Nodes \| Grafo + Problemas |
 | **Clássico** | Nodes \| Grafo \| Preview, sobre Propriedades + Problemas |
 | **Preview grande** | um preview grande com os outros painéis em volta |
 | **Lado a lado** | o grafo e o preview em duas colunas |
 | **Quatro vistas** | quatro previews ao mesmo tempo |
 
-**Restaurar o layout padrão** põe tudo de volta.
+**Restaurar o layout padrão** põe tudo de volta. Cada [ambiente](./editor-tour#workspaces) guarda seu próprio layout.
 
 ## Seus próprios layouts {#saved}
 

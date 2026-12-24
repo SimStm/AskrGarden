@@ -4,16 +4,19 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { FolderOpen, GripVertical, ImageOff, Images, Plus, Search, Settings2, Trash2, Upload, X } from "lucide-react";
+import { ChartSpline, Check, Diff, FolderOpen, GripVertical, ImageOff, Images, Minus, Plus, Search, Settings2, Spline, Trash2, Upload, X } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type PickerFile, type PickerGroup } from "../api";
 import { hexToLinear, linearToHex } from "../color";
-import { domain, t } from "../i18n";
+import { domain, optionLabel, t } from "../i18n";
 import type { Lang, ParamSpec } from "../types";
 import { Modal, Spinner, Toggle, toast } from "../ui";
 import { isImage, uploadFile, uploadTexture } from "../upload";
 import { listShape } from "../validation";
+import { sliderScale } from "../sliderScale";
 import CurveEditor from "./CurveEditor";
+import SeasonsField from "./SeasonsField";
 
 export interface FieldProps {
   spec: ParamSpec;
@@ -37,7 +40,7 @@ export function NumberInput({
   prefix,
 }: {
   value: number;
-  spec: Pick<ParamSpec, "kind" | "min" | "max" | "step">;
+  spec: Pick<ParamSpec, "kind" | "min" | "max" | "step"> & { unit?: string; default?: unknown };
   onChange: (v: number) => void;
   slider?: boolean;
   /** a short label inside the box (X, Y, Z, ±); drag it sideways to scrub the value */
@@ -87,16 +90,22 @@ export function NumberInput({
     window.addEventListener("pointerup", up);
   };
   const hasRange = slider && spec.min !== null && spec.max !== null && spec.max - spec.min <= 2000;
+  const slider01 = sliderScale(spec, step);
+  const at = hasRange ? slider01.toSlider(value) : 0;
   return (
     <span className="num">
       {hasRange && (
         <input
           type="range"
-          min={spec.min!}
-          max={spec.max!}
-          step={step}
-          value={value}
-          onChange={(e) => onChange(isInt ? Math.round(+e.target.value) : +e.target.value)}
+          min={0}
+          max={1}
+          step="any"
+          value={at}
+          style={{ "--fill": `${at * 100}%` } as React.CSSProperties}
+          onChange={(e) => {
+            const next = slider01.toValue(+e.target.value);
+            if (next !== value) onChange(next);
+          }}
         />
       )}
       <span className={`num-box${bad ? " bad" : ""}`}>
@@ -126,6 +135,7 @@ export function NumberInput({
             }
           }}
         />
+        {spec.unit && <span className="num-unit">{spec.unit}</span>}
       </span>
     </span>
   );
@@ -137,40 +147,112 @@ function guessStep(min: number | null, max: number | null): number {
   return span <= 1 ? 0.005 : span <= 10 ? 0.01 : span <= 100 ? 0.1 : 1;
 }
 
-function VaryingField({ spec, value, lang, onChange }: FieldProps) {
-  const mode = typeof value === "number" ? "const" : value && typeof value === "object" && "curve" in value ? "curve" : "var";
-  const obj = (value ?? {}) as { value?: number; variance?: number; curve?: [number, number][]; domain?: string };
-  const base = mode === "const" ? num(value) : mode === "var" ? num(obj.value) : num(obj.curve?.[0]?.[1]);
-  const setMode = (m: string) => {
-    if (m === "const") onChange(base);
-    else if (m === "var") onChange({ value: base, variance: obj.variance ?? 0 });
-    else onChange({ curve: [[0, base], [1, base]], domain: "along_parent", variance: obj.variance ?? 0 });
-  };
-  const pts = obj.curve ?? [];
+type Points = [number, number][];
+type VaryingObject = { value?: number; variance?: number; curve?: Points; domain?: string; above?: Points[]; even?: boolean };
+
+/** The range a curve of factors is drawn in. */
+const factorRange = (pts: Points): [number, number] => {
   const ys = pts.map((p) => p[1]);
-  const yMin = spec.min ?? Math.min(0, ...ys);
-  const yMax = spec.max !== null && spec.max <= 4 * Math.max(1, ...ys.map(Math.abs)) ? spec.max : Math.max(1, ...ys) * 1.5;
+  return [Math.min(0, ...ys), Math.max(1, ...ys)];
+};
+
+const MODES = [
+  { id: "const", label: "constant", Icon: Minus },
+  { id: "var", label: "withVariance", Icon: Diff },
+  { id: "times", label: "valueTimesCurve", Icon: ChartSpline },
+  { id: "curve", label: "curve", Icon: Spline },
+] as const;
+
+/** How a number varies along the tree: a constant, with chance, times a curve, or a curve. */
+function VaryingMode({ mode, lang, onMode, onAbove }: { mode: string; lang: Lang; onMode: (m: string) => void; onAbove?: () => void }) {
+  const now = MODES.find((m) => m.id === mode) ?? MODES[0];
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button type="button" className={`icon-btn small var-mode${mode === "const" ? "" : " active"}`} title={t(lang, now.label)} aria-label={t(lang, now.label)} data-varying={mode}>
+          <now.Icon size={13} />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content className="menu" align="end" sideOffset={4}>
+          {MODES.map(({ id, label, Icon }) => (
+            <DropdownMenu.Item key={id} className="menu-item" data-varying-mode={id} onSelect={() => id !== mode && onMode(id)}>
+              <Icon size={14} />
+              <span className="menu-label">{t(lang, label)}</span>
+              {id === mode && <Check size={13} className="menu-chev" />}
+            </DropdownMenu.Item>
+          ))}
+          {onAbove && (
+            <>
+              <DropdownMenu.Separator className="menu-sep" />
+              <DropdownMenu.Item className="menu-item" title={t(lang, "addAboveHelp")} data-varying-mode="above" onSelect={onAbove}>
+                <span className="menu-gap" />
+                <span className="menu-label">{t(lang, "addAbove")}</span>
+              </DropdownMenu.Item>
+            </>
+          )}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+function VaryingField({ spec, value, lang, onChange }: FieldProps) {
+  const obj = (value && typeof value === "object" ? value : {}) as VaryingObject;
+  const pts = obj.curve ?? [];
+  const mode = typeof value === "number" ? "const" : pts.length ? (obj.value === undefined ? "curve" : "times") : "var";
+  const base = mode === "const" ? num(value) : mode === "curve" ? num(pts[0]?.[1]) : num(obj.value);
+  const setMode = (m: string) => {
+    const rest = { variance: obj.variance ?? 0, ...(obj.above?.length ? { above: obj.above } : {}), ...(obj.even ? { even: true } : {}) };
+    const along = obj.domain ?? "along_parent";
+    if (m === "const") onChange(base);
+    else if (m === "var") onChange({ value: base, ...rest });
+    else if (m === "times") {
+      // a curve of values becomes its highest value times a curve of factors, and back: the tree stays the same
+      const top = mode === "curve" ? pts.reduce((a, p) => (Math.abs(p[1]) > Math.abs(a) ? p[1] : a), 0) : base;
+      const curve = mode === "curve" && top ? pts.map(([x, y]) => [x, y / top]) : [[0, 1], [1, 1]];
+      onChange({ value: top, curve, domain: along, ...rest });
+    } else {
+      const curve = mode === "times" ? pts.map(([x, y]) => [x, y * base]) : [[0, base], [1, base]];
+      onChange({ curve, domain: along, ...rest });
+    }
+  };
+  const ys = pts.map((p) => p[1]);
+  const [yMin, yMax] =
+    mode === "times"
+      ? factorRange(pts)
+      : [
+          spec.min ?? Math.min(0, ...ys),
+          spec.max !== null && spec.max <= 4 * Math.max(1, ...ys.map(Math.abs)) ? spec.max : Math.max(1, ...ys) * 1.5,
+        ];
+  const spread = (
+    <NumberInput prefix="±" value={num(obj.variance)} spec={{ ...spec, min: 0 }} slider={false} onChange={(v) => onChange({ ...obj, variance: v })} />
+  );
+  const above = obj.above ?? [];
+  const setAbove = (list: Points[]) => {
+    const { above: _old, ...rest } = obj;
+    onChange(list.length ? { ...rest, above: list } : rest);
+  };
   return (
     <div className="varying">
-      <select value={mode} onChange={(e) => setMode(e.target.value)} className="mode">
-        <option value="const">{t(lang, "constant")}</option>
-        <option value="var">{t(lang, "withVariance")}</option>
-        <option value="curve">{t(lang, "curve")}</option>
-      </select>
-      {mode === "const" && <NumberInput value={base} spec={spec} onChange={onChange} />}
-      {mode === "var" && (
-        <>
-          <NumberInput value={base} spec={spec} onChange={(v) => onChange({ ...obj, value: v })} />
-          <NumberInput prefix="±" value={num(obj.variance)} spec={{ ...spec, min: 0 }} slider={false} onChange={(v) => onChange({ ...obj, variance: v })} />
-        </>
-      )}
-      {mode === "curve" && (
+      <div className="var-row">
+        {mode === "const" && <NumberInput value={base} spec={spec} onChange={onChange} />}
+        {(mode === "var" || mode === "times") && (
+          <>
+            <NumberInput value={base} spec={spec} onChange={(v) => onChange({ ...obj, value: v })} />
+            {spread}
+          </>
+        )}
+        {mode === "curve" && spread}
+        <VaryingMode mode={mode} lang={lang} onMode={setMode} onAbove={mode === "const" ? undefined : () => setAbove([...above, [[0, 1], [1, 1]]])} />
+      </div>
+      {(mode === "curve" || mode === "times") && (
         <>
           <CurveEditor points={pts} yMin={yMin} yMax={yMax} onChange={(c) => onChange({ ...obj, curve: c })} />
           <div className="curve-opts">
             <label className="sub">
               {t(lang, "domain")}{" "}
-              <select value={obj.domain ?? "along_parent"} onChange={(e) => onChange({ ...obj, domain: e.target.value })}>
+              <select value={obj.domain ?? "along_stem"} onChange={(e) => onChange({ ...obj, domain: e.target.value })}>
                 {["along_parent", "along_stem", "level"].map((d) => (
                   <option key={d} value={d}>
                     {domain(lang, d)}
@@ -178,9 +260,34 @@ function VaryingField({ spec, value, lang, onChange }: FieldProps) {
                 ))}
               </select>
             </label>
-            <NumberInput prefix="±" value={num(obj.variance)} spec={{ ...spec, min: 0 }} slider={false} onChange={(v) => onChange({ ...obj, variance: v })} />
           </div>
           <div className="hint">{t(lang, "curveHelp")}</div>
+        </>
+      )}
+      {mode !== "const" && (
+        <>
+          {above.map((curve, i) => {
+            const [lo, hi] = factorRange(curve);
+            return (
+              <div className="above-curve" key={i}>
+                <div className="curve-opts">
+                  <span className="sub">{t(lang, "aboveCurve").replace("{n}", String(i + 1))}</span>
+                  {i === above.length - 1 && (
+                    <button type="button" className="link" onClick={() => setAbove(above.slice(0, -1))}>
+                      {t(lang, "delete")}
+                    </button>
+                  )}
+                </div>
+                <CurveEditor points={curve} yMin={lo} yMax={hi} onChange={(c) => setAbove(above.map((a, k) => (k === i ? c : a)))} />
+              </div>
+            );
+          })}
+          {obj.value !== undefined && (above.length > 0 || mode === "times") && (
+            <label className="sub" title={t(lang, "evenVarianceHelp")}>
+              <input type="checkbox" data-varying-even checked={!!obj.even} onChange={(e) => onChange({ ...obj, even: e.target.checked })} />{" "}
+              {t(lang, "evenVariance")}
+            </label>
+          )}
         </>
       )}
     </div>
@@ -356,6 +463,28 @@ function PointsField({ value, onChange, lang }: FieldProps) {
     <div className="varying">
       <CurveEditor points={pts} yMin={0} yMax={1} onChange={onChange} />
       <div className="hint">{t(lang, "curveHelp")}</div>
+    </div>
+  );
+}
+
+/** [position, multiplier] pairs that may be absent: a flat line stands for "no profile" until a point is moved. */
+function ProfileField({ value, onChange, lang }: FieldProps) {
+  const own = Array.isArray(value) && value.length > 1;
+  const pts = (own ? value : [[0, 1], [1, 1]]) as [number, number][];
+  return (
+    <div className="varying" data-profile={own ? "own" : "none"}>
+      <CurveEditor points={pts} yMin={0} yMax={Math.max(1, ...pts.map((p) => p[1])) * 1.25} onChange={onChange} />
+      <div className="hint">{t(lang, "curveHelp")}</div>
+    </div>
+  );
+}
+
+/** Rows an importer wrote, often thousands: counted, never listed. The parameter's reset button clears them. */
+function SavedRows({ value, lang }: FieldProps) {
+  const n = Array.isArray(value) ? value.length : 0;
+  return (
+    <div className="hint" data-saved-rows={n}>
+      {n ? `${n.toLocaleString(lang === "pt" ? "pt-BR" : "en-US")} ${t(lang, n === 1 ? "savedRow" : "savedRows")}` : t(lang, "savedNone")}
     </div>
   );
 }
@@ -536,7 +665,7 @@ function ImagePicker({ open, onClose, onPick, project, lang }: { open: boolean; 
 
 type Tex = { path?: string; color_space?: string; channel?: string; normal_convention?: string; invert?: boolean };
 
-function TextureField({ spec, value, lang, project, onChange }: FieldProps) {
+export function TextureField({ spec, value, lang, project, onChange }: FieldProps) {
   const tex = (value ?? null) as Tex | null;
   const srgb = ["base_color", "translucency", "emissive"].includes(spec.name);
   const [busy, setBusy] = useState(false);
@@ -756,9 +885,11 @@ export function Field(props: FieldProps) {
       return <Toggle checked={!!value} onChange={onChange} data-bool={spec.name} />;
     case "enum":
       return (
-        <select value={String(value)} onChange={(e) => onChange(e.target.value)}>
+        <select className="wide" value={String(value)} onChange={(e) => onChange(e.target.value)}>
           {spec.options.map((o) => (
-            <option key={o}>{o}</option>
+            <option key={o} value={o}>
+              {optionLabel(props.lang, o)}
+            </option>
           ))}
         </select>
       );
@@ -784,10 +915,29 @@ export function Field(props: FieldProps) {
           return <PointsField {...props} />;
         case "rects":
           return <RectList {...props} />;
+        case "profile":
+          return <ProfileField {...props} />;
+        case "saved":
+          return <SavedRows {...props} />;
+        case "cutouts": {
+          const n = Array.isArray(value) ? value.filter((r) => r?.outline?.length).length : 0;
+          return (
+            <div className="hint" data-cutouts={n}>
+              {n ? `${n} ${t(props.lang, n === 1 ? "cutOne" : "cutMany")}` : t(props.lang, "cutNone")}
+            </div>
+          );
+        }
+        case "edits":
+          return (
+            <div className="hint" data-hand-edits={Array.isArray(value) ? value.length : 0}>
+              {Array.isArray(value) && value.length ? `${value.length} ${t(props.lang, value.length === 1 ? "editsOne" : "editsMany")}` : t(props.lang, "editsNone")}
+            </div>
+          );
         default:
           return <JsonField value={value} onChange={onChange} />;
       }
     case "object":
+      if (spec.name === "seasons") return <SeasonsField {...props} />;
       return <ObjectField {...props} />;
     case "texture":
       return <TextureField {...props} />;

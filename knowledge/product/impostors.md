@@ -171,10 +171,16 @@ another when the FBX is written through Blender, which gets the atlases but no c
 ## Limits and open points
 
 - Impostors of animated trees do not sway; the shader fades wind out before the switch (`engine-data.md`).
-- The software rasteriser trades speed for portability: the target is under 30 s for an 8 × 8 bake at 256 px
-  frames. Measured on the development machine: broadleaf (about 8k triangles) 10 s, conifer (about 46k) 22 s; the
-  test allows 60 s so slower machines pass. A GPU path (for example `moderngl`) would be an optional extra that
-  needs the owner's yes.
+- The software rasteriser trades speed for portability. The frames are shared among copies of the program
+  (`treegen/frames.py`, half of the logical cores, 8 at most; Preferences → General → *Cores that draw impostors* or `TREEGEN_PROCESSES` change it): a broadleaf of 12k triangles
+  takes 6 s and an oak of 57k takes 12 s at 256 px frames on 8 cores. The files do not depend on how many run. 
+- **Graphics card** (`treegen/gpu.py`, on by default; Preferences → General → *Draw impostors with the graphics card*, or
+  `TREEGEN_GPU`: 1 or 0): the same sums in shaders, through the optional `wgpu` package (`requirements-gpu.txt`; the installers
+  carry it). 64 frames take under a second, 30 times faster than 8 processes; the first bake of a run also opens the card,
+  5 to 14 s. No package, no card or a failed drawing: the cores draw, the
+  setting goes off and is saved, and the editor shows a dialog with the reason (`gpu_notice`). Coverage is the same but for 0.02% of the pixels; up
+  to about 2% of the normals differ, where a pixel falls on the edge of a texel or two leaves are equally near. Two cards
+  do not write the same bytes, so golden files and the library are made with `TREEGEN_GPU=0`.
 - The card is written by GLB/glTF, FBX, OBJ and USDA. `--fbx-via blender` leaves it out (with a warning): its name
   would not end in `_LOD<n>`. Implemented but not yet checked in a real Unity (roadmap `impostor-other-formats`,
   in validation): confirm the FBX gets N mesh LODs plus the card in the LOD Group.

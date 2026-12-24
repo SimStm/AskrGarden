@@ -99,7 +99,7 @@ Bark, the usual flow:
    Manifest rows win in file order with the first match per slot, so a loose `roughness` map beats the
    `1-roughness` channel of a packed MaskMap in the same set. Maps a tree material has no slot for (`curvature`,
    `cavity`) are skipped quietly; an unknown map name gives a warning. An explicit slot on the node always wins over
-   the manifest (the sample `samples/broadleaf_textured.treegen.json` adds a bark albedo this way, because the
+   the manifest (the sample `samples/broadleaf_textured.askrgarden` adds a bark albedo this way, because the
    PBRGenerator set was made from a height only).
 3. Engine-profile exports of PBRGenerator (`unity_urp`, `unity_hdrp`, `unreal`, `godot`) are also understood: packed
    channels map to slots through the manifest's `channels` description.

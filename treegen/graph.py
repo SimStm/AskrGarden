@@ -261,7 +261,7 @@ def evaluate(doc: dict, target: str | None = None, base_dir: str = ".", cache: C
                 inputs[p.name] = None
                 in_hashes[p.name] = None
         node_seed = rng.node_seed(seed, nid, int(params.get("seed_offset", 0)))
-        node_options = options if spec.lod_aware else {}
+        node_options = {k: v for k, v in options.items() if (spec.season_aware if k == "season" else spec.lod_aware)}
         key = _hash({"type": spec.type, "params": params, "in": in_hashes, "seed": node_seed, "base": base_dir,
                      "opt": node_options})
         hashes[nid] = key

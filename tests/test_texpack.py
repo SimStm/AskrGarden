@@ -121,8 +121,8 @@ def test_pack_params_apply_to_a_material_node_and_build(tmp_path):
     doc = api.new_project("broadleaf")
     node = next(n for n in doc["graph"]["nodes"] if n["id"] == "bark_mat")
     node["params"].update(pbrgen_manifest=out["manifest"], **out["params"])
-    project.save(doc, base / "t.treegen.json")
-    res = api.build(project.load(base / "t.treegen.json"), base_dir=str(base), lods=[0])
+    project.save(doc, base / "t.askrgarden")
+    res = api.build(project.load(base / "t.askrgarden"), base_dir=str(base), lods=[0])
     mat = res.materials["bark_ropes"]
     assert mat.tile_size_m == 0.7 and set(mat.textures) >= {"normal", "roughness", "height"}
     assert not [w for w in res.warnings if "not found" in w["message"]]
@@ -221,6 +221,6 @@ def test_texpack_route_saved_project_and_unsaved(srv, tmp_path):  # noqa: F811
     assert st == 400 and "zip" in err["error"]
     st, _, err = req(port, "POST", "/api/texpack?name=x.pbrpack", _zip({"../evil.png": b"x"}))
     assert st == 400 and "unsafe" in err["error"]
-    st, _, err = req(port, "POST", "/api/texpack?name=x.pbrpack&project=../../evil.treegen.json", data)
+    st, _, err = req(port, "POST", "/api/texpack?name=x.pbrpack&project=../../evil.askrgarden", data)
     assert st == 403
     assert not (work.parent / "textures").exists()

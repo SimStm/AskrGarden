@@ -9,7 +9,7 @@ same in each engine.
   in a real project, and HDRP is only compiled. See [Unity package](./unity-package).
 - **Unreal** (`engine/unreal/`): written from Unreal's documentation, **never run in Unreal**. See
   [Unreal Engine](./unreal).
-- **Godot** (`engine/godot/`): written from Godot's documentation, **never run in Godot**. See [Godot](./godot).
+- **Godot** (`engine/godot/`): checked in Godot 4.8 with Forward+. See [Godot](./godot).
 :::
 
 ## What the shaders do {#what}
@@ -87,4 +87,4 @@ Each material also has its own amplitudes and frequencies per layer: main sway 3
 | `unity-impostor-shader` | Unity URP / HDRP | in validation: compiled and rendered by automated runs |
 | `unity-wind-shader` | Unity URP / HDRP | in validation: wind motion not yet checked by eye |
 | `unreal-materials` | Unreal | in validation: written, never run |
-| `godot-shaders` | Godot 4 | in validation: written, never run |
+| `godot-shaders` | Godot 4 | checked in Godot 4.8, Forward+ |

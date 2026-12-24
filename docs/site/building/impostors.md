@@ -29,8 +29,19 @@ replace thousands of triangles. AskrGarden bakes an **octahedral** impostor as t
 
 ![Normal (RGB) atlas of the same bake](/images/export/Impostor_NormalDepth.png)
 
-The bake runs on the CPU, in AskrGarden's own renderer: no GPU and no extra program. It takes about 10 to 25 s for an
-8 × 8 grid at 256 px per view, and the same tree always gives the same atlas bytes.
+The graphics card draws the views: about a second for an 8 × 8 grid, plus a few seconds to open the card the first time. Without a
+compatible card the processor draws them, in about 10 to 25 s at 256 px per view ([Graphics card](#card)).
+
+## Graphics card {#card}
+
+Impostors are drawn by the graphics card by default; everything else runs on the processor. If the card is missing or stops, the
+processor draws that impostor, a window says why, and the option is turned off and saved. Turn it on again in **Preferences →
+General → Draw impostors with the graphics card**.
+
+![The window shown when there is no compatible graphics card](/images/editor/gpu-notice.png)
+
+- A few edge pixels change from one card to another. For the same files on every computer, set `TREEGEN_GPU=0`.
+- From source, the card needs `pip install -r requirements-gpu.txt`. The installers already carry it.
 
 ## Settings {#settings}
 
@@ -121,4 +132,3 @@ view.
 
 - An impostor does not sway: the wind should fade out before the switch to it.
 - The lighting in the preview is fitted to look like the mesh preview, without shadows, so it reads a little flatter.
-- The bake is CPU-only; a GPU path would be an optional extra.

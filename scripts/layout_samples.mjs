@@ -1,4 +1,4 @@
-// Tidy graph layout for every example (samples/*.treegen.json, samples/library/**/*.treegen.json).
+// Tidy graph layout for every example (samples/*.askrgarden, samples/library/**/*.askrgarden).
 //
 // Runs the editor's own layout (web/src/graphLayout.ts: ELK, same options as the "Organizar" / L command) over each
 // example graph, with node sizes estimated from the node catalog because there is no DOM here. The positions go to
@@ -32,15 +32,15 @@ const catalog = new Map(JSON.parse(run("-m", "treegen", "nodes", "--json")).node
 function examples() {
   const out = [];
   for (const f of fs.readdirSync(SAMPLES).sort()) {
-    if (!f.endsWith(".treegen.json") || f.startsWith("broadleaf_textured")) continue;
-    out.push([`preset:${f.replace(".treegen.json", "")}`, path.join(SAMPLES, f)]);
+    if (!f.endsWith(".askrgarden") || f.startsWith("broadleaf_textured")) continue;
+    out.push([`preset:${f.replace(".askrgarden", "")}`, path.join(SAMPLES, f)]);
   }
   const lib = path.join(SAMPLES, "library");
   for (const cat of fs.readdirSync(lib).sort()) {
     const dir = path.join(lib, cat);
     if (!fs.statSync(dir).isDirectory()) continue;
     for (const f of fs.readdirSync(dir).sort()) {
-      if (f.endsWith(".treegen.json")) out.push([`species:${f.replace(".treegen.json", "")}`, path.join(dir, f)]);
+      if (f.endsWith(".askrgarden")) out.push([`species:${f.replace(".askrgarden", "")}`, path.join(dir, f)]);
     }
   }
   return out.sort((a, b) => (a[0] < b[0] ? -1 : 1));
@@ -69,7 +69,7 @@ for (const [key, file] of examples()) {
 }
 
 // broadleaf_textured must share the broadleaf layout (same node ids)
-const textured = path.join(SAMPLES, "broadleaf_textured.treegen.json");
+const textured = path.join(SAMPLES, "broadleaf_textured.askrgarden");
 if (fs.existsSync(textured)) {
   const ids = JSON.parse(fs.readFileSync(textured, "utf-8")).graph.nodes.map((n) => n.id).sort().join();
   if (ids !== Object.keys(layouts["preset:broadleaf"]).sort().join()) problems.push("broadleaf_textured has other node ids than broadleaf");

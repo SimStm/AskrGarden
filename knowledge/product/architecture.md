@@ -15,7 +15,7 @@ document. The same graph gives the same tree, byte for byte, whatever front end 
 ## Layers
 
 ```
-            .treegen.json (graph + materials + export settings)
+            .askrgarden (graph + materials + export settings)
                               │
                      treegen.api  (headless, JSON in / JSON out)
           ┌──────────────┬────┴────────────┬────────────────────┐
@@ -80,5 +80,5 @@ treegen/
 
 ## Future surfaces (designed, not built)
 
-See `knowledge/roadmap/pending/` items `mcp-server`, `desktop-app`, `web-publication`. All three wrap
+The MCP server, the desktop program and a possible public web version all wrap
 `treegen.api`; none adds a code path of its own.

@@ -29,7 +29,7 @@ import numpy as np
 from . import imageio
 from .material import Material, TextureRef
 from .mesh import Mesh, concat
-from .textures import _channel, _decode_ref
+from .textures import _channel, decoded
 
 PAD = 4
 K_REPEATS = 2
@@ -89,7 +89,7 @@ def _load_images(mat: Material, warnings: list) -> dict:
         img = None
         try:
             if ref.data is not None or ref.abs_path.lower().endswith(".png"):
-                img = _decode_ref(ref)
+                img = decoded(ref)
         except Exception as e:  # unreadable PNG: the plain export reports it as well
             warnings.append({"node": None, "message": f"atlas: {ref.path}: {e}"})
             continue

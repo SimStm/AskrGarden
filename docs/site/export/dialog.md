@@ -43,7 +43,7 @@ Both are explained in [Single atlas and vegetation cards](./atlas-and-cards).
 
 ## Impostor {#impostor}
 
-**Include impostor** bakes the impostor (10 to 25 s) and exports it as the last LOD. It starts on when the Tree output
+**Include impostor** bakes the impostor (a few seconds with the graphics card, 10 to 25 s without) and exports it as the last LOD. It starts on when the Tree output
 node has **Export the impostor** on, or when it was on in your last export. CLI: `--impostor`. See
 [Impostors](../building/impostors#when).
 
@@ -59,9 +59,9 @@ Zips are deterministic: the same export gives the same zip bytes. The dialog rem
 ## The same export from the command line {#cli}
 
 ```powershell
-.\askrgarden-cli.cmd export my.treegen.json -f glb,fbx -o out\my                 # two formats, separate textures
-.\askrgarden-cli.cmd export my.treegen.json -f glb --atlas --impostor            # one atlas, plus the impostor
-.\askrgarden-cli.cmd export grass.treegen.json -f glb --cards 2 --cards-only     # crossed cards only
+.\askrgarden-cli.cmd export my.askrgarden -f glb,fbx -o out\my                 # two formats, separate textures
+.\askrgarden-cli.cmd export my.askrgarden -f glb --atlas --impostor            # one atlas, plus the impostor
+.\askrgarden-cli.cmd export grass.askrgarden -f glb --cards 2 --cards-only     # crossed cards only
 ```
 
 All options: [`export`](../reference/cli#export).

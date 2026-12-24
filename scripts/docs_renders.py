@@ -32,7 +32,7 @@ GAP = 6
 
 
 def load(name: str) -> dict:
-    return json.loads((SAMPLES / f"{name}.treegen.json").read_text(encoding="utf-8"))
+    return json.loads((SAMPLES / f"{name}.askrgarden").read_text(encoding="utf-8"))
 
 
 def node(doc: dict, node_id: str) -> dict:
@@ -128,6 +128,21 @@ def lods_strip() -> np.ndarray:
     return strip([meshes_of(doc, i) for i in range(n)])
 
 
+def ages_strip(name: str = "broadleaf", after: str = "radius") -> np.ndarray:
+    """One tree at four ages, through an Age node put after ``after``."""
+    sets = []
+    for age in (0.2, 0.4, 0.7, 1.0):
+        doc = load(name)
+        g = doc["graph"]
+        for e in g["edges"]:
+            if e["from"] == f"{after}.skeleton":
+                e["from"] = "age.skeleton"
+        g["nodes"].append({"id": "age", "type": "age", "params": {"age": age}})
+        g["edges"].append({"from": f"{after}.skeleton", "to": "age.skeleton"})
+        sets.append(meshes_of(doc))
+    return strip(sets, size=360)
+
+
 def presets_strip() -> np.ndarray:
     return strip([meshes_of(load(n)) for n in ("broadleaf", "conifer", "birch", "bush", "colonized")], size=300,
                  own_frame=True)
@@ -166,6 +181,7 @@ STRIPS = {
                    "profile": [[0, 0.5], [0.3, 1.0], [0.6, 0.35], [1, 0.8]]}}]),
     "radius-exponent": lambda: variants("broadleaf", [{"radius": {"exponent": e}} for e in (2.0, 2.3, 3.0)],
                                         view=SIDE),
+    "age": ages_strip,
     "lods": lods_strip,
     "presets": presets_strip,
     "textured": lambda: strip([meshes_of(load("broadleaf")), meshes_of(load("broadleaf_textured"))], size=420),

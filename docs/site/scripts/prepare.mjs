@@ -4,7 +4,7 @@ import path from 'node:path';
 // Preserve the paths used by the Python reference generators and the locale parity check.
 const base = '/askrgarden/docs/';
 const output = 'src/content/docs';
-const sections = ['guide', 'building', 'export', 'engines', 'mcp', 'reference'];
+const sections = ['guide', 'building', 'export', 'engines', 'tutorials', 'mcp', 'reference'];
 for (const locale of ['', 'pt-BR']) {
   const prefix = locale ? 'pt-br/' : '';
   const files = ['index.md', 'desktop.md', 'limitations.md'];

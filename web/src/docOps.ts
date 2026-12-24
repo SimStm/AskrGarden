@@ -115,7 +115,8 @@ export function removeEdges(doc: TreeDoc, ids: string[]): TreeDoc {
 /** The part of the document that changes the tree (editor layout excluded): a rebuild key. */
 export function buildKey(doc: TreeDoc): string {
   const { editor: _editor, ...rest } = doc;
-  return JSON.stringify(rest);
+  // how the tree answers the wind changes the motion, not the mesh
+  return JSON.stringify(rest, (k, v) => (/^wind_(?!data$)/.test(k) ? undefined : v));
 }
 
 // ---- clipboard: copy, paste, duplicate ----------------------------------------------------------------------------------

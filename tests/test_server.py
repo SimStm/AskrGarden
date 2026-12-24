@@ -55,8 +55,8 @@ def test_nodes_and_presets(srv):
 def test_open_build_and_fetch_glb(srv):
     port, _ = srv
     st, listing = call(port, "GET", "/api/projects")
-    assert "samples/broadleaf_textured.treegen.json" in listing["projects"]
-    st, opened = call(port, "GET", "/api/project?path=samples/broadleaf_textured.treegen.json")
+    assert "samples/broadleaf_textured.askrgarden" in listing["projects"]
+    st, opened = call(port, "GET", "/api/project?path=samples/broadleaf_textured.askrgarden")
     assert st == 200 and opened["doc"]["name"] == "Broadleaf textured"
     st, info = call(port, "POST", "/api/build", {"doc": opened["doc"], "path": opened["path"], "lod": 0})
     assert st == 200 and info["ok"], info
@@ -88,9 +88,9 @@ def test_a_node_not_yet_wired_does_not_block_the_build(srv):
 def test_save_reopen_round_trip_and_export(srv):
     port, work = srv
     _, new = call(port, "POST", "/api/new", {"preset": "broadleaf", "name": "Saved"})
-    st, res = call(port, "POST", "/api/project", {"path": "projects/saved.treegen.json", "doc": new["doc"]})
+    st, res = call(port, "POST", "/api/project", {"path": "projects/saved.askrgarden", "doc": new["doc"]})
     assert st == 200 and res["saved"]
-    _, back = call(port, "GET", "/api/project?path=projects/saved.treegen.json")
+    _, back = call(port, "GET", "/api/project?path=projects/saved.askrgarden")
     assert back["doc"] == new["doc"]
     st, ex = call(port, "POST", "/api/export", {"doc": back["doc"], "path": back["path"], "formats": ["glb"]})
     assert st == 200 and any(f.endswith(".glb") for f in ex["files"])
@@ -104,7 +104,7 @@ def test_paths_are_confined_to_the_working_folder(srv):
     st, _ = call(port, "GET", "/api/file?path=../secret.txt")
     assert st == 403
     _, new = call(port, "POST", "/api/new", {})
-    st, _ = call(port, "POST", "/api/project", {"path": "../escape.treegen.json", "doc": new["doc"]})
+    st, _ = call(port, "POST", "/api/project", {"path": "../escape.askrgarden", "doc": new["doc"]})
     assert st == 403
 
 
@@ -114,15 +114,15 @@ def test_save_as_into_another_folder_rewrites_relative_paths(srv):
     doc = new["doc"]
     mat = {"id": "m", "type": "pbr_material", "params": {"base_color": {"path": "textures/bark.png"}}}
     doc["graph"]["nodes"].append(mat)
-    st, res = call(port, "POST", "/api/project", {"path": "a/one.treegen.json", "doc": doc, "from": None})
+    st, res = call(port, "POST", "/api/project", {"path": "a/one.askrgarden", "doc": doc, "from": None})
     assert st == 200 and res["rewritten"] == 1
     saved = next(n for n in res["doc"]["graph"]["nodes"] if n["id"] == "m")
     assert saved["params"]["base_color"]["path"] == "../textures/bark.png"
     # same folder: untouched, and no document is sent back
-    st, res = call(port, "POST", "/api/project", {"path": "a/two.treegen.json", "doc": res["doc"], "from": "a/one.treegen.json"})
+    st, res = call(port, "POST", "/api/project", {"path": "a/two.askrgarden", "doc": res["doc"], "from": "a/one.askrgarden"})
     assert st == 200 and res["rewritten"] == 0 and "doc" not in res
     # without "from" (older clients, the CLI) nothing is rewritten
-    st, res = call(port, "POST", "/api/project", {"path": "b/c/three.treegen.json", "doc": doc})
+    st, res = call(port, "POST", "/api/project", {"path": "b/c/three.askrgarden", "doc": doc})
     assert st == 200 and res["rewritten"] == 0
 
 
@@ -134,7 +134,7 @@ def test_non_local_host_is_refused(srv):
 
 def test_import_manifest_and_files_listing(srv):
     port, _ = srv
-    proj = "samples/broadleaf_textured.treegen.json"
+    proj = "samples/broadleaf_textured.askrgarden"
     st, info = call(port, "POST", "/api/import", {"path": "textures/bark/bark_ropes_manifest.json", "project": proj})
     assert st == 200 and info["kind"] == "manifest" and "normal" in info["slots"]
     st, files = call(port, "GET", "/api/files?ext=.png&project=" + proj)
@@ -145,7 +145,7 @@ def test_import_manifest_and_files_listing(srv):
 
 def test_impostor_preview_route(srv):
     port, _ = srv
-    st, opened = call(port, "GET", "/api/project?path=samples/broadleaf_textured.treegen.json")
+    st, opened = call(port, "GET", "/api/project?path=samples/broadleaf_textured.askrgarden")
     doc = opened["doc"]
     out = next(n for n in doc["graph"]["nodes"] if n["type"] == "tree_output")
     out.setdefault("params", {})["impostor"] = {"enabled": False, "frame_px": 64}  # the preview bakes even when off
@@ -161,7 +161,7 @@ def test_impostor_preview_route(srv):
 
 # ---- gallery, thumbnails, uploads, file operations, downloads ------------------------------------------------------
 
-PROJ = "samples/broadleaf_textured.treegen.json"
+PROJ = "samples/broadleaf_textured.askrgarden"
 
 
 def req(port, method, path, data=None, body=None, host="127.0.0.1"):
@@ -191,46 +191,69 @@ def test_presets_report_categories(srv):
 def test_gallery_lists_projects_folders_and_broken_files(srv):
     port, work = srv
     (work / "gallery" / "bad").mkdir(parents=True)
-    (work / "gallery" / "bad" / "broken.treegen.json").write_text("{not json", encoding="utf-8")
+    (work / "gallery" / "bad" / "broken.askrgarden").write_text("{not json", encoding="utf-8")
     (work / "out" / "hidden").mkdir(parents=True)
-    (work / "out" / "hidden" / "x.treegen.json").write_text("{}", encoding="utf-8")
+    (work / "out" / "hidden" / "x.askrgarden").write_text("{}", encoding="utf-8")
     st, res = call(port, "POST", "/api/fs", {"op": "mkdir", "path": "gallery/empty"})
     assert st == 200 and res == {"ok": True, "path": "gallery/empty", "created": True}
     st, g = call(port, "GET", "/api/gallery")
     assert st == 200 and g["root"] == work.resolve().as_posix() and g["examples"] == []
     cards = {p["path"]: p for p in g["projects"]}
     card = cards[PROJ]
-    assert card["name"] == "Broadleaf textured" and card["file"] == "broadleaf_textured.treegen.json"
+    assert card["name"] == "Broadleaf textured" and card["file"] == "broadleaf_textured.askrgarden"
     assert card["folder"] == "samples" and card["nodes"] > 3 and card["bytes"] > 1000
     assert isinstance(card["modified"], float) and isinstance(card["species"], str) and "error" not in card
-    broken = cards["gallery/bad/broken.treegen.json"]
+    broken = cards["gallery/bad/broken.askrgarden"]
     assert broken["error"] and broken["folder"] == "gallery/bad"
     assert not any(p.startswith("out/") for p in cards)
     assert {"samples", "gallery", "gallery/bad", "gallery/empty"} <= set(g["folders"])
     assert "samples/textures" not in g["folders"] and g["folders"] == sorted(g["folders"])
 
 
-def test_thumbnail_is_kept_in_the_library_thumbnails_folder_and_presets_use_the_disk_cache(srv):
+def wait_picture(path):
+    """The picture the server adds to a project file a moment after a save."""
+    path = Path(path)
+    for _ in range(300):
+        png = project.picture(path, project.load(path))
+        if png:
+            return png
+        time.sleep(0.1)
+    raise AssertionError(f"no picture in {path}")
+
+
+def test_thumbnail_is_kept_in_the_project_and_presets_use_the_disk_cache(srv):
     port, work = srv
     url = f"/api/thumb?path={PROJ}&size=128"
+    file = work / PROJ
+    before = file.stat().st_mtime_ns
+    doc = project.load(file)
     st, h, png = req(port, "GET", url)
     assert st == 200 and h["content-type"] == "image/png" and h["cache-control"] == "private, max-age=3600"
     assert png_size(png) == (256, 256, 6)  # RGBA; a saved tree keeps one 256 px picture
-    side = work / "thumbnails" / "samples" / "broadleaf_textured.png"
-    assert side.read_bytes() == png
-    marker = png + b"kept"  # a marked copy proves the second answer is the kept file, not a new render
-    side.write_bytes(marker)
+    assert project.picture(file, doc) == png and project.load(file) == {**doc, "generator": project.load(file)["generator"]}
+    assert file.stat().st_mtime_ns == before  # the tree did not change
+    marker = png + b"kept"  # a marked copy proves the second answer is the kept picture, not a new render
+    project.save(doc, file, marker)
     st, h, again = req(port, "GET", url)
     assert st == 200 and again == marker
-    os.utime(side, (1, 1))  # older than the project: rendered again
+    st, opened = call(port, "GET", f"/api/project?path={PROJ}")
+    assert "preview" not in opened["doc"]
+    changed = {**doc, "seed": doc["seed"] + 1}
+    project.save(changed, file)  # another tree: the old picture stays in the file, but it is not served
+    assert project.picture(file) == marker and project.picture(file, changed) is None
     st, h, fresh = req(port, "GET", url)
-    assert st == 200 and fresh == png and side.read_bytes() == png
+    assert st == 200 and fresh not in (marker, png) and project.picture(file, changed) == fresh
+    project.save(doc, file)
+    shipped = next((work / "samples" / "pictures").glob("conifer-*.png"))
+    st, h, ready = req(port, "GET", "/api/thumb?preset=conifer&size=64")
+    assert st == 200 and ready == shipped.read_bytes()
+    shipped.unlink()  # a preset without its picture is drawn once
     st, h, p64 = req(port, "GET", "/api/thumb?preset=conifer&size=64")
     assert st == 200 and png_size(p64)[:2] == (64, 64)
     assert list((work / ".cache" / "thumbs").glob("*.png"))
     st, h, _ = req(port, "GET", "/api/thumb?preset=nope")
     assert st == 404
-    st, h, _ = req(port, "GET", "/api/thumb?path=../outside.treegen.json")
+    st, h, _ = req(port, "GET", "/api/thumb?path=../outside.askrgarden")
     assert st == 403
 
 
@@ -247,8 +270,8 @@ def test_thumbnail_time_budget(srv):
 def test_thumbnail_of_a_broken_project_is_a_blank_png_with_the_error(srv):
     port, work = srv
     (work / "thumbbad").mkdir(exist_ok=True)
-    (work / "thumbbad" / "b.treegen.json").write_text('{"format": "nope"}', encoding="utf-8")
-    st, h, png = req(port, "GET", "/api/thumb?path=thumbbad/b.treegen.json")
+    (work / "thumbbad" / "b.askrgarden").write_text('{"format": "nope"}', encoding="utf-8")
+    st, h, png = req(port, "GET", "/api/thumb?path=thumbbad/b.askrgarden")
     assert st == 200 and png_size(png)[:2] == (1, 1) and h["x-treegen-error"]
     h["x-treegen-error"].encode("ascii")
 
@@ -275,7 +298,7 @@ def test_upload_texture_mesh_and_manifest(srv):
     assert st == 400
     st, _, err = req(port, "POST", "/api/upload?name=x.png&kind=mesh", png)
     assert st == 400
-    st, _, err = req(port, "POST", "/api/upload?name=x.png&project=../../evil.treegen.json&kind=texture", png)
+    st, _, err = req(port, "POST", "/api/upload?name=x.png&project=../../evil.askrgarden&kind=texture", png)
     assert st == 403
     assert not (work.parent / "textures" / "x.png").exists()
     long = "a" * 150 + ".png"
@@ -289,7 +312,7 @@ def test_file_route_resolves_against_the_project_folder(srv):
     assert st == 200 and png[:4] == b"\x89PNG"
     st, _ = call(port, "GET", f"/api/file?path=../../../secret.txt&project={PROJ}")
     assert st == 403
-    st, _ = call(port, "GET", "/api/file?path=x.png&project=../../p.treegen.json")
+    st, _ = call(port, "GET", "/api/file?path=x.png&project=../../p.askrgarden")
     assert st == 403
 
 
@@ -306,57 +329,57 @@ def _texture_paths(doc):
 
 def test_fs_move_duplicate_rename_rewrite_texture_paths(srv):
     port, work = srv
-    st, res = call(port, "POST", "/api/fs", {"op": "duplicate", "path": PROJ, "to": "fs/dup/tree.treegen.json"})
-    assert st == 200 and res["ok"] and res["path"] == "fs/dup/tree.treegen.json" and res["rewritten_paths"] > 0
+    st, res = call(port, "POST", "/api/fs", {"op": "duplicate", "path": PROJ, "to": "fs/dup/tree.askrgarden"})
+    assert st == 200 and res["ok"] and res["path"] == "fs/dup/tree.askrgarden" and res["rewritten_paths"] > 0
     assert (work / PROJ).is_file()
-    _, opened = call(port, "GET", "/api/project?path=fs/dup/tree.treegen.json")
+    _, opened = call(port, "GET", "/api/project?path=fs/dup/tree.askrgarden")
     paths = _texture_paths(opened["doc"])
     assert paths and all(p.startswith("../../samples/textures/") for p in paths)
     st, info = call(port, "POST", "/api/build", {"doc": opened["doc"], "path": opened["path"], "lod": 2})
     assert info["ok"] and not [w for w in info["warnings"] if "not found" in w["message"]]
-    st, res = call(port, "POST", "/api/fs", {"op": "move", "path": "fs/dup/tree.treegen.json",
-                                             "to": "fs/moved/deeper/tree2.treegen.json"})
-    assert st == 200 and res["path"] == "fs/moved/deeper/tree2.treegen.json"
-    assert not (work / "fs/dup/tree.treegen.json").exists()
-    _, opened = call(port, "GET", "/api/project?path=fs/moved/deeper/tree2.treegen.json")
+    st, res = call(port, "POST", "/api/fs", {"op": "move", "path": "fs/dup/tree.askrgarden",
+                                             "to": "fs/moved/deeper/tree2.askrgarden"})
+    assert st == 200 and res["path"] == "fs/moved/deeper/tree2.askrgarden"
+    assert not (work / "fs/dup/tree.askrgarden").exists()
+    _, opened = call(port, "GET", "/api/project?path=fs/moved/deeper/tree2.askrgarden")
     assert all(p.startswith("../../../samples/textures/") for p in _texture_paths(opened["doc"]))
-    before = (work / "fs/moved/deeper/tree2.treegen.json").read_bytes()
-    st, res = call(port, "POST", "/api/fs", {"op": "rename", "path": "fs/moved/deeper/tree2.treegen.json",
-                                             "to": "fs/moved/deeper/tree3.treegen.json"})
+    before = (work / "fs/moved/deeper/tree2.askrgarden").read_bytes()
+    st, res = call(port, "POST", "/api/fs", {"op": "rename", "path": "fs/moved/deeper/tree2.askrgarden",
+                                             "to": "fs/moved/deeper/tree3.askrgarden"})
     assert st == 200 and res["rewritten_paths"] == 0
-    assert (work / "fs/moved/deeper/tree3.treegen.json").read_bytes() == before
+    assert (work / "fs/moved/deeper/tree3.askrgarden").read_bytes() == before
     # back next to the textures: paths return to their original form
-    st, res = call(port, "POST", "/api/fs", {"op": "move", "path": "fs/moved/deeper/tree3.treegen.json",
-                                             "to": "samples/back.treegen.json"})
-    _, opened = call(port, "GET", "/api/project?path=samples/back.treegen.json")
+    st, res = call(port, "POST", "/api/fs", {"op": "move", "path": "fs/moved/deeper/tree3.askrgarden",
+                                             "to": "samples/back.askrgarden"})
+    _, opened = call(port, "GET", "/api/project?path=samples/back.askrgarden")
     _, orig = call(port, "GET", f"/api/project?path={PROJ}")
     assert _texture_paths(opened["doc"]) == _texture_paths(orig["doc"])
 
 
 def test_fs_refusals_and_trash(srv):
     port, work = srv
-    call(port, "POST", "/api/fs", {"op": "duplicate", "path": PROJ, "to": "fs2/a.treegen.json"})
-    st, _ = call(port, "POST", "/api/fs", {"op": "duplicate", "path": PROJ, "to": "fs2/a.treegen.json"})
+    call(port, "POST", "/api/fs", {"op": "duplicate", "path": PROJ, "to": "fs2/a.askrgarden"})
+    st, _ = call(port, "POST", "/api/fs", {"op": "duplicate", "path": PROJ, "to": "fs2/a.askrgarden"})
     assert st == 409
-    st, _ = call(port, "POST", "/api/fs", {"op": "move", "path": "fs2/a.treegen.json", "to": "fs2/a.txt"})
+    st, _ = call(port, "POST", "/api/fs", {"op": "move", "path": "fs2/a.askrgarden", "to": "fs2/a.txt"})
     assert st == 400
     st, _ = call(port, "POST", "/api/fs", {"op": "delete", "path": "samples/textures/bark/bark_ropes_manifest.json"})
     assert st == 400
-    st, _ = call(port, "POST", "/api/fs", {"op": "move", "path": "fs2/a.treegen.json", "to": "../a.treegen.json"})
+    st, _ = call(port, "POST", "/api/fs", {"op": "move", "path": "fs2/a.askrgarden", "to": "../a.askrgarden"})
     assert st == 403
-    st, _ = call(port, "POST", "/api/fs", {"op": "delete", "path": "../../x.treegen.json"})
+    st, _ = call(port, "POST", "/api/fs", {"op": "delete", "path": "../../x.askrgarden"})
     assert st == 403
     st, _ = call(port, "POST", "/api/fs", {"op": "mkdir", "path": "../outside"})
     assert st == 403
     for bad in (".hidden", "fs2/node_modules", "fs2/.git/x"):
         st, _ = call(port, "POST", "/api/fs", {"op": "mkdir", "path": bad})
         assert st == 400, bad
-    st, _ = call(port, "POST", "/api/fs", {"op": "chmod", "path": "fs2/a.treegen.json"})
+    st, _ = call(port, "POST", "/api/fs", {"op": "chmod", "path": "fs2/a.askrgarden"})
     assert st == 400
-    st, res = call(port, "POST", "/api/fs", {"op": "delete", "path": "fs2/a.treegen.json"})
+    st, res = call(port, "POST", "/api/fs", {"op": "delete", "path": "fs2/a.askrgarden"})
     assert st == 200 and res["ok"] and res["trashed"].startswith(".trash/") and res["path"] == res["trashed"]
-    assert res["trashed"].endswith("_a.treegen.json")
-    assert not (work / "fs2/a.treegen.json").exists() and (work / res["trashed"]).is_file()
+    assert res["trashed"].endswith("_a.askrgarden")
+    assert not (work / "fs2/a.askrgarden").exists() and (work / res["trashed"]).is_file()
 
 
 def test_export_download_single_file_and_deterministic_zip(srv):
@@ -455,11 +478,11 @@ def lib_srv(tmp_path_factory):
     s.server_close()
 
 
-def test_saving_an_example_into_the_library_copies_its_textures_and_keeps_a_thumbnail(lib_srv):
+def test_saving_an_example_into_the_library_copies_its_textures_and_keeps_a_picture(lib_srv):
     port, app, lib = lib_srv
     st, opened = call(port, "GET", f"/api/project?path={PROJ}")
     assert st == 200 and opened["example"] is True
-    dest = (lib / "oaks" / "mine.treegen.json").as_posix()
+    dest = (lib / "oaks" / "mine.askrgarden").as_posix()
     st, res = call(port, "POST", "/api/project", {"path": dest, "doc": opened["doc"], "from": opened["path"]})
     assert st == 200 and res["path"] == dest and res["copied"], res
     for rel in res["copied"]:
@@ -474,31 +497,26 @@ def test_saving_an_example_into_the_library_copies_its_textures_and_keeps_a_thum
     # saving again in place copies nothing more
     st, res2 = call(port, "POST", "/api/project", {"path": dest, "doc": back["doc"], "from": dest})
     assert st == 200 and res2["copied"] == [] and "doc" not in res2
-    # the thumbnail is written to <library>/thumbnails/ a moment after the save
-    side = lib / "thumbnails" / "oaks" / "mine.png"
-    for _ in range(100):
-        if side.is_file():
-            break
-        time.sleep(0.1)
-    assert side.is_file() and side.read_bytes().startswith(b"\x89PNG")
+    png = wait_picture(dest)
+    assert not (lib / "thumbnails").exists()
     st, g = call(port, "GET", "/api/gallery")
     assert st == 200 and g["root"] == lib.resolve().as_posix()
     assert [(c["path"], c["folder"]) for c in g["projects"]] == [(dest, "oaks")] and g["folders"] == ["oaks"]
     assert any(c["path"] == PROJ and c["example"] for c in g["examples"])
-    # export goes to the library by default; a duplicate carries the thumbnail, a delete removes it
+    # export goes to the library by default; a duplicate carries the picture
     st, ex = call(port, "POST", "/api/export", {"doc": back["doc"], "path": dest, "formats": ["glb"], "delivery": "folder"})
     assert st == 200 and ex["out_dir"].startswith(lib.resolve().as_posix() + "/exports/")
-    copy = (lib / "oaks" / "copy.treegen.json").as_posix()
+    copy = (lib / "oaks" / "copy.askrgarden").as_posix()
     st, _ = call(port, "POST", "/api/fs", {"op": "duplicate", "path": dest, "to": copy})
-    assert st == 200 and (lib / "thumbnails" / "oaks" / "copy.png").is_file()
+    assert st == 200 and project.picture(copy, project.load(copy)) == png
     st, res = call(port, "POST", "/api/fs", {"op": "delete", "path": copy})
-    assert st == 200 and not (lib / "thumbnails" / "oaks" / "copy.png").exists() and (lib / ".trash").is_dir()
+    assert st == 200 and (lib / ".trash").is_dir()
 
 
 def test_library_layout_gallery_skips_support_folders_and_thumbnails_migrate(lib_srv):
     port, app, lib = lib_srv
     st, doc = call(port, "GET", f"/api/project?path={PROJ}")
-    dest = (lib / "trees" / "conifer" / "pine.treegen.json").as_posix()
+    dest = (lib / "trees" / "conifer" / "pine.askrgarden").as_posix()
     st, res = call(port, "POST", "/api/project", {"path": dest, "doc": doc["doc"], "from": doc["path"]})
     assert st == 200, res
     st, ly = call(port, "GET", "/api/library")
@@ -509,41 +527,53 @@ def test_library_layout_gallery_skips_support_folders_and_thumbnails_migrate(lib
     # support folders and dot folders hold no trees; a tree in some other folder is still listed
     for rel in ("textures/x", "exports/x", "layouts", "thumbnails/y", ".cache/z"):
         (lib / rel).mkdir(parents=True, exist_ok=True)
-        (lib / rel / "hidden.treegen.json").write_text("{}", encoding="utf-8")
-    (lib / "loose.treegen.json").write_text("{}", encoding="utf-8")
+        (lib / rel / "hidden.askrgarden").write_text("{}", encoding="utf-8")
+    (lib / "loose.askrgarden").write_text("{}", encoding="utf-8")
     st, g = call(port, "GET", "/api/gallery")
     paths = {c["path"] for c in g["projects"]}
-    assert dest in paths and (lib / "loose.treegen.json").resolve().as_posix() in paths
+    assert dest in paths and (lib / "loose.askrgarden").resolve().as_posix() in paths
     assert not [p for p in paths if "hidden" in p]
     assert {"trees", "trees/conifer"} <= set(g["folders"])
-    # an old sidecar inside the library is used and moved to thumbnails/ on first read
-    old = lib / "trees" / "conifer" / "pine.treegen.png"
-    new = lib / "thumbnails" / "trees" / "conifer" / "pine.png"
-    for _ in range(100):
-        if new.is_file():
-            break
-        time.sleep(0.1)
-    assert new.is_file()
-    new.replace(old)
-    os.utime(old, None)
-    st, h, png = req(port, "GET", f"/api/thumb?path={dest}")
-    assert st == 200 and png[1:4] == b"PNG"
-    assert new.is_file() and not old.exists()
-    # move carries the thumbnail along, into the same relative place
-    moved = (lib / "trees" / "palm" / "pine.treegen.json").as_posix()
+    # a thumbnail kept by an older version moves into the project on first read, and its file goes away
+    png = wait_picture(dest)
+    old = lib / "thumbnails" / "trees" / "conifer" / "pine.png"
+    for kept in (old, lib / "trees" / "conifer" / "pine.treegen.png"):
+        doc_now = project.load(dest)
+        Path(dest).write_text(project.dumps(doc_now), encoding="utf-8")
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(png + b"old")
+        st, h, got = req(port, "GET", f"/api/thumb?path={dest}")
+        assert st == 200 and got == png + b"old" and not kept.exists()
+        assert project.picture(dest, doc_now) == got
+    # a move to another folder rewrites the texture paths and keeps the picture
+    moved = (lib / "trees" / "palms" / "tall" / "pine.askrgarden").as_posix()
     st, _ = call(port, "POST", "/api/fs", {"op": "move", "path": dest, "to": moved})
-    assert st == 200
-    assert (lib / "thumbnails" / "trees" / "palm" / "pine.png").is_file() and not new.exists()
-    # a tree saved outside the library keeps a sidecar beside it
-    outside = app.parent / "elsewhere" / "far.treegen.json"
+    assert st == 200 and project.picture(moved, project.load(moved)) == png + b"old"
+    # a tree saved outside the library is one file too
+    outside = app.parent / "elsewhere" / "far.askrgarden"
     st, res = call(port, "POST", "/api/project", {"path": outside.as_posix(), "doc": doc["doc"], "from": doc["path"]})
     assert st == 200
-    side = outside.with_name("far.treegen.png")
-    for _ in range(100):
-        if side.is_file():
-            break
-        time.sleep(0.1)
-    assert side.is_file() and not (lib / "thumbnails" / "far.png").exists()
+    wait_picture(outside)
+    assert not outside.with_name("far.treegen.png").exists()
+
+
+def test_a_late_picture_never_undoes_a_newer_save(tmp_path):
+    from treegen import api
+
+    file = tmp_path / "t.askrgarden"
+    first = api.new_project("bush")
+    project.save(first, file, b"\x89PNG first")
+    newer = {**first, "seed": first["seed"] + 1}
+    project.save(newer, file)
+    text = file.read_text(encoding="utf-8")
+    assert project.set_picture(file, first, b"\x89PNG late") is False and file.read_text(encoding="utf-8") == text
+    assert project.set_picture(file, newer, b"\x89PNG new") and project.picture(file, newer) == b"\x89PNG new"
+    assert project.load(file)["seed"] == newer["seed"] and list(tmp_path.iterdir()) == [file]
+    head = file.read_text(encoding="utf-8")[:200]
+    assert '"preview"' in head  # near the start: a file manager reads only the beginning
+    moved = json.loads(file.read_text(encoding="utf-8"))
+    moved["editor"] = {"viewport": {"x": 5}}
+    assert project.picture(file, project.loads(json.dumps(moved)))  # moving nodes around keeps the picture
 
 
 def test_texture_picker_groups_and_adopt_for_a_tree_outside_the_app_folder(lib_srv):
@@ -552,7 +582,7 @@ def test_texture_picker_groups_and_adopt_for_a_tree_outside_the_app_folder(lib_s
     png = (app / "samples/textures/leaves/leaf_atlas_BaseColor.png").read_bytes()
     (lib / "textures" / "shared").mkdir(parents=True, exist_ok=True)
     (lib / "textures" / "shared" / "moss.png").write_bytes(png)
-    proj = (lib / "trees" / "oak" / "mine.treegen.json").as_posix()
+    proj = (lib / "trees" / "oak" / "mine.askrgarden").as_posix()
     st, res = call(port, "POST", "/api/project", {"path": proj, "doc": doc["doc"], "from": doc["path"]})
     assert st == 200
     st, f = call(port, "GET", "/api/files?ext=.png&project=" + proj)
@@ -585,11 +615,11 @@ def test_browse_settings_and_what_the_server_refuses(lib_srv):
     st, b = call(port, "GET", "/api/browse")
     assert st == 200 and b["dir"] == lib.resolve().as_posix() and b["places"][0]["id"] == "library"
     (lib / "sub").mkdir(exist_ok=True)
-    (lib / "sub" / "a.treegen.json").write_text("{}", encoding="utf-8")
+    (lib / "sub" / "a.askrgarden").write_text("{}", encoding="utf-8")
     (lib / "sub" / "notes.txt").write_text("x", encoding="utf-8")
     from urllib.parse import quote
-    st, b = call(port, "GET", "/api/browse?ext=.treegen.json&dir=" + quote((lib / "sub").as_posix()))
-    assert st == 200 and [f["name"] for f in b["files"]] == ["a.treegen.json"] and b["parent"] == lib.resolve().as_posix()
+    st, b = call(port, "GET", "/api/browse?ext=.askrgarden&dir=" + quote((lib / "sub").as_posix()))
+    assert st == 200 and [f["name"] for f in b["files"]] == ["a.askrgarden"] and b["parent"] == lib.resolve().as_posix()
     st, b = call(port, "GET", "/api/browse?dir=" + quote((lib / "nope" / "deeper").as_posix()))
     assert st == 200 and b["dir"] == lib.resolve().as_posix() and b["missing"]
     st, _ = call(port, "GET", "/api/browse?dir=relative/path")
@@ -757,9 +787,9 @@ def test_speedtree_import_project_browse_and_broken_file(srv):
     spm.write_bytes(gzip.compress(SPEEDTREE_SPM.encode("utf-8")))
     st, body = call(port, "GET", "/api/project?path=" + quote(spm.as_posix()))
     assert st == 200, body
-    assert body["path"] == "Imported/simple/simple.treegen.json" and body["example"] is False
+    assert body["path"] == "Imported/simple/simple.askrgarden" and body["example"] is False
     stage = work / "Imported" / "simple"
-    assert (stage / "simple.treegen.json").is_file() and project.load(stage / "simple.treegen.json")["format"] == "treegen"
+    assert (stage / "simple.askrgarden").is_file() and project.load(stage / "simple.askrgarden")["format"] == "treegen"
     assert body["imported"]["kind"] == "speedtree" and body["imported"]["source"] == "simple.spm"
     report = body["imported"]["report"]
     assert report["format"] == "speedtree" and report["generators"]
@@ -786,19 +816,19 @@ def test_speedtree_import_stages_textures_with_the_project(srv):
     spm.write_bytes(gzip.compress(SPEEDTREE_TEXTURED_SPM.encode("utf-8")))
     st, body = call(port, "GET", "/api/project?path=" + quote(spm.as_posix()))
     assert st == 200, body
-    assert body["path"] == "Imported/leafy/leafy.treegen.json"
+    assert body["path"] == "Imported/leafy/leafy.askrgarden"
     stage = work / "Imported" / "leafy"
-    assert (stage / "leafy.treegen.json").is_file()
+    assert (stage / "leafy.askrgarden").is_file()
     copied = sorted((stage / "leafy_textures").rglob("*.png"))
     assert copied and copied[0].name == "bark.png" and copied[0].read_bytes() == server.EMPTY_PNG
-    doc = project.load(stage / "leafy.treegen.json")
+    doc = project.load(stage / "leafy.askrgarden")
     assert doc["name"] == body["doc"]["name"] and len(doc["graph"]["nodes"]) == len(body["doc"]["graph"]["nodes"])
     mat = next(n for n in doc["graph"]["nodes"] if n["type"] == "pbr_material")
     rel = mat["params"]["base_color"]["path"]
     assert not os.path.isabs(rel) and (stage / rel).is_file()
     # opening the same file again replaces the staged folder, keeping the same path
     st, again = call(port, "GET", "/api/project?path=" + quote(spm.as_posix()))
-    assert st == 200 and again["path"] == body["path"] and (stage / "leafy.treegen.json").is_file()
+    assert st == 200 and again["path"] == body["path"] and (stage / "leafy.askrgarden").is_file()
 
 
 def test_speedtree_import_reports_an_unwritable_library(tmp_path):
@@ -820,13 +850,13 @@ def test_pick_route_uses_the_native_dialog(srv, monkeypatch):
 
     def fake_pick(mode, title="", dir=None, name=None, ext=""):
         calls.append({"mode": mode, "title": title, "dir": dir, "name": name, "ext": ext})
-        return "C:/trees/oak.treegen.json"
+        return "C:/trees/oak.askrgarden"
 
     monkeypatch.setattr(nativepick, "pick", fake_pick)
     st, res = call(port, "POST", "/api/pick", {"mode": "open", "title": "Open tree", "dir": "C:/trees",
-                                               "ext": ".treegen.json"})
-    assert st == 200 and res == {"path": "C:/trees/oak.treegen.json"}
-    assert calls == [{"mode": "open", "title": "Open tree", "dir": "C:/trees", "name": None, "ext": ".treegen.json"}]
+                                               "ext": ".askrgarden"})
+    assert st == 200 and res == {"path": "C:/trees/oak.askrgarden"}
+    assert calls == [{"mode": "open", "title": "Open tree", "dir": "C:/trees", "name": None, "ext": ".askrgarden"}]
     monkeypatch.setattr(nativepick, "pick", lambda *a, **k: None)
     st, res = call(port, "POST", "/api/pick", {"mode": "folder", "title": "Choose"})
     assert st == 200 and res == {"path": None}
@@ -863,18 +893,18 @@ def test_export_spm_folder_and_download_for_a_preset(srv):
     doc = new["doc"]
     st, ex = call(port, "POST", "/api/export", {"doc": doc, "formats": ["spm"], "out_dir": "out/spm_only"})
     assert st == 200 and ex["delivery"] == "folder" and ex["out_dir"] == "out/spm_only"
-    assert ex["files"] == ["out/spm_only/spm_export.spm"]
+    assert ex["files"] == ["out/spm_only/spm_export.spm", "out/spm_only/spm_export_leaves.obj"]
     spm_file = work / ex["files"][0]
     assert spm_file.is_file() and ex["spm"]["mode"] == "new"
     assert speedtree.load(spm_file).root_name == "Tree"
-    assert any("experimental" in w["message"] for w in ex["warnings"])
+    assert any("its own draws" in w["message"] for w in ex["warnings"])
     assert not list((work / "out" / "spm_only").glob("*.glb"))
-    # download: a single .spm file, not a zip
+    # download: the leaf card goes with the .spm, so it is a zip
     st, dl = call(port, "POST", "/api/export", {"doc": doc, "formats": ["spm"], "delivery": "download"})
-    assert st == 200 and dl["delivery"] == "download" and dl["filename"] == "spm_export.spm"
-    assert dl["files"] == ["spm_export.spm"] and dl["spm"]["mode"] == "new"
+    assert st == 200 and dl["delivery"] == "download" and dl["filename"] == "spm_export.zip"
+    assert dl["files"] == ["spm_export.spm", "spm_export_leaves.obj"] and dl["spm"]["mode"] == "new"
     st, h, raw = req(port, "GET", f"/api/blob/{dl['download']}")
-    assert st == 200 and raw[:2] == b"\x1f\x8b" and len(raw) == dl["bytes"]
+    assert st == 200 and raw[:2] == b"PK" and len(raw) == dl["bytes"]
     # combined with a mesh format: the .spm sits beside the mesh files (and in the download zip)
     st, combo = call(port, "POST", "/api/export", {"doc": doc, "formats": ["glb", "spm"], "out_dir": "out/spm_combo"})
     assert st == 200 and "out/spm_combo/spm_export.spm" in combo["files"]
@@ -892,7 +922,7 @@ def test_export_spm_patches_a_copy_of_an_imported_project(srv):
     src.write_bytes(gzip.compress(SPEEDTREE_SPM.encode("utf-8")))
     before = src.read_bytes()
     st, body = call(port, "GET", "/api/project?path=" + quote(src.as_posix()))
-    assert st == 200 and body["path"] == "Imported/roundtrip/roundtrip.treegen.json"
+    assert st == 200 and body["path"] == "Imported/roundtrip/roundtrip.askrgarden"
     doc = body["doc"]
     trunk = next(n for n in doc["graph"]["nodes"] if n["type"] == "trunk")
     trunk["params"]["length"] = {"value": 15.0, "variance": 0.5}
@@ -936,3 +966,85 @@ def test_export_spm_write_back_overwrites_the_temporary_original(srv):
     model = speedtree.load(src)
     gens = {g.name: g for g in model.generators.values()}
     assert speedtree.scalar(gens["Trunk"], "Spine:Length:Absolute") == pytest.approx(15.0 / 0.3048, rel=1e-4)
+
+
+def test_files_of_older_versions_open_list_and_save_in_place(srv):
+    port, work = srv
+    old = work / "trees" / "legacy.treegen.json"
+    old.parent.mkdir(exist_ok=True)
+    shutil.copyfile(work / "samples" / "bush.askrgarden", old)
+    st, opened = call(port, "GET", "/api/project?path=trees/legacy.treegen.json")
+    assert st == 200
+    listed = {p["file"] for p in call(port, "GET", "/api/gallery")[1]["projects"]}
+    assert "legacy.treegen.json" in listed
+    st, saved = call(port, "POST", "/api/project", {"path": opened["path"], "doc": opened["doc"], "from": opened["path"]})
+    assert st == 200 and saved["path"] == "trees/legacy.treegen.json"
+    assert not (work / "trees" / "legacy.askrgarden").exists()
+    assert call(port, "POST", "/api/project", {"path": "trees/legacy.json", "doc": opened["doc"]})[0] == 400
+    url = f"http://127.0.0.1:{port}/"
+    assert server.project_url(url, str(old)).endswith("/trees/legacy.treegen.json")
+    assert server.project_url(url, str(old) + ".missing") == server.project_url(url, None) == url
+
+
+def test_the_person_says_how_many_cores_draw(lib_srv, monkeypatch):
+    from treegen import frames
+
+    port, app, lib = lib_srv
+    monkeypatch.setattr(frames, "chosen", None)
+    monkeypatch.delenv("TREEGEN_PROCESSES", raising=False)
+    monkeypatch.setattr(frames.os, "cpu_count", lambda: 16)
+    st, cfg = call(port, "GET", "/api/settings")
+    assert st == 200 and (cfg["cores"], cfg["cores_used"], cfg["cores_all"]) == (0, 8, 16)
+    st, cfg = call(port, "POST", "/api/settings", {"cores": 3})
+    assert (cfg["cores"], cfg["cores_used"]) == (3, 3) and frames.limit() == 3
+    assert call(port, "POST", "/api/settings", {"cores": 64})[1]["cores_used"] == 16  # never more than there are
+    assert call(port, "POST", "/api/settings", {"cores": -1})[0] == 400
+    assert call(port, "POST", "/api/settings", {"cores": 0})[1]["cores_used"] == 8
+
+
+def test_the_person_says_whether_the_graphics_card_draws(lib_srv, monkeypatch):
+    from treegen import gpu
+
+    port, app, lib = lib_srv
+    assert call(port, "GET", "/api/settings")[1]["gpu"] is True  # on until something says otherwise
+    monkeypatch.setattr(gpu, "chosen", False)
+    monkeypatch.setattr(gpu, "_found", [None, "no graphics card was found"])
+    st, answer = call(port, "POST", "/api/settings", {"gpu": True})
+    assert st == 400 and "no graphics card was found" in json.dumps(answer) and not gpu.chosen
+    monkeypatch.setattr(gpu, "_found", [object(), "a card"])
+    st, cfg = call(port, "POST", "/api/settings", {"gpu": True})
+    assert st == 200 and cfg["gpu"] is True and gpu.chosen
+    assert call(port, "POST", "/api/settings", {"gpu": "yes"})[0] == 400
+    assert call(port, "POST", "/api/settings", {"gpu": False})[1]["gpu"] is False and not gpu.chosen
+
+
+def test_a_computer_without_a_card_goes_back_to_the_cores_and_says_so(lib_srv, monkeypatch):
+    from treegen import gpu
+
+    port, app, lib = lib_srv
+    saved = app / ".config" / "settings.json"
+    doc = call(port, "POST", "/api/new", {"preset": "conifer"})[1]["doc"]
+    for n in doc["graph"]["nodes"]:
+        if n["type"] == "tree_output":
+            n.setdefault("params", {})["impostor"] = {"enabled": True, "frame_px": 64}
+    doc["seed"] = time.time_ns() % 10**9  # new in every run: a tree baked before is on disk and needs no card
+    monkeypatch.delenv("TREEGEN_GPU")
+    monkeypatch.setattr(gpu, "chosen", True)
+    monkeypatch.setattr(gpu, "_found", [None, "no graphics card was found"])
+    st, answer = call(port, "POST", "/api/impostor", {"doc": doc, "bake": True})
+    assert st == 200 and answer["ok"] and answer["gpu_notice"] == {"kind": "missing", "reason": "no graphics card was found"}
+    assert not gpu.chosen and json.loads(saved.read_text(encoding="utf-8"))["gpu"] is False
+    # said again until the page answers that it was read, then never more
+    assert "gpu_notice" in call(port, "POST", "/api/impostor", {"doc": doc})[1]
+    assert call(port, "POST", "/api/settings", {"gpu_notice_read": True})[1]["gpu"] is False
+    assert "gpu_notice" not in call(port, "POST", "/api/impostor", {"doc": doc, "bake": True})[1]
+    # a card that stops half way is another reason
+    class Lost:
+        def __getattr__(self, name):
+            raise RuntimeError("the driver went away")
+
+    monkeypatch.setattr(gpu, "_found", [Lost(), "a card"])
+    assert call(port, "POST", "/api/settings", {"gpu": True})[1]["gpu"] is True
+    doc["seed"] += 1  # another tree
+    answer = call(port, "POST", "/api/impostor", {"doc": doc, "bake": True})[1]
+    assert answer["ok"] and answer["gpu_notice"]["kind"] == "failed" and not gpu.chosen

@@ -26,7 +26,7 @@ altura, o impostor, o significado dos canais de vento).
 
 ## Um trecho {#excerpt}
 
-De uma exportação de `samples/broadleaf_textured.treegen.json` (abreviado):
+De uma exportação de `samples/broadleaf_textured.askrgarden` (abreviado):
 
 ```json
 {

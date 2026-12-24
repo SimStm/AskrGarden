@@ -14,11 +14,10 @@ Change the library in **Preferences → Files → Default folder for trees**, or
 
 ```text
 AskrGarden/
-  trees/<category>/<name>.treegen.json     bushes/<category>/…     grass/<category>/…
+  trees/<category>/<name>.askrgarden     bushes/<category>/…     grass/<category>/…
   textures/        shared texture sets and imported packs
   exports/<name>/  exports (the default destination)
   layouts/         saved window layouts
-  thumbnails/      one picture per saved tree (the gallery uses them)
   .cache/          caches (impostor bakes)
   .trash/          deleted trees
 ```
@@ -33,15 +32,15 @@ The first **Save** of a new tree (or of an Example, or **Save as**) asks:
 
 | Field | Meaning |
 | --- | --- |
-| **Name** | the file name, without `.treegen.json` |
+| **Name** | the file name, without `.askrgarden` |
 | **Kind** | tree, bush or grass; guessed from the species and the name, change it if needed |
 | **Category** | pick an existing folder or type a new one (it becomes a folder, as in `trees/tropical/`) |
 
 The dialog shows the resulting path and asks before replacing a file. **Other folder…** opens a file dialog to
 save anywhere on your computer. After that, `Ctrl+S` writes straight to the same file.
 
-Each save also writes a small thumbnail about a second later: inside the library under `thumbnails/`, outside it as
-`<name>.treegen.png` beside the project.
+About a second after each save, AskrGarden adds a small picture of the tree to the project file itself. The gallery
+shows it, and it goes along when you copy or send the file.
 
 ## Textures when you save somewhere else {#textures-move}
 
@@ -52,9 +51,11 @@ editor tells you how many files were copied. Rename, move and duplicate in the g
 ## Open {#open}
 
 - `Ctrl+O`: the gallery ([Gallery and species library](./library)).
-- `Ctrl+Shift+O` or **Open from the computer**: any `.treegen.json`. A tree opened this way saves back to its own
+- `Ctrl+Shift+O` or **Open from the computer**: any `.askrgarden`. A tree opened this way saves back to its own
   file.
+- Files made before version 1.6 end in `.treegen.json`. They open and save as before; **Save as** gives the new extension.
 - **File → Open recent**.
+- On Windows, with the installer: double-click the file in Explorer, which also shows the picture of the tree.
 - `?project=<path>` in the editor's address opens a project directly.
 
 ![Open / New: the Examples folder](/images/editor/gallery.png)
@@ -67,7 +68,7 @@ project that already has a file.
 A project references its textures; to send it to someone, bundle it:
 
 ```powershell
-.\askrgarden-cli.cmd pack my.treegen.json                 # writes my.treegenz: the project + every file it uses
+.\askrgarden-cli.cmd pack my.askrgarden                 # writes my.treegenz: the project + every file it uses
 .\askrgarden-cli.cmd unpack my.treegenz -o shared\my      # back to a folder
 ```
 

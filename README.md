@@ -9,17 +9,18 @@
 
 A node-based tree generator for game engines and render: a command line and a local web editor with a live 3D
 preview. The command line is `askrgarden-cli`; the Python package and the project files keep the short name
-`treegen` (`oak.treegen.json`).
+`treegen` (`oak.askrgarden`).
 
-> Status (2026-12-17): version 1. Working: the core, the CLI, the web editor, PBR textures, export to GLB/glTF,
+> Status (2026-12-24): version 1. Working: the core, the CLI, the web editor, PBR textures, export to GLB/glTF,
 > FBX, OBJ and USD, import of GLB/glTF/OBJ/FBX meshes and SpeedTree `.spm`/`.stt` files (with textures, materials,
 > embedded card meshes and every geometry generator), writing `.spm` back (patch the original or synthesize a new
-> project), LODs with wind data, octahedral impostors, the species library, engine packages for Unity, Godot and
+> project), LODs with wind data, octahedral impostors drawn by the graphics card (or by the processor without one), seasons,
+> growth stages, branches edited by hand, bones for physics, the species library, engine packages for Unity, Godot and
 > Unreal, an MCP server, and programs for Windows, macOS and Linux.
-> Planned next: [Known limitations](#known-limitations) and `knowledge/roadmap/README.md`.
+> Planned next: [Known limitations](#known-limitations).
 
 A tree is a graph of nodes: a trunk, levels of branches, leaves, bark and leaf meshers, PBR materials and an output.
-The graph is saved as one readable JSON file (`.treegen.json`). The same file always builds the same tree, from the
+The graph is saved as one readable JSON file (`.askrgarden`). The same file always builds the same tree, from the
 command line or from the editor, and exports to GLB/glTF, FBX, OBJ and USD with its textures (albedo, normal,
 roughness, AO, height, opacity, translucency) and engine data (wind vertex data, LODs).
 
@@ -51,9 +52,10 @@ Needs Python 3.12+ and, for the editor build, Node 24+. Everything installs insi
 ```powershell
 py -3.13 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m pip install -r requirements-gpu.txt               # optional: impostors drawn by the graphics card
 cd web; npm install; npm run build; cd ..
 .\askrgarden-cli.cmd serve --open                                       # editor on http://127.0.0.1:8770
-.\askrgarden-cli.cmd export samples\broadleaf.treegen.json -f glb -o out\oak   # or from the command line
+.\askrgarden-cli.cmd export samples\broadleaf.askrgarden -f glb -o out\oak   # or from the command line
 .\askrgarden.cmd                                                 # the editor in its own window, as the released program
 ```
 
@@ -62,18 +64,22 @@ released programs. `treegen.cmd` / `treegen.sh` are old aliases of `askrgarden-c
 
 ## The editor
 
-![The TreeGenerator editor](docs/images/editor.png)
+![The AskrGarden editor](docs/images/editor.png)
 
 It looks and works like a desktop program, inside the browser (`serve --app` opens it in its own window, without
 the browser's bars).
 
 - **Menu bar and shortcuts:** File, Edit, View, Graph, Help. `Ctrl+K` opens the **command palette**: type what you
   want (a command, a panel, a recent file). `F1` lists every shortcut.
+- **Welcome window:** a new tree, open, import or continue; ready trees and your recent projects. An automatic draft brings
+  back a tree you had not saved.
+- **Three workspaces**, on the keys `1`, `2` and `3`: **Model** (nodes and graph), **Materials** (maps, leaf cutouts, seasons)
+  and **Wind** (conditions, gusts, the wind numbers of the tree, its skeleton). Each keeps its own panels.
 - **Panels you arrange yourself:** Nodes (library), Graph, Preview, Properties, Problems. Drag a panel's tab to
   another place to split the screen or stack panels as tabs; drag the borders to resize; double-click a tab to
   maximise it. Dragging a border pushes the panels beside it instead of squeezing the nearest one; a
-  tab dropped on the edge of the window takes that whole side. View → Layout has ready arrangements (default:
-  Preview | Properties + Nodes | Graph + Problems; classic; large preview; side by side; four previews), **Save
+  tab dropped on the edge of the window takes that whole side. View → Layout has ready arrangements (default,
+  large graph, classic, large preview, side by side, four previews), **Save
   layout as…** keeps your own under a name (a JSON file in `Documents/AskrGarden/layouts`, which you can also
   import and export), and
   **Add preview** opens another 3D view with its own angle, LOD and options. Your arrangement, theme and
@@ -81,7 +87,7 @@ the browser's bars).
 - **Your trees live in your own folder:** by default `Documents/AskrGarden` (change it in Preferences → Files).
   **Save** asks the name, the kind (tree, bush, grass) and a **category** the first time (pick one or type a new
   one: it becomes a folder, as in `trees/tropical/`), then writes straight to that file; **Save as** and **Open from computer**
-  reach any folder. Each save also writes a small picture (`<name>.treegen.png`) that the gallery shows. The
+  reach any folder. Each save also adds a small picture to the file, which the gallery shows. The
   trees that come with the program are **Examples**: open one, change it, and Save makes your own copy (with its
   textures) in your folder.
 - **Nodes:** drag a node to the graph, double-click it or press `+`. Each kind of node has its own icon, also in
@@ -92,16 +98,17 @@ the browser's bars).
   part without breaking the tree.
 - **Preview:** orbit with the mouse, or use the **axis gizmo** at the top right: click X, Y or Z to look from that
   side, drag it to turn. The default **Scene** look renders a ground surface, sun light and shadows under a sky
-  gradient; the tree moves with the wind data exported for the engines. The **Rotate light** and **Rotate wind**
-  buttons show a handle in the scene: drag the sun or the ring to turn the light, drag the wind arrow to change the
-  wind direction (a small panel also has sliders for light and wind). A human figure and a height ruler beside the
-  tree show how tall the tree, bush or grass is. Icon rows switch the LOD and the shading (shaded, or one wind
-  channel R G B A the engine reads); more icons toggle wireframe, skeleton, grid, shadows and the height figure.
+  gradient; the tree moves with the wind data exported for the engines. The bar over the
+  view has menus for light, wind, season, what is shown and LOD. The sun and the wind can also be dragged in the scene. A
+  human figure and a height ruler beside the tree show how tall it is. **Show** also draws one part of the surface at a time
+  (color, normals, occlusion, UV, parts) or one wind channel the engine reads.
   The last LOD button is the **Impostor**: it bakes
   and shows the impostor (a few seconds), alone or side by side with the mesh; **Debug** adds small panels that follow the camera
   live: the dome of views with the camera on it, the atlas frames being blended, the nearest frame with its
   parallax shift, the overlap of the blended frames and the card's strips (also drawn as a wireframe in 3D). The
   bake is kept on disk: after an edit the old impostor stays on screen and **Bake impostor again** lights up.
+- **Single branches by hand:** the **Branch** tool bends, turns, lengthens or hides one branch; **Draw** pulls a new one out of
+  the bark. The rest of the tree stays procedural.
 - **Properties:** the selected node, with a small info button beside each field that explains it, in Portuguese or
   English. Numbers can be constant, vary randomly (±) or follow a curve along the branch. Wrong values are flagged
   under the field. Texture fields show the image; **Browse** or drop a file from your computer (JPEG, PNG, WebP…),
@@ -109,7 +116,7 @@ the browser's bars).
   a zip of a PBRGenerator set) and fills the whole node.
 - **Open / New (`Ctrl+O`):** a gallery with a thumbnail of every saved tree, folders on the left, search by name;
   rename, duplicate, move and delete from there. The **Templates** tab starts a new tree from a preset or from the
-  species library. **File → Abrir do computador…** (`Ctrl+Shift+O`) picks a `.treegen.json` with the operating
+  species library. **File → Abrir do computador…** (`Ctrl+Shift+O`) picks a `.askrgarden` with the operating
   system's own file dialog. **File → Importar…** opens the import dialog: **SpeedTree Modeler (.spm, .stt)** reads a
   SpeedTree Modeler project or `.stt` template with the system's file dialog, converts it with its materials,
   textures and embedded card meshes, and loads it as an editable tree (staged under `Imported/<name>/` in your
@@ -118,7 +125,7 @@ the browser's bars).
 - **Export (`Ctrl+E`):** choose the formats, with or without textures, and whether to **download** (one file, or a
   zip) or write to a folder you choose (default `Documents/AskrGarden/exports/<name>`); the folder picker uses the
   system's own dialog. Textures can go out as separate files or as **one atlas**; **vegetation cards** add a 1 to 4
-  plane version of the plant; **SpeedTree** writes a `.spm` project (a patched copy of the original when the tree
+  plane version of the plant; **SPM** writes a `.spm` project (a patched copy of the original when the tree
   came from a `.spm`, else a newly synthesized project), with **Update the original file** to overwrite the source
   `.spm` on purpose. *Copy CLI* gives the same export as a command.
 - A thin bar under the title and a spinner in the status bar show when the tree is being rebuilt.
@@ -137,7 +144,7 @@ The editor and the command line share one pipeline: an export from the editor is
 | `fbx` | binary FBX 7.4 from our own writer: all LODs (Unity builds an LOD Group from the `_LOD<n>` names), materials with texture links, wind data in vertex colours and UV sets 1–2 |
 | `obj` | one `.obj` per LOD plus a `.mtl` (PBR keywords); no wind data |
 | `usda` | one USD text file per LOD with `UsdPreviewSurface` materials; wind data as primvars |
-| `spm` | SpeedTree Modeler project: a patched copy of the original `.spm` when the tree was imported from one, else a newly synthesized project (experimental; `knowledge/product/spm-export.md`) |
+| `spm` | `.spm` tree project: a patched copy of the original `.spm` when the tree was imported from one, else a newly synthesized project (experimental; `knowledge/product/spm-export.md`) |
 
 **Impostor.** Turn on `impostor` in the Tree output node (`{"enabled": true}`) and the export adds an octahedral
 impostor as the last LOD: `<name>_Impostor_BaseColor.png` and `<name>_Impostor_NormalDepth.png` atlases (8 × 8
@@ -158,13 +165,13 @@ Every export also writes `<name>_export.json` (files, LODs, materials, what each
 are written beside the model, converted for the target (packed metallic/roughness for glTF, OpenGL normals).
 
 ```powershell
-.\askrgarden-cli.cmd export my.treegen.json -f glb,fbx -o out\my       # several formats at once
+.\askrgarden-cli.cmd export my.askrgarden -f glb,fbx -o out\my       # several formats at once
 .\askrgarden-cli.cmd import some_mesh.fbx                              # what a mesh or PBRGenerator manifest holds
-.\askrgarden-cli.cmd import tree.spm -o out\tree.treegen.json          # SpeedTree .spm/.stt -> editable project
-.\askrgarden-cli.cmd export out\tree.treegen.json -f spm -o out\tree   # SpeedTree .spm back (patched copy or new)
-.\askrgarden-cli.cmd export out\tree.treegen.json -f spm --spm-write-back   # overwrite the original .spm
-.\askrgarden-cli.cmd spm-patch tree.spm out\tree.treegen.json -o out\tree_edited.spm # edits back into a .spm
-.\askrgarden-cli.cmd pack my.treegen.json                              # my.treegenz: the project + every file it uses
+.\askrgarden-cli.cmd import tree.spm -o out\tree.askrgarden          # SpeedTree .spm/.stt -> editable project
+.\askrgarden-cli.cmd export out\tree.askrgarden -f spm -o out\tree   # .spm back (patched copy or new)
+.\askrgarden-cli.cmd export out\tree.askrgarden -f spm --spm-write-back   # overwrite the original .spm
+.\askrgarden-cli.cmd spm-patch tree.spm out\tree.askrgarden -o out\tree_edited.spm # edits back into a .spm
+.\askrgarden-cli.cmd pack my.askrgarden                              # my.treegenz: the project + every file it uses
 .\askrgarden-cli.cmd unpack my.treegenz -o shared\my                   # back to a folder
 ```
 
@@ -174,7 +181,7 @@ installed (not needed normally).
 
 ## Presets and the species library
 
-`askrgarden-cli new out\my.treegen.json --preset <name>` (or the **Templates** tab of the gallery) starts from one of our
+`askrgarden-cli new out\my.askrgarden --preset <name>` (or the **Templates** tab of the gallery) starts from one of our
 own sample trees; `samples\` holds each as a project, plus `broadleaf_textured` with real textures.
 
 | Preset | What it is | LOD0 triangles |
@@ -203,13 +210,13 @@ with PBR bark and leaf textures (open them from the gallery).
 | Shrubs and topiary | `round_boxwood_ball`, `square_hedge_block`, `cone_topiary`, `spiral_or_cloud_topiary`, `wild_bush`, `bamboo_clump` |
 | Exotic shapes | `dragon_tree`, `banana_plant`, `joshua_tree` |
 
-They range from a 1 m boxwood ball to a 75 m sequoia, 3k to 100k triangles at LOD0. The textures were generated
+They range from a 1 m boxwood ball to a 75 m sequoia, 5k to 100k triangles at LOD0. The textures were generated
 with an image model and turned into PBR sets with PBRGenerator (`scripts/make_library_textures.py`). Details and
 the compromises of each species: [`knowledge/product/species-library.md`](knowledge/product/species-library.md).
 
 ## Build a tree, step by step
 
-1. **Start** from a template (`Ctrl+O`, **Templates** tab), or open `samples\broadleaf.treegen.json`.
+1. **Start** from a template (`Ctrl+O`, **Templates** tab), or open `samples\broadleaf.askrgarden`.
 2. **Shape the trunk**: select the *Trunk* node; change length, base radius, lean and wobble. Set *Count* above 1
    for several stems (a bush).
 3. **Add branch levels**: each *Branches* node grows on the stems of the node before it. Count, angle and length
@@ -269,7 +276,7 @@ show the octahedral impostor, a scene wind control, and an importer that sets an
   - the **AskrWind** component (`GameObject > AskrGarden > Wind`): direction, strength, gusts, or a Wind Zone;
   - the importer: copy an export folder (model, `<name>_export.json`, textures) into `Assets/` and you get
     materials, the LOD Group with the impostor as the last level, and `<name>_Tree.prefab`.
-- Export for Unity with **FBX** and the impostor: `askrgarden-cli export oak.treegen.json -f fbx -o out\oak --impostor`.
+- Export for Unity with **FBX** and the impostor: `askrgarden-cli export oak.askrgarden -f fbx -o out\oak --impostor`.
   GLB also works with glTFast (less checked).
 - Without the package: FBX still imports with an LOD Group and base colour / normal maps; switch the leaf material
   to **Cutout**, enable **Mip Maps Preserve Coverage** on the leaf atlas, and the wind data waits for a shader.
@@ -304,24 +311,24 @@ cd docs/site; npm install --cache ../../.cache/npm; npm run docs:dev
 ## Command line
 
 ```powershell
-.\askrgarden-cli.cmd new out\oak.treegen.json --preset broadleaf --seed 7   # a new project from a preset
-.\askrgarden-cli.cmd validate out\oak.treegen.json                         # errors and warnings (--json for tools)
-.\askrgarden-cli.cmd build out\oak.treegen.json                            # build and print stats, writes nothing
-.\askrgarden-cli.cmd export out\oak.treegen.json -f glb,fbx -o out\oak     # glb, gltf, fbx, obj, usda; --all-formats
-.\askrgarden-cli.cmd export out\oak.treegen.json --impostor                # also bake the impostor
-.\askrgarden-cli.cmd export out\oak.treegen.json --no-textures             # geometry and plain materials only
-.\askrgarden-cli.cmd export out\oak.treegen.json --atlas                   # one texture set for all materials
-.\askrgarden-cli.cmd export out\oak.treegen.json --cards 2 --card-px 512   # plus crossed vegetation cards (--cards-only)
+.\askrgarden-cli.cmd new out\oak.askrgarden --preset broadleaf --seed 7   # a new project from a preset
+.\askrgarden-cli.cmd validate out\oak.askrgarden                         # errors and warnings (--json for tools)
+.\askrgarden-cli.cmd build out\oak.askrgarden                            # build and print stats, writes nothing
+.\askrgarden-cli.cmd export out\oak.askrgarden -f glb,fbx -o out\oak     # glb, gltf, fbx, obj, usda; --all-formats
+.\askrgarden-cli.cmd export out\oak.askrgarden --impostor                # also bake the impostor
+.\askrgarden-cli.cmd export out\oak.askrgarden --no-textures             # geometry and plain materials only
+.\askrgarden-cli.cmd export out\oak.askrgarden --atlas                   # one texture set for all materials
+.\askrgarden-cli.cmd export out\oak.askrgarden --cards 2 --card-px 512   # plus crossed vegetation cards (--cards-only)
 .\askrgarden-cli.cmd nodes                                                 # node types (--json: catalog with schemas)
 .\askrgarden-cli.cmd import bark_manifest.json                             # what a mesh or PBRGenerator manifest holds
 .\askrgarden-cli.cmd import bark.pbrpack --extract textures\bark           # what a texture pack holds; unpack it
-.\askrgarden-cli.cmd import tree.spm -o out\tree.treegen.json              # SpeedTree .spm/.stt -> native project
+.\askrgarden-cli.cmd import tree.spm -o out\tree.askrgarden              # SpeedTree .spm/.stt -> native project
 .\askrgarden-cli.cmd import tree.spm --scale 0.3048                       # only print the conversion report
-.\askrgarden-cli.cmd export out\tree.treegen.json -f spm --spm-write-back  # write edits back into the original .spm
-.\askrgarden-cli.cmd spm-patch tree.spm out\tree.treegen.json -o out\edited.spm  # or a copy (--in-place overwrites)
+.\askrgarden-cli.cmd export out\tree.askrgarden -f spm --spm-write-back  # write edits back into the original .spm
+.\askrgarden-cli.cmd spm-patch tree.spm out\tree.askrgarden -o out\edited.spm  # or a copy (--in-place overwrites)
 .\askrgarden-cli.cmd pack-textures bark_manifest.json --kind bark          # make a .pbrpack from a texture set
-.\askrgarden-cli.cmd export out\oak.treegen.json --cards 2 --card-back render   # cards with their own back picture
-.\askrgarden-cli.cmd pack out\oak.treegen.json                             # .treegenz with every file it uses
+.\askrgarden-cli.cmd export out\oak.askrgarden --cards 2 --card-back render   # cards with their own back picture
+.\askrgarden-cli.cmd pack out\oak.askrgarden                             # .treegenz with every file it uses
 .\askrgarden-cli.cmd unpack oak.treegenz -o shared\oak
 .\askrgarden-cli.cmd serve --open                                          # the editor (--port, --root, --app, --library, --exit-when-closed)
 .\askrgarden-cli.cmd engine-package unity D:\MyGame                        # install the Unity package (godot, unreal; --zip, --list)
@@ -356,25 +363,20 @@ your name and e-mail. It is the only time AskrGarden talks to the internet, and 
   public web version (`web-publication`). The programs are unsigned (the system warns on first start), have no
   update check, and the Linux and macOS builds are only tested by the release workflow, not opened on a desktop
   (`desktop-app`).
-- SpeedTree files (`.spm` / `.stt`): the import carries materials, textures and embedded leaf card meshes and maps
-  Tree, Branch, Leaf Mesh, BatchedLeaf, Frond, Cap, Knot, Fin, Decal and Mesh detail generators to nodes; generation
-  modes and curves are approximated (counts come from the cached instances), and Zone, Vine, Stitch and other
-  photogrammetry/template helpers are skipped and reported. Edits can be written back into the original `.spm`
-  (`export -f spm --spm-write-back`, `spm-patch --in-place`) or exported as a new `.spm`, but whether a licensed
-  SpeedTree Modeler reopens a patched or synthesized file and regenerates it is **not verified yet**; synthesized
-  projects omit the cached instance nodes and the mapping is approximate. Seasons, growth, wind settings and
-  SpeedTree's billboard/LOD compile settings are not imported or written. SpeedTree runtime exports (`.st`, `.st9`,
-  `.stsdk`) are binary engine formats and are not read; export FBX from SpeedTree if you need that mesh.
+- SpeedTree files (`.spm` / `.stt`): the import keeps places, materials, textures, seasons, wind, LODs and collision capsules.
+  Zone, Vine, Stitch and template helpers are skipped and reported, and a few random details differ. A new `.spm` is grown
+  again by the program that opens it: the same recipe, not the same branches. Runtime exports (`.st`, `.st9`, `.stsdk`) are not
+  read.
 - Native operating-system file dialogs (open, import, export folder) are unit-tested on their helpers but have not
   been exercised from the packaged Windows/macOS/Linux program windows yet; when a dialog is unavailable the editor
   falls back to its own file dialog.
-- A branch cannot be reshaped by dragging it in the 3D preview yet (`stem-hand-edit`); shape comes from the nodes.
 - Atlas export: mip levels above 2 mix neighbouring regions; the impostor stays a separate texture.
-- Species library: some shapes are approximations (araucaria, kapok buttresses, mangrove and fig roots, the cloud
-  topiary is stacked pads, not a spiral); the weeping willow is heavy (about 100k triangles) and topiaries take
+- Species library: some shapes are approximations (kapok buttresses, mangrove and fig roots, the cloud
+  topiary is stacked pads, not a spiral); the bamboo clump and the oak are heavy (90k to 100k triangles) and topiaries take
   6 to 15 s to build.
-- Generators: no growth simulation node yet (`growth-sim-node`); no bones export (`bone-export`), seasons
-  (`seasons`), variant batches (`variants-batch`), ray-tracing proxies (`rt-and-shadow-proxies`) or instanced
+- Bones are exported without joints, colliders or animation, and were checked in Unity only (`bone-export`). A season is
+  one export; nothing blends between seasons in the engine (`seasons`).
+- Generators: no growth simulation node yet (`growth-sim-node`); no variant batches (`variants-batch`), ray-tracing proxies (`rt-and-shadow-proxies`) or instanced
   assembly export (`assembly-export`).
 - No photo reference yet: building a starting graph from tree photos and traced branches (`photo-reference`), with
   an optional CPU depth model for 3D limb directions (`photo-depth-lift`).
@@ -412,7 +414,7 @@ The logo files live in [`docs/brand/`](docs/brand/): the tree icon, the wordmark
   [`unreal-materials.md`](knowledge/product/unreal-materials.md),
   [`engine-packages.md`](knowledge/product/engine-packages.md)
 - MCP server: [`knowledge/product/mcp-server.md`](knowledge/product/mcp-server.md)
-- SpeedTree import and export: [`knowledge/product/spm-import.md`](knowledge/product/spm-import.md),
+- `.spm` files, import and export: [`knowledge/product/spm-import.md`](knowledge/product/spm-import.md) and
   [`knowledge/product/spm-export.md`](knowledge/product/spm-export.md)
 - Impostors: [`knowledge/product/impostors.md`](knowledge/product/impostors.md)
 - Species library: [`knowledge/product/species-library.md`](knowledge/product/species-library.md)

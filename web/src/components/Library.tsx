@@ -2,10 +2,10 @@ import { useDraggable } from "@dnd-kit/core";
 import { Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { category, t, tr } from "../i18n";
-import { CATEGORY_ICON, NodeIcon } from "../nodeIcons";
+import { NodeIcon } from "../nodeIcons";
 import type { Catalog, Lang, NodeSpec } from "../types";
 
-const ORDER = ["generators", "modifiers", "foliage", "meshers", "materials", "output"];
+const ORDER = ["generators", "foliage", "modifiers", "meshers", "materials", "output"];
 
 function Item({ n, lang, onAdd }: { n: NodeSpec; lang: Lang; onAdd: (type: string) => void }) {
   // dragged with dnd-kit (pointer or keyboard) onto the graph; App places the node where it is dropped
@@ -57,7 +57,6 @@ export default function Library({ catalog, lang, onAdd }: { catalog: Catalog; la
       {groups.map(([cat, list]) => (
         <section key={cat}>
           <h3 className={`cat-${cat}`}>
-            <NodeIcon type={CATEGORY_ICON[cat] ?? ""} size={13} />
             {category(lang, cat)}
           </h3>
           {list.map((n) => (

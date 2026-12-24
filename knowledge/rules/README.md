@@ -19,4 +19,4 @@ start of a task. Keep each rule short and enforceable; depth lives in `knowledge
 | [`determinism.md`](./determinism.md) | seeded per-node random streams, same file = same bytes |
 | [`node-registry.md`](./node-registry.md) | node ports, params and help live only in the registry |
 | [`file-format.md`](./file-format.md) | schema bump + migration + fixture for format changes |
-| [`roadmap.md`](./roadmap.md) | future work lives only in `knowledge/roadmap/<status>/<item>/` |
+| [`roadmap.md`](./roadmap.md) | planned work is kept outside this repository |

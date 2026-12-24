@@ -15,12 +15,20 @@ import numpy as np
 
 from .. import params as P
 from .. import rng as R
-from ..skeleton import UP, Skeleton, Stem, cross3, normalize, rotate, smooth_noise, transport_frames, unit
+from .. import spacing, stem_edits
+from ..skeleton import UP, Skeleton, Stem, cross3, dots, normalize, rotate, smooth_noise, unit, units
 from .base import H, NodeSpec, Param, Port, register
+from .saved import DRAWS_HELP, SAVED_HELP, SavedDraws, read_rows, smooth_paths, source_stems
 
 GOLDEN_ANGLE = np.pi * (3 - np.sqrt(5))  # 137.5 degrees
 SELECT_OPTIONS = ("newest_level", "all", "not_trunk", "level_0", "level_1", "level_2", "level_3", "level_4")
-PLACEMENTS = ("spiral", "alternate", "opposite", "whorled", "random")
+PROFILE_HELP = H("[position 0-1, multiplier] points that shape the base radius along the stem; empty = straight taper to "
+                 "the tip radius.",
+                 "Pontos [posição 0-1, multiplicador] que moldam o raio da base ao longo do caule; vazio = afina reto até "
+                 "o raio da ponta.")
+EDITS_HELP = H("Branches moved, hidden or drawn by hand in the 3D view, one row each; the rules still make the rest.",
+               "Galhos movidos, escondidos ou desenhados à mão na vista 3D, um por linha; as regras fazem o resto.")
+PLACEMENTS = ("spiral", "alternate", "opposite", "whorled", "random", "saved")
 
 
 def _skel(x) -> Skeleton:
@@ -60,34 +68,111 @@ def _grow_line(start: np.ndarray, direction: np.ndarray, length: float, segments
     return np.array(pts)
 
 
+NOISE_DRAWS = 8  # two noises of two octaves, frequency and phase each: what ``_grow_line`` takes from its stream
+
+
+def _grow_lines(start: np.ndarray, direction: np.ndarray, length: np.ndarray, segments: int, u: np.ndarray,
+                wobble: float, wobble_freq: float, up_bend: np.ndarray, gravity: np.ndarray) -> np.ndarray:
+    """``_grow_line`` for many stems at once, ``(m, segments + 1, 3)``. ``u``: ``NOISE_DRAWS`` numbers per stem."""
+    segments = max(1, int(segments))
+    m = len(start)
+    step = (length / segments)[:, None]
+    d = units(direction)
+    upright = np.abs(d[:, 1]) >= 0.999
+    side = units(np.cross(d, UP))
+    side[upright] = (1.0, 0.0, 0.0)
+    side2 = np.cross(d, side)
+    t = np.linspace(0, 1, segments + 1)
+    freq = wobble_freq * np.maximum(length, 0.01)
+    noise = []
+    for k in (0, 4):
+        n = np.zeros((m, segments + 1))
+        for octave, amp in ((0, 1.0), (1, 0.5)):
+            f = freq * (2 ** octave) * (0.8 + 0.4 * u[:, k + 2 * octave])
+            n += amp * np.sin(2 * np.pi * (f[:, None] * t + u[:, k + 2 * octave + 1, None]))
+        noise.append(n / 1.5)
+    pts = np.empty((m, segments + 1, 3))
+    pts[:, 0] = start
+    turn = np.radians(up_bend - gravity) / segments
+    for k in range(segments):
+        if turn.any():
+            axis = np.stack([-d[:, 2], np.zeros(m), d[:, 0]], 1)  # d x up
+            s = np.sqrt(dots(axis, axis))
+            to_up = np.arccos(np.clip(d[:, 1], -1, 1))
+            a = np.where(turn > 0, np.minimum(turn, to_up), np.maximum(turn, -(np.pi - to_up)))
+            axis = axis / np.maximum(s, 1e-6)[:, None]
+            c, sn = np.cos(a)[:, None], np.sin(a)[:, None]
+            bent = units(d * c + np.cross(axis, d) * sn + axis * dots(d, axis)[:, None] * (1 - c))
+            d = np.where(((s > 1e-6) & (turn != 0))[:, None], bent, d)
+        pts[:, k + 1] = pts[:, k] + units(d + wobble * (noise[0][:, k + 1, None] * side
+                                                       + noise[1][:, k + 1, None] * side2)) * step
+    return pts
+
+
 def _taper(n: int, base_r: float, tip_ratio: float, t: np.ndarray | None = None) -> np.ndarray:
     t = np.linspace(0, 1, n) if t is None else t
     return base_r * (1 - t * (1 - tip_ratio))
 
 
+def _shape_radii(radii: np.ndarray, t: np.ndarray, base_r, profile, stubby: float = 0.0, length=0.0) -> np.ndarray:
+    """``radii`` as given, or ``base_r`` times a [t, multiplier] profile along the stem when there is one. With
+    ``stubby``, stems that are short for their radius follow less of the profile (``length``: of the whole stem)."""
+    pts = sorted((float(a), float(b)) for a, b in profile or [])
+    if not pts:
+        return radii
+    shape = np.interp(t, [a for a, _ in pts], [b for _, b in pts])
+    if stubby > 0:
+        flat = np.clip(1.2 - 0.1 * length / np.maximum(base_r * stubby, 1e-9), 0.0, 1.0)
+        shape = flat + (1.0 - flat) * shape
+    return np.maximum(base_r * shape, 1e-4)
+
+
+def _saved_stem(knots: np.ndarray, direction: np.ndarray, length: float, p, rng: np.random.Generator,
+                up_bend: float = 0.0, gravity: float = 0.0) -> np.ndarray:
+    """A stem through its saved points, or grown with the node's own rules when only its attachment is known."""
+    n = max(2, int(p["segments"]))
+    if len(knots) > 1:
+        path = smooth_paths([knots], n)[0]
+        if path is not None:
+            return path
+    return _grow_line(knots[0], direction, length, n, rng, p["wobble"], p["wobble_frequency"], up_bend, gravity)
+
+
 def eval_trunk(ctx, inputs, p):
     rng = R.stream(ctx.seed)
-    count = int(p["count"])
+    saved = read_rows(ctx, p["saved"], []) if p["placement"] == "saved" else []
+    drawn = SavedDraws(ctx, p, [row[0] for row in saved])
+    left = drawn.column("left", 1.0)
+    count = len(saved) or int(p["count"])
     stems: list[Stem] = []
     for i in range(count):
         srng = R.stream(ctx.seed, i)
         length = max(0.05, P.sample(p["length"], srng))
         base_r = max(0.002, P.sample(p["base_radius"], srng))
+        if drawn.has("base_radius"):
+            base_r = max(0.002, float(drawn.sample("base_radius", None, count=len(saved))[i]))
         lean = np.radians(P.sample(p["lean_angle"], srng))
         heading = np.radians(p["lean_direction"]) + (2 * np.pi * i / count if count > 1 else 0.0)
         if count > 1:
             lean += np.radians(p["spread_angle"])
         direction = np.array([np.sin(lean) * np.cos(heading), np.cos(lean), np.sin(lean) * np.sin(heading)])
         offset = np.array([np.cos(heading), 0, np.sin(heading)]) * (p["spread"] if count > 1 else 0.0)
-        pts = _grow_line(offset, direction, length, p["segments"], srng, p["wobble"], p["wobble_frequency"])
+        if saved:
+            pts = _saved_stem(saved[i][2], direction, length, p, srng)
+        else:
+            pts = _grow_line(offset, direction, length, p["segments"], srng, p["wobble"], p["wobble_frequency"])
         t = np.linspace(0, 1, len(pts))
-        radii = _taper(len(pts), base_r, p["tip_radius_ratio"], t)
+        part = float(left[i]) if saved else 1.0
+        whole = float(np.sqrt((np.diff(pts, axis=0) ** 2).sum(1)).sum()) / max(part, 1e-3)
+        radii = _shape_radii(_taper(len(pts), base_r, p["tip_radius_ratio"], t), t * part, base_r, p["radius_profile"],
+                             p["stubby"], whole)
         h = pts[:, 1] - pts[0, 1]
         fh = max(p["flare_height"], 1e-3)
         radii = radii * (1 + p["flare"] * np.clip(1 - h / fh, 0, 1) ** 2)
-        stems.append(Stem(pts, radii, -1, 0, 0.0, R.sub_seed(ctx.seed, i), ctx.node_id))
+        stems.append(Stem(pts, radii, -1, 0, 0.0, R.sub_seed(ctx.seed, i), ctx.node_id, i))
     del rng
-    return {"skeleton": Skeleton(tuple(stems))}
+    return {"skeleton": stem_edits.apply(ctx, Skeleton(tuple(stems)), 0, p["edits"], int(p["segments"]),
+                                         p["tip_radius_ratio"])}
 
 
 register(NodeSpec(
@@ -98,6 +183,9 @@ register(NodeSpec(
     inputs=[],
     outputs=[Port("skeleton", "skeleton", help=H("The trunk stems.", "Os caules do tronco."))],
     params=[
+        Param("placement", "enum", "ring", options=("ring", "saved"), label=H("Placement", "Disposição"),
+              help=H("ring = around the centre; saved = where an imported file had them.",
+                     "ring = em volta do centro; saved = onde estavam no arquivo importado.")),
         Param("count", "int", 1, min=1, max=12, label=H("Stems", "Caules"),
               help=H("How many stems grow from the ground.", "Quantos caules saem do chão.")),
         Param("length", "float", 8.0, min=0.1, max=80, varying=True, label=H("Height", "Altura"),
@@ -107,6 +195,12 @@ register(NodeSpec(
         Param("tip_radius_ratio", "float", 0.15, min=0.0, max=1, label=H("Tip radius", "Raio da ponta"),
               help=H("Radius at the top as a fraction of the base radius.",
                      "Raio no topo como fração do raio da base.")),
+        Param("radius_profile", "list", [], label=H("Radius profile", "Perfil do raio"), help=PROFILE_HELP),
+        Param("stubby", "float", 0.0, min=0, max=10, group="advanced", label=H("Stubby stems stay thick", "Curtos não afinam"),
+              help=H("Above 0, stems that are short for their radius lose less of it toward the tip; 1 = the full effect. "
+                     "Needs a radius profile.",
+                     "Acima de 0, caules curtos para o próprio raio perdem menos dele até a ponta; 1 = efeito completo. "
+                     "Precisa de um perfil do raio.")),
         Param("segments", "int", 16, min=2, max=200, label=H("Segments", "Segmentos"),
               help=H("Points along the stem; more follow curves better.",
                      "Pontos ao longo do caule; mais pontos seguem melhor as curvas.")),
@@ -131,6 +225,9 @@ register(NodeSpec(
               label=H("Spread angle", "Ângulo de abertura"),
               help=H("With several stems: extra outward lean, degrees.",
                      "Com vários caules: inclinação extra para fora, em graus.")),
+        Param("saved", "list", [], group="advanced", label=H("Saved positions", "Posições salvas"), help=SAVED_HELP),
+        Param("saved_draws", "list", [], group="advanced", label=H("Saved draws", "Sorteios salvos"), help=DRAWS_HELP),
+        Param("edits", "list", [], group="advanced", label=H("Hand edits", "Edições à mão"), help=EDITS_HELP),
     ],
     evaluate=eval_trunk,
 ))
@@ -155,7 +252,7 @@ def _positions(placement: str, n: int, start: float, end: float, per_whorl: int,
         ts, rolls = [], []
         for g in range(groups):
             tg = start + (end - start) * (g + 0.5) / groups
-            base_roll = g * (np.pi / k) + (np.pi / 2 if placement == "opposite" and g % 2 else 0.0)
+            base_roll = g * (np.pi / k)  # a pair stands across the one before it; rings turn by half a gap
             for j in range(k):
                 if len(ts) < n:
                     ts.append(tg)
@@ -167,53 +264,138 @@ def _positions(placement: str, n: int, start: float, end: float, per_whorl: int,
     return t, roll
 
 
+CHILD_PARAMS = ("angle", "length", "length_of_parent", "radius_ratio", "radius", "up_bend", "gravity")
+
+
+def _child_draws(p) -> int:
+    return sum(P.draws(p[k]) for k in CHILD_PARAMS)
+
+
+def _children(ctx, skel: Skeleton, p, parent: np.ndarray, nth: np.ndarray, t: np.ndarray, out: np.ndarray, u: np.ndarray,
+              knots: list | None = None, drawn: SavedDraws | None = None) -> list[Stem]:
+    """The new stems, all at once: child ``nth`` of stem ``parent`` starts at ``t`` and leans toward ``out``.
+
+    ``u``: numbers of each child's own stream, in the order of ``CHILD_PARAMS`` (one per param with a variance), then
+    ``NOISE_DRAWS``. ``knots``: saved points per child; its first one is the start. ``drawn``: what is saved about
+    each child.
+    """
+    m = len(parent)
+    if not m:
+        return []
+    levels = np.array([s.level for s in skel.stems])[parent] + 1
+    level = levels / max(1, skel.max_level + 1)
+    above = [row[parent] for row in skel.table.places]
+    v, used = {}, 0
+    for k in CHILD_PARAMS:
+        own = u[:, used] if P.draws(p[k]) else None
+        if drawn is not None:
+            own = drawn.columns.get(k, own)
+        v[k] = P.sample_many(p[k], own, along_parent=t, level=0.0 if k in ("up_bend", "gravity") else level, count=m,
+                             above=above)
+        used += P.draws(p[k])
+    start, tan, thick = skel.table.sample(parent, t)
+    whole = np.array([s.length for s in skel.stems])[parent]
+    angle = np.radians(v["angle"])[:, None]
+    direction = units(np.cos(angle) * tan + np.sin(angle) * out)
+    length = v["length"] + v["length_of_parent"] * whole
+    if knots is None and p["ball_radius"] > 0:  # the child ends on a ball around its parent
+        middle = skel.table.sample(parent, np.full(m, float(p["ball_position"])))[0] - start
+        near = dots(middle, direction)
+        rest = near ** 2 - dots(middle, middle) + (p["ball_radius"] * whole) ** 2
+        length = np.where(rest > 0, near + np.sqrt(np.maximum(rest, 0.0)), 0.0) * p["ball_fill"]
+    if knots is None:
+        if p["limit_to_parent_rest"] and p["ball_radius"] <= 0:
+            length = np.minimum(length, np.maximum(whole * (1 - t), 0.05 * whole) * 1.5)
+        keep = length > 0.01
+    else:
+        length, keep = np.maximum(length, 0.01), np.ones(m, bool)
+        start = np.array([k[0] for k in knots])
+    # a fixed part plus a part of the parent's radius, never thicker than the parent
+    base_r = np.maximum(1e-4, np.minimum(v["radius_ratio"] * thick + v["radius"], thick * 0.95))
+    left = np.ones(m)
+    if drawn is not None:  # saved stems are as thick as their own program had them, without that limit
+        tip = drawn.column("tip", 0.0) > 0.5
+        base_r = np.where(tip, thick, np.maximum(1e-4, v["radius_ratio"] * thick + v["radius"]))
+        left = np.clip(drawn.column("left", 1.0), 1e-3, 1.0)
+    if knots is None:
+        keep &= base_r >= p["min_radius"]
+    segments = max(1 if knots is None else 2, int(p["segments"]))
+    paths: list = smooth_paths(knots, segments) if knots is not None else [None] * m
+    grow = np.array([keep[i] and (paths[i] is None or len(paths[i]) < 2) for i in range(m)], bool)
+    lines = _grow_lines(start[grow], direction[grow], length[grow], segments, u[grow, used:], p["wobble"],
+                        p["wobble_frequency"], v["up_bend"][grow], v["gravity"][grow])
+    for i, line in zip(np.nonzero(grow)[0], lines):
+        paths[i] = line
+    along = np.linspace(0, 1, segments + 1)
+    whole = np.array([np.sqrt((np.diff(path, axis=0) ** 2).sum(1)).sum() if path is not None else 0.0 for path in paths])
+    radii = _shape_radii(_taper(segments + 1, 1.0, p["tip_radius_ratio"], along) * base_r[:, None], along * left[:, None],
+                         base_r[:, None], p["radius_profile"], p["stubby"], (whole / left)[:, None])
+    return [Stem(paths[i], radii[i], int(parent[i]), int(levels[i]), float(t[i]),
+                 R.sub_seed(ctx.seed, int(skel.numbers[parent[i]]), int(nth[i])), ctx.node_id, int(nth[i]))
+            for i in np.nonzero(keep)[0]]
+
+
+def _saved_branches(ctx, skel: Skeleton, p) -> list[Stem]:
+    sources = source_stems(skel, skel.select(p["select"]), p["source_node"])
+    rows = [row for row in read_rows(ctx, p["saved"], sources) if row[1] >= 0]
+    if not rows:
+        return []
+    nth, parent = np.array([r[0] for r in rows]), np.array([r[1] for r in rows])
+    knots = [r[2] for r in rows]
+    at = np.array([k[0] for k in knots])
+    t = skel.table.closest(parent, at)
+    axis, tan, thick = skel.table.sample(parent, t)
+    out = at - axis
+    out = out - tan * dots(out, tan)[:, None]
+    centred = dots(out, out) < (0.1 * thick) ** 2 + 1e-12  # attached on the axis: turn by the golden angle
+    if centred.any():
+        nrm = skel.table.normals(parent, t, tan)
+        roll = (nth * GOLDEN_ANGLE)[:, None]
+        out = np.where(centred[:, None], np.cos(roll) * nrm + np.sin(roll) * np.cross(tan, nrm), out)
+    u = R.doubles(ctx.seed, np.c_[skel.numbers[parent], nth], _child_draws(p) + NOISE_DRAWS)
+    return _children(ctx, skel, p, parent, nth, t, units(out), u, knots, SavedDraws(ctx, p, nth))
+
+
+def _hand_edited(ctx, skel: Skeleton, new: list[Stem], p) -> Skeleton:
+    whole = skel.add(new)
+    if p["clearance"] > 0 and new:  # hidden, not dropped: the numbers of the others stay, and so does their shape
+        cross = spacing.crossing_branches(whole, len(skel.stems), p["clearance"])
+        whole = skel.add([replace(s, hidden=bool(c)) for s, c in zip(new, cross)])
+    return stem_edits.apply(ctx, whole, len(skel.stems), p["edits"], int(p["segments"]), p["tip_radius_ratio"])
+
+
 def eval_branches(ctx, inputs, p):
     skel = _skel(inputs["parent"])
-    rng = R.stream(ctx.seed)
-    ld_offset = float(rng.random())
+    if p["placement"] == "saved":
+        return {"skeleton": _hand_edited(ctx, skel, _saved_branches(ctx, skel, p), p)}
+    ld_offset = float(R.stream(ctx.seed).random())
     parents = skel.select(p["select"])
+    if p["source_node"]:
+        parents = [i for i in parents if skel.stems[i].node == p["source_node"]]
     max_level = skel.max_level
-    new: list[Stem] = []
-    child_index = 0
+    who, where, rolls = [], [], []
     for pi in parents:
         ps = skel.stems[pi]
-        prng = R.stream(ctx.seed, pi)
-        plen = ps.length
-        level_norm = (ps.level + 1) / max(1, max_level + 1)
+        prng = R.stream(ctx.seed, int(skel.numbers[pi]))
         if p["density"] > 0:
-            n = int(round(p["density"] * plen * (p["range_end"] - p["range_start"])))
+            n = int(round(p["density"] * ps.length * (p["range_end"] - p["range_start"])))
         else:
-            n = int(round(P.sample(p["count"], prng, level=level_norm)))
-        ts, rolls = _positions(p["placement"], n, p["range_start"], p["range_end"], p["per_whorl"], prng, ld_offset)
-        T, N, B = transport_frames(ps.points)
-        pt_t = ps.t_of_points()
-        for k, (t, roll) in enumerate(zip(ts, rolls)):
-            crng = R.stream(ctx.seed, pi, k)
-            seed = R.sub_seed(ctx.seed, pi, k)
-            t = float(np.clip(t + crng.uniform(-1, 1) * p["position_jitter"] / max(n, 1), 0, 1))
-            roll = roll + np.radians(crng.uniform(-1, 1) * p["roll_jitter"])
-            pos, tan, pr = ps.sample(t, pt_t)
-            i = min(max(int(np.searchsorted(pt_t, t)), 0), len(pt_t) - 1)
-            nrm = unit(N[i] - tan * float(N[i] @ tan))
-            bin_ = cross3(tan, nrm)
-            out = np.cos(roll) * nrm + np.sin(roll) * bin_
-            angle = np.radians(P.sample(p["angle"], crng, along_parent=t, level=level_norm))
-            direction = normalize(np.cos(angle) * tan + np.sin(angle) * out)
-            remaining = plen * (1 - t)
-            length = P.sample(p["length"], crng, along_parent=t, level=level_norm) \
-                + P.sample(p["length_of_parent"], crng, along_parent=t, level=level_norm) * plen
-            if p["limit_to_parent_rest"]:
-                length = min(length, max(remaining, 0.05 * plen) * 1.5)
-            if length <= 0.01:
-                continue
-            base_r = min(p["radius_ratio"] * pr, pr * 0.95)
-            if base_r < p["min_radius"]:
-                continue
-            pts = _grow_line(pos, direction, length, p["segments"], crng, p["wobble"], p["wobble_frequency"],
-                             P.sample(p["up_bend"], crng, along_parent=t), P.sample(p["gravity"], crng, along_parent=t))
-            radii = _taper(len(pts), base_r, p["tip_radius_ratio"])
-            new.append(Stem(pts, radii, pi, ps.level + 1, t, seed, ctx.node_id))
-            child_index += 1
+            n = int(round(P.sample(p["count"], prng, level=(ps.level + 1) / max(1, max_level + 1))))
+        ts, turn = _positions(p["placement"], n, p["range_start"], p["range_end"], p["per_whorl"], prng, ld_offset)
+        who.append(np.full(len(ts), pi))
+        where.append(ts)
+        rolls.append(turn)
+    new: list[Stem] = []
+    if sum(len(w) for w in who):
+        parent = np.concatenate(who).astype(int)
+        nth, crowd = np.concatenate([np.arange(len(w)) for w in who]), np.concatenate([np.full(len(w), len(w)) for w in who])
+        u = R.doubles(ctx.seed, np.c_[skel.numbers[parent], nth], 2 + _child_draws(p) + NOISE_DRAWS)
+        t = np.clip(np.concatenate(where) + (2 * u[:, 0] - 1) * p["position_jitter"] / crowd, 0, 1)
+        roll = (np.concatenate(rolls) + np.radians((2 * u[:, 1] - 1) * p["roll_jitter"]))[:, None]
+        tan = skel.table.sample(parent, t)[1]
+        nrm = skel.table.normals(parent, t, tan)
+        out = np.cos(roll) * nrm + np.sin(roll) * np.cross(tan, nrm)
+        new = _children(ctx, skel, p, parent, nth, t, out, u[:, 2:])
     # forks at the tips of the new stems (a short pair continuing the stem)
     if p["split_tip"] > 0 and new:
         frng = R.stream(ctx.seed, 1_000_003)
@@ -229,9 +411,9 @@ def eval_branches(ctx, inputs, p):
                 pts = _grow_line(pos, d, s.length * 0.35, max(2, p["segments"] // 2), R.stream(ctx.seed, 7, j, sgn + 1),
                                  p["wobble"], p["wobble_frequency"])
                 forks.append(Stem(pts, _taper(len(pts), max(r, 1e-3) * 0.9, p["tip_radius_ratio"]), first + j,
-                                  s.level + 1, 1.0, R.sub_seed(ctx.seed, 7, j, sgn + 1), ctx.node_id))
+                                  s.level + 1, 1.0, R.sub_seed(ctx.seed, 7, j, sgn + 1), ctx.node_id, (sgn + 1) // 2))
         new += forks
-    return {"skeleton": skel.add(new)}
+    return {"skeleton": _hand_edited(ctx, skel, new, p)}
 
 
 register(NodeSpec(
@@ -245,9 +427,13 @@ register(NodeSpec(
         Param("select", "enum", "newest_level", options=SELECT_OPTIONS, label=H("Grow on", "Nascer em"),
               help=H("Which stems receive children (default: the newest level).",
                      "Quais caules recebem filhos (padrão: o nível mais novo).")),
+        Param("source_node", "string", "", label=H("Source node", "Nó de origem"),
+              help=H("Only grow on stems made by this node id; empty = any.",
+                     "Nasce só em caules criados por este nó; vazio = qualquer um.")),
         Param("placement", "enum", "spiral", options=PLACEMENTS, label=H("Placement", "Disposição"),
-              help=H("spiral = golden angle; alternate; opposite pairs; whorled rings; random.",
-                     "spiral = ângulo áureo; alternate = alternado; opposite = pares; whorled = anéis; random = aleatório.")),
+              help=H("spiral = golden angle; alternate; opposite pairs; whorled rings; random; saved = as imported.",
+                     "spiral = ângulo áureo; alternate = alternado; opposite = pares; whorled = anéis; random = aleatório; saved = como "
+                     "no arquivo importado.")),
         Param("count", "float", 12, min=0, max=500, varying=True, label=H("Count", "Quantidade"),
               help=H("Children per parent stem (used when density is 0).",
                      "Filhos por caule pai (usado quando a densidade é 0).")),
@@ -276,12 +462,32 @@ register(NodeSpec(
         Param("limit_to_parent_rest", "bool", True, label=H("Shorter near tip", "Menor perto da ponta"),
               help=H("Limit children near the parent tip to the parent length left above them.",
                      "Limita os filhos perto da ponta ao comprimento do pai que sobra acima deles.")),
-        Param("radius_ratio", "float", 0.55, min=0.01, max=1, label=H("Radius ratio", "Proporção do raio"),
+        Param("ball_radius", "float", 0.0, min=0, max=3, group="shape", label=H("Ball radius", "Raio da esfera"),
+              help=H("Above 0, children stop on a ball around their parent instead of having a length of their own; a "
+                     "fraction of the parent length.",
+                     "Acima de 0, os filhos param numa esfera em volta do pai em vez de ter comprimento próprio; fração do "
+                     "comprimento do pai.")),
+        Param("ball_position", "float", 0.75, min=0, max=1, group="shape", label=H("Ball position", "Posição da esfera"),
+              help=H("Where the middle of the ball is on the parent (0 base, 1 tip).",
+                     "Onde fica o centro da esfera no pai (0 base, 1 ponta).")),
+        Param("ball_fill", "float", 1.0, min=0.05, max=1.5, group="shape", label=H("Ball fill", "Preenchimento"),
+              help=H("Part of the way to the ball that children fill; leave room for what grows on them.",
+                     "Parte do caminho até a esfera que os filhos ocupam; deixe espaço para o que cresce neles.")),
+        Param("radius_ratio", "float", 0.55, min=0.0, max=2, varying=True, label=H("Radius ratio", "Proporção do raio"),
               help=H("Child base radius as a fraction of the parent radius where it starts.",
                      "Raio da base do filho como fração do raio do pai onde ele nasce.")),
+        Param("radius", "float", 0.0, min=0, max=4, varying=True, label=H("Radius", "Raio"),
+              help=H("Fixed part of the child base radius, meters, added to the ratio.",
+                     "Parte fixa do raio da base do filho, em metros, somada à proporção.")),
         Param("tip_radius_ratio", "float", 0.15, min=0, max=1, label=H("Tip radius", "Raio da ponta"),
               help=H("Child tip radius as a fraction of its base radius.",
                      "Raio da ponta do filho como fração do raio da base.")),
+        Param("radius_profile", "list", [], label=H("Radius profile", "Perfil do raio"), help=PROFILE_HELP),
+        Param("stubby", "float", 0.0, min=0, max=10, group="advanced", label=H("Stubby stems stay thick", "Curtos não afinam"),
+              help=H("Above 0, stems that are short for their radius lose less of it toward the tip; 1 = the full effect. "
+                     "Needs a radius profile.",
+                     "Acima de 0, caules curtos para o próprio raio perdem menos dele até a ponta; 1 = efeito completo. "
+                     "Precisa de um perfil do raio.")),
         Param("up_bend", "float", 15.0, min=-180, max=180, varying=True, label=H("Bend up", "Curvar para cima"),
               help=H("Total bend toward the sky along the child, degrees.",
                      "Curvatura total em direção ao céu ao longo do filho, em graus.")),
@@ -297,9 +503,17 @@ register(NodeSpec(
         Param("min_radius", "float", 0.0, min=0, max=1, label=H("Min radius", "Raio mínimo"),
               help=H("Children thinner than this at their base are not grown.",
                      "Filhos mais finos que isso na base não são criados.")),
+        Param("clearance", "float", 0.0, min=0, max=2, label=H("Room around", "Espaço em volta"),
+              help=H("Above 0, a branch that comes closer than this to another one is left out: the older stays, then "
+                     "the thicker. 0 lets branches cross.",
+                     "Acima de 0, um galho que chega mais perto que isso de outro fica de fora: fica o mais velho, "
+                     "depois o mais grosso. 0 deixa os galhos se cruzarem.")),
         Param("split_tip", "float", 0.0, min=0, max=1, label=H("Fork tips", "Bifurcar pontas"),
               help=H("Chance that a child forks into two short stems at its tip.",
                      "Chance de um filho se bifurcar em dois caules curtos na ponta.")),
+        Param("saved", "list", [], group="advanced", label=H("Saved positions", "Posições salvas"), help=SAVED_HELP),
+        Param("saved_draws", "list", [], group="advanced", label=H("Saved draws", "Sorteios salvos"), help=DRAWS_HELP),
+        Param("edits", "list", [], group="advanced", label=H("Hand edits", "Edições à mão"), help=EDITS_HELP),
     ],
     evaluate=eval_branches,
 ))
@@ -499,8 +713,8 @@ def eval_space_colonization(ctx, inputs, p):
             t = float(arc[min(int(pt), len(arc) - 1)] / max(arc[-1], 1e-9))
         else:
             parent_stem, t = pstem, pt
-        stems.append(Stem(pts, radii, parent_stem, level, t, R.sub_seed(ctx.seed, len(stems)), ctx.node_id))
-    return {"skeleton": skel.add(stems)}
+        stems.append(Stem(pts, radii, parent_stem, level, t, R.sub_seed(ctx.seed, len(stems)), ctx.node_id, len(stems)))
+    return {"skeleton": stem_edits.apply(ctx, skel.add(stems), len(skel.stems), p["edits"])}
 
 
 register(NodeSpec(
@@ -539,6 +753,7 @@ register(NodeSpec(
                      "Expoente do modelo de tubos: raio do pai^e = soma dos raios dos filhos^e (2 a 3).")),
         Param("tip_radius", "float", 0.008, min=0.0005, max=0.2, label=H("Tip radius", "Raio da ponta"),
               help=H("Radius of the finest twigs, meters.", "Raio dos galhos mais finos, em metros.")),
+        Param("edits", "list", [], group="advanced", label=H("Hand edits", "Edições à mão"), help=EDITS_HELP),
     ],
     evaluate=eval_space_colonization,
 ))
@@ -739,7 +954,7 @@ def eval_lsystem(ctx, inputs, p):
         else:
             parent_t = 0.0
         index = len(stems)
-        stems.append(Stem(pts, radii, parent_index, level, parent_t, R.sub_seed(ctx.seed, index), ctx.node_id))
+        stems.append(Stem(pts, radii, parent_index, level, parent_t, R.sub_seed(ctx.seed, index), ctx.node_id, index))
         remap[rid] = index
 
     skel = Skeleton(tuple(stems))
@@ -753,7 +968,7 @@ def eval_lsystem(ctx, inputs, p):
             pts = _lsystem_bend_wobble(s.points, up_bend, wobble, wobble_freq, srng)
             modified.append(replace(s, points=pts))
         skel = Skeleton(tuple(modified)).reattach(skel)
-    return {"skeleton": skel}
+    return {"skeleton": stem_edits.apply(ctx, skel, 0, p["edits"], 8, p["tip_radius_ratio"])}
 
 
 register(NodeSpec(
@@ -812,6 +1027,7 @@ register(NodeSpec(
               help=H("How much the stems wander sideways.", "Quanto os caules ondulam para os lados.")),
         Param("wobble_frequency", "float", 0.8, min=0, max=10, label=H("Wobble frequency", "Frequência da ondulação"),
               help=H("Wobble waves per meter.", "Ondas de ondulação por metro.")),
+        Param("edits", "list", [], group="advanced", label=H("Hand edits", "Edições à mão"), help=EDITS_HELP),
     ],
     evaluate=eval_lsystem,
 ))

@@ -4,10 +4,10 @@
 
 For releases with separate packages, get `AskrGarden-Godot-X.Y.Z.zip` matching the exporter version. The integration uses the MIT license.
 
-::: warning Not validated
-The Godot add-on under `engine/godot/` was written from the Godot 4 documentation. **It has never been run in
-Godot: none of its files has been compiled or opened there yet** (roadmap `godot-shaders`, in validation). The checklist of what to look at first is
-the "Not validated" section of `engine/godot/README.md`.
+::: tip Checked in Godot 4.8
+Run on 2026-12-23 with the Forward+ renderer on Windows: plugin, import script, shaders, LOD switches, impostor, wind and
+bones. Not checked: the Mobile and Compatibility renderers, MultiMesh and performance. Under a strong sun the impostor is
+lighter than the last mesh. The list is in `engine/godot/README.md`.
 :::
 
 ## Which format {#format}
@@ -36,7 +36,7 @@ no conversion. FBX through Godot's importer is not recommended.
 1. Export the tree as GLB with its impostor:
 
    ```sh
-   askrgarden-cli export oak.treegen.json -f glb -o out/oak --impostor
+   askrgarden-cli export oak.askrgarden -f glb -o out/oak --impostor
    ```
 
    Keep `oak_export.json` and the `oak_Impostor_*.png` files next to `oak.glb`.

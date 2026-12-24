@@ -48,7 +48,11 @@ MPC_VECTORS = {"WindDir": (1.0, 0.0, 0.0, 0.0)}  # x, y on the ground plane (uni
 
 # per-material wind parameters (B4 defaults); amplitudes in degrees, flutter in metres, frequencies in Hz
 WIND_PARAMS = {"SwayAmp": 3.0, "SwayFreq": 0.25, "BranchAmp": 12.0, "BranchFreq": 0.6, "FlutterAmp": 0.03,
-               "FlutterFreq": 2.5, "TreeHeight": 8.0}
+               "FlutterFreq": 2.5, "TreeHeight": 8.0, "BranchIndependence": 0.35, "LeafTwist": 0.0}
+# material parameter -> key of wind.profile in <name>_export.json: how far and how fast this tree moves
+WIND_PROFILE = {"SwayAmp": "sway_deg", "SwayFreq": "sway_hz", "BranchAmp": "branch_deg", "BranchFreq": "branch_hz",
+                "BranchIndependence": "branch_independence", "FlutterAmp": "flutter_m", "FlutterFreq": "flutter_hz",
+                "LeafTwist": "twist_m"}
 
 mel = unreal.MaterialEditingLibrary
 eal = unreal.EditorAssetLibrary
@@ -296,7 +300,8 @@ def build_vegetation(name, leaf, mpc):
     names += list(g) + list(p)
     body = ("return AskrWindOffset(WorldPos, ObjectOrigin, PivotRel, NormalWS, VC.r, VC.g, VC.b, UV2.y, Time, CameraPos, "
             "ScaleRef, WindDir.xy, WindStrength, GustScale, GustSpeed, GustAmount, FadeStart, FadeEnd, SwayAmp, SwayFreq, "
-            "BranchAmp, BranchFreq, FlutterAmp, FlutterFreq, TreeHeight);")
+            "BranchAmp, BranchFreq, FlutterAmp, FlutterFreq, TreeHeight, "
+            "BranchIndependence, LeafTwist);")
     wind = custom(mat, "AskrWind", body, names, unreal.CustomMaterialOutputType.CMOT_FLOAT3, USH_VEGETATION, -300, 2400)
     link(wpos, "", wind, "WorldPos")
     link(origin, "", wind, "ObjectOrigin")
@@ -467,6 +472,10 @@ def build_tree(sidecar, source, mats):
         mi = make_instance("%s/MI_%s_%s" % (dest, name, mname), mats["leaf" if leaf else "bark"])
         common_instance_params(mi, source)
         set_scalar(mi, "TreeHeight", side.get("height_m", 8.0))
+        profile = (side.get("wind") or {}).get("profile") or {}  # exports before 2026-12-22 have none
+        for param, key in WIND_PROFILE.items():
+            if key in profile:
+                set_scalar(mi, param, profile[key])
         set_scalar(mi, "Roughness", minfo.get("roughness_factor", 0.8))
         bc = minfo.get("base_color_factor", [1, 1, 1, 1])
         set_vector(mi, "Tint", (bc[0], bc[1], bc[2], 1.0))

@@ -41,7 +41,7 @@ Um agente de IA faz o mesmo com a ferramenta MCP [`install_engine_package`](../m
 1. Exporte a árvore com o impostor:
 
    ```sh
-   askrgarden-cli export oak.treegen.json -f fbx -o out/oak --impostor
+   askrgarden-cli export oak.askrgarden -f fbx -o out/oak --impostor
    ```
 
    ou, na janela de exportação, **FBX** com **Incluir impostor**.

@@ -33,7 +33,7 @@ func _ensure_globals() -> void:
 	var changed := false
 	var live := RenderingServer.global_shader_parameter_get_list()
 	for key in GLOBALS:
-		var setting := "shader_globals/" + key
+		var setting: String = "shader_globals/" + String(key)
 		var type_name: String = GLOBALS[key][0]
 		var value = GLOBALS[key][1]
 		if not ProjectSettings.has_setting(setting):

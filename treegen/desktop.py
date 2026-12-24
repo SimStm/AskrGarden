@@ -41,23 +41,26 @@ def _quiet_streams():
 
 
 def gui_main(argv: list[str] | None = None) -> int:
-    """askrgarden [--library DIR] [--port N]: the editor in its own window."""
+    """askrgarden [project file] [--library DIR] [--port N]: the editor in its own window."""
     import argparse
 
     _quiet_streams()  # before argparse, which prints --help and errors
     parser = argparse.ArgumentParser(prog=GUI_NAME, description="AskrGarden: plant a graph, grow a tree.")
+    parser.add_argument("project", nargs="?", help="project file to open (what a double click on it passes)")
     parser.add_argument("--library", metavar="DIR", help="folder for saved trees and exports, for this session")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"port to try first (default {DEFAULT_PORT})")
     args = parser.parse_args(argv)
     url = server.running_instance(args.port)
     if url:
-        server.open_editor(url, app=True)
+        server.open_editor(server.project_url(url, args.project), app=True)
         return 0
     root = str(app_root())
     try:
-        server.serve(port=args.port, root=root, app=True, library=args.library, exit_when_closed=True)
+        server.serve(port=args.port, root=root, app=True, library=args.library, exit_when_closed=True,
+                     open_project=args.project)
     except OSError:  # the port is taken by something else: any free port will do
-        server.serve(port=0, root=root, app=True, library=args.library, exit_when_closed=True)
+        server.serve(port=0, root=root, app=True, library=args.library, exit_when_closed=True,
+                     open_project=args.project)
     return 0
 
 

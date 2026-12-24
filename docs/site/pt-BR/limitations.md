@@ -1,7 +1,7 @@
 # Limitações e roadmap
 
-O AskrGarden está na primeira versão (dezembro de 2026). Esta página lista o que ele ainda não faz e o que está
-planejado. Cada item cita a entrada do roadmap no repositório (`knowledge/roadmap/`).
+Esta página lista o que ele ainda não faz e o que está
+planejado. O nome entre parênteses é o nome curto do trabalho planejado.
 
 ## Limitações conhecidas {#limitations}
 
@@ -10,27 +10,31 @@ planejado. Cada item cita a entrada do roadmap no repositório (`knowledge/roadm
 - **Os pacotes das engines não estão totalmente validados.** O pacote da Unity é conferido por execuções automáticas
   de compilação e renderização na Unity 6000.6 / URP 17.6, ainda não num projeto real; o alvo HDRP só é compilado, e
   a rota GLB e o movimento do vento não foram conferidos (`unity-impostor-shader`, `unity-wind-shader`). O add-on da
-  Godot e os scripts da Unreal nunca foram executados nessas engines (`godot-shaders`, `unreal-materials`). Ainda não
+  Godot só foi conferido na Godot 4.8 com Forward+ (`godot-shaders`); os scripts da Unreal nunca foram executados
+  (`unreal-materials`). Ainda não
   há modo grama no shader de vegetação. Veja [Shaders das engines](./engines/shaders).
 - **O cartão do impostor em FBX, OBJ e USD** só foi conferido na Unity, pelo FBX (`impostor-other-formats`).
 - O impostor só é exportado quando está ligado (node, janela de exportação ou `--impostor`).
-- Nenhuma exportação do AskrGarden foi conferida na Unreal nem na Godot.
+- Nenhuma exportação do AskrGarden foi conferida na Unreal.
 
 ### Formas de árvore {#shapes}
 
-- Um caule ainda não pode se bifurcar em vários ramos iguais (`stem-fork`); copas largas usam vários níveis de galhos.
-- Um galho não pode ser remodelado arrastando-o no preview 3D (`stem-hand-edit`); a forma vem dos nodes.
-- Ainda não há nodes de L-system nem de simulação de crescimento (`lsystem-node`, `growth-sim-node`).
+- Ainda não há node de simulação de crescimento (`growth-sim-node`). [Idade](./building/modifiers#age) mostra uma árvore pronta quando
+  era mais nova.
+- Alguns detalhes sorteados de um [arquivo importado do SpeedTree](./tutorials/3-import-spm) saem diferentes do original.
 - Algumas espécies são aproximações: araucária, sapopemas da sumaúma, raízes de mangue e de figueira, o topiário em
-  nuvem. O salgueiro-chorão é pesado (cerca de 100 mil triângulos) e os topiários levam alguns segundos para gerar.
+  nuvem. A touceira de bambu e o carvalho são pesados (90 a 100 mil triângulos) e os topiários levam alguns segundos para gerar.
 
 ### Exportação {#export}
 
-- Sem exportação de bones (`bone-export`), estações do ano (`seasons`), lotes de variantes (`variants-batch`), proxies
+- Os [ossos](./export/bones) vêm sem animação nem juntas de física, e só foram conferidos na Unity.
+- Uma estação é uma exportação própria; nada passa de uma para a outra ([Estações](./building/seasons)).
+- Sem lotes de variantes (`variants-batch`), proxies
   para ray tracing (`rt-and-shadow-proxies`) ou exportação de montagem instanciada (`assembly-export`).
 - Atlas único: os níveis de mip acima de 2, mais ou menos, misturam regiões vizinhas; o impostor continua sendo uma
   textura separada.
-- `--fbx-via blender` está escrito, mas não foi testado.
+- `--fbx-via blender` deixa de fora os ossos e o cartão do impostor.
+- O Blender abre o mapa de normal do OBJ como sRGB e a casca fica escura: mude a imagem para *Non-Color*.
 
 ### Programas {#programs}
 

@@ -9,6 +9,7 @@ next Branches node bends only the stems made so far.
 | [Prune](../reference/nodes#prune) | removes stems: too thin, too deep, at random, or outside a volume | thinning a crown, topiary |
 | [Radius rule](../reference/nodes#radius_rule) | rebuilds radii from the tips to the root (pipe model) and adds root flare | natural thickness after all branch levels |
 | [Wobble](../reference/nodes#wobble) | seeded noise along stems | less regular branches |
+| [Age](../reference/nodes#age) | shows the same tree when it was younger | saplings, growth stages |
 
 ## Bend {#bend}
 
@@ -54,3 +55,20 @@ Removing a stem removes its children too.
 | **Stems** | `select` | which stems wobble |
 
 The Trunk node has its own wobble; this node adds wobble to any level.
+
+## Age {#age}
+
+![The same tree at age 0.2, 0.4, 0.7 and 1](/images/renders/age.png)
+
+Put it after the last Branches node and before the leaves. Drag **Age** to watch the tree grow.
+
+| Field | Key | What it does |
+| --- | --- | --- |
+| **Age** | `age` | from 0 (just sprouted) to 1 (as the other nodes made it) |
+| **Height first** | `height_first` | part of its life a stem takes to reach its full length; after that it only thickens |
+| **Thickness** | `thickness` | how late stems thicken; above 1 a young tree is more slender |
+| **Crown rises** | `crown_rises` | 0: branches appear where they will stay; 1: they are there from the start and climb with the trunk |
+
+New wood is thin: each stretch thickens from the moment it is made, and branches keep their shape from one age to the
+next. For growth stages in a game, export the tree once per age. Leaves are placed again on the branches of each age, so
+they do not keep their places.

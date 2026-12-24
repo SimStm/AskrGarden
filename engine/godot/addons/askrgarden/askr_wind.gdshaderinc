@@ -43,11 +43,12 @@ vec3 askr_rotate(vec3 v, vec3 k, float a) {
 
 // Displaces wpos (world metres) and optionally rotates wnrm. Vertex data: flutter_w = COLOR.r, phase = COLOR.g,
 // bend_w = COLOR.b, level = CUSTOM0.y, wpivot = world position of the pivot (UV2.xy, CUSTOM0.x in model space).
-// Amplitudes are in degrees (sway, branch) and metres (flutter, model units: scaled by `scale`).
+// Amplitudes are in degrees (sway, branch) and metres (flutter and leaf twist, model units: scaled by `scale`).
+// independence 0..1: how far each branch may leave the wind direction.
 void askr_wind(inout vec3 wpos, inout vec3 wnrm, vec3 origin, vec3 wpivot, float flutter_w, float phase,
 		float bend_w, float level, float t, float scale, float cam_dist,
 		float sway_amp, float sway_freq, float branch_amp, float branch_freq, float flutter_amp, float flutter_freq,
-		float tree_height, bool rot_normals) {
+		float tree_height, bool rot_normals, float independence, float leaf_twist) {
 	const vec3 Y = vec3(0.0, 1.0, 0.0);
 	vec2 wd = askr_wind_dir;
 	wd = dot(wd, wd) > 1e-6 ? normalize(wd) : vec2(1.0, 0.0);
@@ -74,10 +75,14 @@ void askr_wind(inout vec3 wpos, inout vec3 wnrm, vec3 origin, vec3 wpivot, float
 	// vertical term.
 	float a = askr_smooth_triangle(t * flutter_freq * 1.975 + phase + ph0);
 	float c = askr_smooth_triangle(t * flutter_freq * 0.793 + phase * 1.7 + ph0);
-	wpos += flutter_w * flutter_amp * scale * wl * ff * (a * wnrm + 0.5 * c * Y);
+	vec3 across = cross(wnrm, Y); // the twist swings the leaf sideways within its own plane
+	float across_len = length(across);
+	across = across_len > 1e-3 ? across / across_len : P3;
+	wpos += flutter_w * scale * wl * ff
+			* (flutter_amp * (a * wnrm + 0.5 * c * Y) + leaf_twist * (c * 2.0 - 1.0) * across);
 
 	// Layer 2, branch bend: rigid rotation about the stem pivot, with a per-stem direction jitter.
-	vec3 wb = normalize(mix(W3, P3, 0.35 * sin(ASKR_TAU * phase)));
+	vec3 wb = normalize(mix(W3, P3, independence * sin(ASKR_TAU * phase)));
 	float w2 = 0.6 + 0.4 * askr_smooth_triangle(t * branch_freq * (1.0 + 0.8 * level) + phase + ph0);
 	float thb = radians(branch_amp) * wl * fd * bend_w * bend_w * w2;
 	vec3 kb = normalize(cross(Y, wb)); // rotating about Y x W takes +Y towards W

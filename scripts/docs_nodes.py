@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 from treegen import api  # noqa: E402
 
 NODE_ORDER = ["trunk", "branches", "space_colonization", "lsystem", "volume_shape", "bend", "prune", "radius_rule",
-              "wobble", "stem_fork", "leaves", "fronds", "bark_mesher", "leaf_mesher", "mesh_input", "pbr_material",
+              "wobble", "stem_fork", "age", "leaves", "fronds", "bark_mesher", "leaf_mesher", "mesh_input", "pbr_material",
               "tree_output"]
 CATEGORY_ORDER = ["generators", "modifiers", "foliage", "meshers", "materials", "output"]
 
@@ -31,7 +31,7 @@ CHROME = {
         "same labels and help in the Properties panel (the info button beside each field) and in the tooltip of each "
         "node in the Nodes panel. From the command line: `askrgarden-cli nodes -v` or `askrgarden-cli nodes --json`.",
         "intro": "Each node below lists its ports (what it receives and what it gives) and its parameters. The "
-        "parameter name in bold is what the editor shows; the key in code is what the `.treegen.json` file stores.",
+        "parameter name in bold is what the editor shows; the key in code is what the `.askrgarden` file stores.",
         "types": "Value types on links",
         "types_intro": "A link carries one type of value. The editor colours each port by its type and refuses a link "
         "between different types.",
@@ -65,7 +65,7 @@ CHROME = {
         "os mesmos nomes e explicações no painel Propriedades (o botão de informação ao lado de cada campo) e na dica "
         "de cada node no painel Nodes. Na linha de comando: `askrgarden-cli nodes -v --lang pt` ou `askrgarden-cli nodes --json`.",
         "intro": "Cada node abaixo lista as suas portas (o que recebe e o que entrega) e os seus parâmetros. O nome do "
-        "parâmetro em negrito é o que o editor mostra; a chave em código é o que o arquivo `.treegen.json` guarda.",
+        "parâmetro em negrito é o que o editor mostra; a chave em código é o que o arquivo `.askrgarden` guarda.",
         "types": "Tipos de valor nas ligações",
         "types_intro": "Uma ligação leva um tipo de valor. O editor pinta cada porta pela cor do seu tipo e recusa "
         "ligar tipos diferentes.",
