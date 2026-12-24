@@ -219,4 +219,6 @@ def test_maps_are_remembered_between_builds_and_follow_the_file(tmp_path, monkey
     assert made() == first
     monkeypatch.setattr(imageio, "encode_png", encode)
     imageio.write_png(path, np.full((8, 4, 3), 0.75))
+    later = path.stat().st_mtime_ns + 1_000_000_000  # both writes can land on the same clock tick
+    os.utime(path, ns=(later, later))
     assert imageio.decode_png(made()).shape == (8, 4, 3)
