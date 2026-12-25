@@ -10,8 +10,10 @@ e um prefab.
 
 ::: info O que foi conferido
 Conferido por execuções automáticas na Unity 6000.6 com URP 17.6: todas as passadas de todos os shaders compilam, e uma
-exportação FBX é importada, ganha o LOD Group e é renderizada. Ainda não conferido: o uso por uma pessoa numa cena de
-verdade, o alvo HDRP numa cena HDRP (ele só compila), o caminho GLB e o movimento do vento a olho.
+exportação FBX é importada, ganha o LOD Group e é renderizada. Desde a 1.6.0 o pacote também é usado numa cena de verdade,
+um vale com uma cidade e as suas florestas: as árvores foram vistas em jogos compilados com URP 17.6 (shaders escritos à
+mão) e HDRP 17.6 (versões em Shader Graph), no Windows com Direct3D 12. Ainda não conferido: o caminho GLB e o movimento
+do vento a olho.
 :::
 
 ![Unity, shaders URP escritos à mão: a malha do LOD 0 (esquerda) e o impostor de perto (direita)](/images/unity/mesh-vs-impostor-urp.png)

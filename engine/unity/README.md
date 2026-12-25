@@ -7,8 +7,8 @@ vertex data, two-sided leaves, and the octahedral impostor as the last LOD.
 - Render pipelines: **URP** (hand-written HLSL shaders and Shader Graph versions) and **HDRP** (the Shader Graph
   versions). The Built-in pipeline is not supported.
 - Checked on Unity 6000.6 with URP 17.6: every pass compiles, and an FBX export imports, gets its LOD Group and
-  renders. The HDRP target of the graphs compiles (HDRP 17.6, every pass, no messages) but has not been looked at in
-  an HDRP scene yet.
+  renders. The trees are used in a real scene and were looked at in built games with URP 17.6 and HDRP 17.6 (the graphs),
+  on Windows with Direct3D 12.
 
 [Step-by-step impostor guide / Guia de impostores](IMPOSTORS.md)
 

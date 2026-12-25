@@ -10,8 +10,9 @@ prefab.
 
 ::: info What was checked
 Checked by automated runs on Unity 6000.6 with URP 17.6: every pass of every shader compiles, and an FBX export
-imports, gets its LOD Group and renders. Not checked yet: use by a person in a real scene, the HDRP target in an
-HDRP scene (it only compiles), the GLB route, and the wind motion by eye.
+imports, gets its LOD Group and renders. Since 1.6.0 the package is also in use in a real scene, a valley with a town and
+its forests: the trees were looked at in built games with URP 17.6 (hand-written shaders) and HDRP 17.6 (Shader Graph
+versions), on Windows with Direct3D 12. Not checked yet: the GLB route and the wind motion by eye.
 :::
 
 ![Unity, hand-written URP shaders: the mesh LOD 0 (left) and the impostor at close range (right)](/images/unity/mesh-vs-impostor-urp.png)

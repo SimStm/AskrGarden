@@ -8,8 +8,8 @@ planejado. O nome entre parênteses é o nome curto do trabalho planejado.
 ### Engines {#engines}
 
 - **Os pacotes das engines não estão totalmente validados.** O pacote da Unity é conferido por execuções automáticas
-  de compilação e renderização na Unity 6000.6 / URP 17.6, ainda não num projeto real; o alvo HDRP só é compilado, e
-  a rota GLB e o movimento do vento não foram conferidos (`unity-impostor-shader`, `unity-wind-shader`). O add-on da
+  de compilação e renderização na Unity 6000.6 e usado numa cena de verdade com URP 17.6 e HDRP 17.6, no Windows com
+  Direct3D 12; a rota GLB e o movimento do vento não foram conferidos (`unity-wind-shader`). O add-on da
   Godot só foi conferido na Godot 4.8 com Forward+ (`godot-shaders`); os scripts da Unreal nunca foram executados
   (`unreal-materials`). Ainda não
   há modo grama no shader de vegetação. Veja [Shaders das engines](./engines/shaders).

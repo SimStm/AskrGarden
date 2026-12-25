@@ -5,8 +5,8 @@ under `engine/`. They share the same maths, the same wind values and the same na
 same in each engine.
 
 ::: warning Status
-- **Unity** (`engine/unity/`): compiled and rendered by automated runs on Unity 6000.6 with URP 17.6; not yet used
-  in a real project, and HDRP is only compiled. See [Unity package](./unity-package).
+- **Unity** (`engine/unity/`): compiled and rendered by automated runs on Unity 6000.6, and used in a real scene with URP
+  17.6 and HDRP 17.6. See [Unity package](./unity-package).
 - **Unreal** (`engine/unreal/`): written from Unreal's documentation, **never run in Unreal**. See
   [Unreal Engine](./unreal).
 - **Godot** (`engine/godot/`): checked in Godot 4.8 with Forward+. See [Godot](./godot).
@@ -84,7 +84,7 @@ Each material also has its own amplitudes and frequencies per layer: main sway 3
 
 | Item | Engine | Status |
 | --- | --- | --- |
-| `unity-impostor-shader` | Unity URP / HDRP | in validation: compiled and rendered by automated runs |
+| `unity-impostor-shader` | Unity URP / HDRP | rendered by automated runs and used in a real scene |
 | `unity-wind-shader` | Unity URP / HDRP | in validation: wind motion not yet checked by eye |
 | `unreal-materials` | Unreal | in validation: written, never run |
 | `godot-shaders` | Godot 4 | checked in Godot 4.8, Forward+ |

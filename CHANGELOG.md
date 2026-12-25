@@ -7,10 +7,14 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+OKF: [`knowledge/changes/2026-12-25/engine-status-docs`](knowledge/changes/2026-12-25/engine-status-docs/README.md)
+
 OKF: [`knowledge/changes/2026-12-25/studies-kept-outside`](knowledge/changes/2026-12-25/studies-kept-outside/README.md)
 
 ### Changed
 
+- Documentation (English and Portuguese) and READMEs say what was checked in the engines since 1.6.0: the Unity package is
+  used in a real scene with URP and HDRP, the Godot add-on runs in Godot 4.8, and `AskrGpuForest` draws forests in URP.
 - The design studies (`knowledge/research/`) are kept outside this repository; the product docs and the code comments
   no longer point to them.
 
