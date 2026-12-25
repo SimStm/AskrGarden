@@ -100,6 +100,7 @@ public static class AskrGraphGen
         Float(g, "_Metallic", "Metallic", 0f, 0f, 1f);
         Float(g, "_OcclusionStrength", "Occlusion Strength", 1f, 0f, 1f);
         Float(g, "_VertexOcclusion", "Crown Occlusion (vertex)", 1f, 0f, 1f);
+        Float(g, "_LeafReflection", "Surroundings Mirrored By Leaves", 0.25f, 0f, 1f);
         Colour(g, "_HueVariation", "Color Variation (RGB) Amount (A)", new Color(1f, 0.6f, 0.2f, 0f));
         Toggle(g, "_Wind", "Wind", true);
         Float(g, "_SwayAmp", "Trunk Sway (degrees)", 3f, 0f, 30f);
@@ -138,9 +139,13 @@ public static class AskrGraphGen
         // Fragment stage.
         var uv0 = Place(g, new UVNode { uvChannel = UVChannel.UV0 }, -900, 900);
         var colourF = Place(g, new VertexColorNode(), -900, 1060);
-        var face = Place(g, new IsFrontFaceNode(), -900, 1220);
+        var positionF = Place(g, Space(new PositionNode(), CoordinateSpace.World), -900, 1220);
+        var normalF = Place(g, Space(new NormalVectorNode(), CoordinateSpace.World), -900, 1380);
+        var tangentF = Place(g, Space(new TangentVectorNode(), CoordinateSpace.World), -900, 1540);
+        var bitangentF = Place(g, Space(new BitangentVectorNode(), CoordinateSpace.World), -900, 1700);
+        var viewF = Place(g, Space(new ViewDirectionNode(), CoordinateSpace.World), -900, 1860);
         var surface = Function(g, "AskrVegetationGraph.hlsl", "AskrVegetationSurface", -500, 1000,
-            new[] { In4("UV"), In4("Color"), InBool("FrontFace") },
+            new[] { In4("UV"), In4("Color"), In3("PositionWS"), In3("NormalWS"), In3("TangentWS"), In3("BitangentWS"), In3("ViewWS") },
             new[]
             {
                 Out3("BaseColor"), Out1("Alpha"), Out1("AlphaClipThreshold"), Out3("NormalTS"), Out1("Metallic"),
@@ -148,7 +153,11 @@ public static class AskrGraphGen
             });
         Wire(g, uv0, 0, surface, "UV");
         Wire(g, colourF, 0, surface, "Color");
-        Wire(g, face, 0, surface, "FrontFace");
+        Wire(g, positionF, 0, surface, "PositionWS");
+        Wire(g, normalF, 0, surface, "NormalWS");
+        Wire(g, tangentF, 0, surface, "TangentWS");
+        Wire(g, bitangentF, 0, surface, "BitangentWS");
+        Wire(g, viewF, 0, surface, "ViewWS");
         ToBlock(g, surface, "BaseColor", BlockFields.SurfaceDescription.BaseColor);
         ToBlock(g, surface, "Alpha", BlockFields.SurfaceDescription.Alpha);
         ToBlock(g, surface, "AlphaClipThreshold", BlockFields.SurfaceDescription.AlphaClipThreshold);
@@ -177,6 +186,7 @@ public static class AskrGraphGen
         Colour(g, "_BaseColor", "Tint", Color.white);
         Float(g, "_Cutoff", "Alpha Cutoff", 0.5f, 0f, 1f);
         Float(g, "_Smoothness", "Smoothness", 0.1f, 0f, 1f);
+        Float(g, "_LeafShade", "Shade Between Leaves (darker, like the crown made of leaves)", 0.3f, 0f, 1f);
         Enum(g, "_AskrQuality", "Quality (High = 3 frames + parallax, Medium = 3 frames, Low = 1 frame)", 0,
             new[] { "High", "Medium", "Low" }, new[] { 0, 1, 2 });
         Enum(g, "_Strips", "Strips Drawn", 8, new[] { "Eight", "Four", "Two", "One" }, new[] { 8, 4, 2, 1 });
@@ -184,6 +194,7 @@ public static class AskrGraphGen
         Vector(g, "_Centre", "Centre (tree space)", Vector4.zero);
         Float(g, "_Radius", "Radius", 1f);
         Float(g, "_Grid", "Grid", 8f);
+        Float(g, "_AtlasMaxMip", "Safe Atlas Mip", 0f);
         Float(g, "_FramePx", "Frame Size (px)", 256f);
         Toggle(g, "_Hemi", "Hemisphere Layout", true);
         Float(g, "_MeshStrips", "Strips In The Card Mesh", 8f);

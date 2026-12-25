@@ -388,6 +388,9 @@ namespace AskrGarden.Editor
             material.SetFloat("_BumpScale", (float)AskrJson.Num(described, "normal_scale", 1));
             material.SetFloat("_OcclusionStrength", (float)AskrJson.Num(described, "occlusion_strength", 1));
             material.SetFloat("_Translucency", (float)AskrJson.Num(described, "translucency_factor", 0));
+            // Neighbours hide most of the sky from a leaf, not from bark.
+            bool leaf = cutout || AskrJson.Num(described, "translucency_factor", 0) > 0;
+            if (material.HasProperty("_LeafReflection")) material.SetFloat("_LeafReflection", leaf ? 0.25f : 1f);
             material.SetFloat("_TreeHeight", Mathf.Max(0.1f, (float)AskrJson.Num(root, "height_m", 10)));
             material.SetVector("_AxisSign", new Vector4(-1f, 1f, 1f, 0f));
             material.renderQueue = cutout ? (int)RenderQueue.AlphaTest : (int)RenderQueue.Geometry;

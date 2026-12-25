@@ -80,6 +80,7 @@ Trees When They Are Imported**.
 | --- | --- | --- |
 | Pipelines | URP | URP and HDRP |
 | Light through leaves (translucency) | yes | no (the Lit target has no such input) |
+| Shine of leaves (no grey, mirrored sky) | follows the leaf, share set by **Surroundings Mirrored By Leaves** | normal turned to the viewer, less smoothness |
 | Alpha to coverage | yes | no |
 | Impostor quality levels | shader keywords (cheaper variants) | one variant, branches on a value |
 | Simpler impostor in depth and shadow passes | yes | no (same cost in every pass) |

@@ -81,6 +81,7 @@ AskrGarden > Set Up Trees When They Are Imported**.
 | --- | --- | --- |
 | Pipelines | URP | URP e HDRP |
 | Luz passando pelas folhas (translucidez) | sim | não (o alvo Lit não tem essa entrada) |
+| Brilho das folhas (sem o cinza do céu espelhado) | segue a folha; a parte é ajustada em **Surroundings Mirrored By Leaves** | normal virada para quem olha, menos brilho |
 | Alpha to coverage | sim | não |
 | Níveis de qualidade do impostor | keywords do shader (variantes mais baratas) | uma só variante, com desvio por valor |
 | Impostor mais simples nas passadas de profundidade e sombra | sim | não (mesmo custo em todas as passadas) |

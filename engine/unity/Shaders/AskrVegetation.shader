@@ -17,12 +17,13 @@ Shader "AskrGarden/Vegetation"
         _BumpScale("Normal Strength", Range(0, 2)) = 1
         [Toggle(_ASKR_ORM)] _OrmMapOn("Use Occlusion Roughness Metallic Map", Float) = 0
         [NoScaleOffset] _OrmMap("Occlusion (R) Roughness (G) Metallic (B)", 2D) = "white" {}
-        _Smoothness("Smoothness", Range(0, 1)) = 0.2
+        _Smoothness("Smoothness (scales the map)", Range(0, 1)) = 0.2
         _Metallic("Metallic", Range(0, 1)) = 0
         _OcclusionStrength("Occlusion Strength", Range(0, 1)) = 1
         _VertexOcclusion("Crown Occlusion (vertex)", Range(0, 1)) = 1
 
         [Header(Leaves)]
+        _LeafReflection("Surroundings Mirrored By Leaves", Range(0, 1)) = 0.25
         _Translucency("Light Through Leaves", Range(0, 2)) = 0
         _TranslucencyColor("Translucency Color (without a map)", Color) = (0.8, 1.0, 0.4, 1)
         [Toggle(_ASKR_THROUGH)] _TranslucencyMapOn("Use Translucency Map", Float) = 0
@@ -50,6 +51,7 @@ Shader "AskrGarden/Vegetation"
 
     SubShader
     {
+        PackageRequirements { "com.unity.render-pipelines.universal" }
         Tags
         {
             "RenderType" = "Opaque"
@@ -108,7 +110,9 @@ Shader "AskrGarden/Vegetation"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 half4 base = AskrBaseColor(input);
-                float3 normalWS = AskrSurfaceNormal(input, IS_FRONT_VFACE(facing, true, false));
+                half3 viewWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                float3 shineNormalWS;
+                float3 normalWS = AskrSurfaceNormals(input, IS_FRONT_VFACE(facing, true, false), viewWS, shineNormalWS);
 
                 // Per-instance colour variation, from the object origin (no per-instance property needed).
                 half vary = input.fogAndOcclusion.z * _HueVariation.a;
@@ -120,7 +124,7 @@ Shader "AskrGarden/Vegetation"
                 #if defined(_ASKR_ORM)
                     half3 orm = SAMPLE_TEXTURE2D(_OrmMap, sampler_OrmMap, input.uv).rgb;
                     occlusion *= lerp(1.0, orm.r, _OcclusionStrength);
-                    smoothness = 1.0 - orm.g;
+                    smoothness = 1.0 - orm.g * (1.0 - _Smoothness); // the material scales the map, as in glTF
                     metallic = orm.b;
                 #endif
 
@@ -128,12 +132,13 @@ Shader "AskrGarden/Vegetation"
                 inputData.positionWS = input.positionWS;
                 inputData.positionCS = input.positionCS;
                 inputData.normalWS = normalWS;
-                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                inputData.viewDirectionWS = viewWS;
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
                 #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
                     inputData.shadowCoord = float4(inputData.normalizedScreenSpaceUV, 0.0, 1.0);
                 #elif defined(MAIN_LIGHT_CALCULATE_SHADOWS)
-                    inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
+                    inputData.shadowCoord = TransformWorldToShadowCoord(
+                        AskrIsLeaf() ? AskrShadowPosition(input.positionWS, normalWS) : input.positionWS);
                 #else
                     inputData.shadowCoord = float4(0.0, 0.0, 0.0, 0.0);
                 #endif
@@ -148,20 +153,25 @@ Shader "AskrGarden/Vegetation"
                 surfaceData.metallic = metallic;
                 surfaceData.occlusion = occlusion;
 
-                half4 color = UniversalFragmentPBR(inputData, surfaceData);
-
-                // Light through a leaf: the main light on the far side, stronger when looking towards the light.
-                Light mainLight = GetMainLight(inputData.shadowCoord, input.positionWS, inputData.shadowMask);
-                half back = saturate(dot(-normalWS, mainLight.direction));
-                half towards = pow(saturate(dot(inputData.viewDirectionWS, -mainLight.direction)), 4.0);
-                #if defined(_ASKR_THROUGH)
-                    half3 through = SAMPLE_TEXTURE2D(_TranslucencyMap, sampler_TranslucencyMap, input.uv).rgb;
-                #else
-                    half3 through = albedo * _TranslucencyColor.rgb;
-                #endif
-                color.rgb += through * mainLight.color
-                    * ((0.5 * back + 0.5 * towards) * _Translucency * occlusion
-                        * mainLight.shadowAttenuation * mainLight.distanceAttenuation);
+                half4 color;
+                if (AskrIsLeaf())
+                {
+                    surfaceData.metallic = 0.0;
+                    AskrLeaf leaf;
+                    leaf.shineNormalWS = shineNormalWS;
+                    leaf.reflection = _LeafReflection;
+                    #if defined(_ASKR_THROUGH)
+                        half3 map = SAMPLE_TEXTURE2D(_TranslucencyMap, sampler_TranslucencyMap, input.uv).rgb;
+                        leaf.through = AskrThroughMap(map, albedo, _TranslucencyColor.rgb, _Translucency) * occlusion;
+                    #else
+                        leaf.through = AskrThroughColour(albedo, _TranslucencyColor.rgb, _Translucency) * occlusion;
+                    #endif
+                    color = AskrLeafFragment(inputData, surfaceData, leaf);
+                }
+                else
+                {
+                    color = UniversalFragmentPBR(inputData, surfaceData);
+                }
 
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
                 #if defined(_ALPHATEST_ON)

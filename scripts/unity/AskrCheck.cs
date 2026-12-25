@@ -1,5 +1,5 @@
-// Editor script for scripts/unity_shader_check.py: compiles every AskrGarden shader pass under URP and writes
-// askr_check.txt (errors and warnings per shader). With -render it also imports Assets/Tree and renders pictures.
+// Editor script for scripts/unity_shader_check.py: imports the exports in Assets/Tree under URP and renders pictures.
+// AskrCompile.cs has the part that compiles the shaders.
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -10,10 +10,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-public static class AskrCheck
+public static partial class AskrCheck
 {
-    const string Report = "askr_check.txt";
-
     internal static void EnsurePipeline()
     {
         if (GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset) return;
@@ -35,103 +33,7 @@ public static class AskrCheck
         AssetDatabase.SaveAssets();
     }
 
-    public static void Run() => Compile("UniversalPipeline", false);
-
-    // Makes an HDRP asset the active pipeline. By name: this file must also compile in a project without HDRP.
-    static bool EnsureHdrp()
-    {
-        var type = System.Type.GetType("UnityEngine.Rendering.HighDefinition.HDRenderPipelineAsset, Unity.RenderPipelines.HighDefinition.Runtime");
-        if (type == null) return false;
-        var asset = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>("Assets/Settings/HDRP.asset");
-        if (asset == null)
-        {
-            Directory.CreateDirectory("Assets/Settings");
-            asset = (RenderPipelineAsset)ScriptableObject.CreateInstance(type);
-            AssetDatabase.CreateAsset(asset, "Assets/Settings/HDRP.asset");
-        }
-        GraphicsSettings.defaultRenderPipeline = asset;
-        QualitySettings.renderPipeline = asset;
-        AssetDatabase.SaveAssets();
-        return true;
-    }
-
-    // The HDRP target of the Shader Graph versions: compile only (the check project has no HDRP scene set up). Needs
-    // HDRP in the project: --package com.unity.render-pipelines.high-definition=<version>.
-    public static void RunHdrp() => Compile("HDRenderPipeline", true);
-
-    static void Compile(string pipelineTag, bool graphsOnly)
-    {
-        var sb = new StringBuilder();
-        int errors = 0;
-        try
-        {
-            if (graphsOnly)
-            {
-                if (!EnsureHdrp()) { sb.AppendLine("ERROR HDRP is not in the project (add it with --package)"); errors++; }
-            }
-            else EnsurePipeline();
-            // no frame has been rendered yet in batch mode, so the pipeline has not announced itself to the shaders
-            Shader.globalRenderPipeline = pipelineTag;
-            sb.AppendLine("compiling for: " + pipelineTag);
-            sb.AppendLine("pipeline: " + (GraphicsSettings.currentRenderPipeline ? GraphicsSettings.currentRenderPipeline.GetType().Name : "none"));
-            AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
-            var shaders = new List<Shader>();
-            foreach (var guid in AssetDatabase.FindAssets("t:Shader", new[] { "Packages/com.askrgarden.unity" }))
-            {
-                var path = AssetDatabase.GUIDToAssetPath(guid);
-                var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
-                if (graphsOnly && !path.EndsWith(".shadergraph")) continue;
-                if (shader != null) { shaders.Add(shader); sb.AppendLine("shader: " + shader.name + "  (" + path + ")"); }
-            }
-            if (shaders.Count == 0) { sb.AppendLine("ERROR no shader found in Packages/com.askrgarden.unity"); errors++; }
-            foreach (var shader in shaders)
-            {
-                var mat = new Material(shader);
-                int passes = mat.passCount;
-                for (int p = 0; p < passes; p++) sb.AppendLine("    pass " + p + ": " + mat.GetPassName(p));
-                // the default variant, each local keyword alone, then all of them with the common global ones
-                var local = shader.keywordSpace.keywordNames.Where(k => k.StartsWith("_ASKR") || k == "_ALPHATEST_ON" || k == "_NORMALMAP").ToArray();
-                var sets = new List<string[]> { new string[0] };
-                foreach (var k in local) sets.Add(new[] { k });
-                sets.Add(local.Where(k => !k.StartsWith("_ASKRQUALITY")).Concat(new[] { "LOD_FADE_CROSSFADE", "_MAIN_LIGHT_SHADOWS_CASCADE", "_ADDITIONAL_LIGHTS", "_CLUSTER_LIGHT_LOOP", "_SHADOWS_SOFT", "FOG_EXP2", "_CASTING_PUNCTUAL_LIGHT_SHADOW" }).ToArray());
-                sets.Add(new[] { "_MAIN_LIGHT_SHADOWS_SCREEN", "_SCREEN_SPACE_OCCLUSION", "_LIGHT_COOKIES", "_LIGHT_LAYERS", "DOTS_INSTANCING_ON", "INSTANCING_ON" });
-                if (!graphsOnly) sets.Add(new[] { "PROCEDURAL_INSTANCING_ON", "_ALPHATEST_ON", "LOD_FADE_CROSSFADE" }); // AskrGpuForest
-                if (graphsOnly) sets.Add(new[] { "_ALPHATEST_ON", "_DOUBLESIDED_ON", "LOD_FADE_CROSSFADE", "SHADOW_MEDIUM" });
-                int seen = 0;
-                foreach (var set in sets)
-                {
-                    mat.shaderKeywords = set;
-                    for (int p = 0; p < passes; p++)
-                    {
-                        ShaderUtil.CompilePass(mat, p, true);
-                        int now = ShaderUtil.GetShaderMessages(shader).Length;
-                        if (now != seen) sb.AppendLine("  messages first seen in pass " + p + " (" + mat.GetPassName(p) + ") with [" + string.Join(" ", set) + "]");
-                        seen = now;
-                    }
-                }
-                sb.AppendLine("  keyword sets compiled: " + sets.Count + "  (local: " + string.Join(" ", local) + ")");
-                var msgs = ShaderUtil.GetShaderMessages(shader);
-                sb.AppendLine("  passes: " + passes + "  supported: " + shader.isSupported + "  messages: " + msgs.Length);
-                foreach (var m in msgs)
-                {
-                    bool err = m.severity == ShaderCompilerMessageSeverity.Error;
-                    if (err) errors++;
-                    sb.AppendLine("  " + (err ? "ERROR " : "warn  ") + m.file + ":" + m.line + "  " + m.message + "  [" + m.platform + "]");
-                }
-                if (ShaderUtil.ShaderHasError(shader)) { errors++; sb.AppendLine("  ERROR ShaderHasError"); }
-                if (graphsOnly && passes < 5) { errors++; sb.AppendLine("  ERROR the HDRP subshader was not selected (" + passes + " pass)"); }
-                Object.DestroyImmediate(mat);
-            }
-        }
-        catch (System.Exception e)
-        {
-            errors++;
-            sb.AppendLine("EXCEPTION " + e);
-        }
-        sb.AppendLine("errors: " + errors);
-        File.WriteAllText(Report, sb.ToString());
-        EditorApplication.Exit(errors == 0 ? 0 : 3);
-    }
+    public static void Run() => Compile("UniversalPipeline", false, EnsurePipeline);
 
     // Import the export in Assets/Tree, set it up with the package's importer, and render the mesh and the impostor
     // from the same cameras into askr_render_*.png (left: mesh LOD0, right: impostor).
@@ -287,6 +189,159 @@ public static class AskrCheck
         sb.AppendLine("errors: " + errors);
         File.WriteAllText(Report, sb.ToString());
         EditorApplication.Exit(errors == 0 ? 0 : 3);
+    }
+
+    // How leaves look under a sky: every export below Assets/Tree, with and without its roughness map, the sun behind the
+    // viewer, at the side and behind the tree. askr_leaves_<tree>.png: columns = sun and height of the viewer, rows =
+    // roughness map on, off, impostor. A leaf must not turn grey by mirroring the sky, so each picture is also drawn
+    // without reflections: "sky" is the light the reflection adds, "grey" the share of pixels with hardly any colour.
+    public static void Leaves()
+    {
+        var sb = new StringBuilder();
+        int errors = 0;
+        try
+        {
+            EnsurePipeline();
+            PlayerSettings.colorSpace = ColorSpace.Linear;
+            AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+            foreach (var json in Directory.GetFiles("Assets/Tree", "*_export.json", SearchOption.AllDirectories))
+            {
+                var prefab = AskrGarden.Editor.AskrTreeSetup.SetUp(json.Replace('\\', '/'));
+                if (prefab == null) { sb.AppendLine("ERROR setup failed: " + json); errors++; continue; }
+                errors += LeavesOf(prefab, sb);
+            }
+        }
+        catch (System.Exception e) { errors++; sb.AppendLine("EXCEPTION " + e); }
+        sb.AppendLine("errors: " + errors);
+        File.WriteAllText(Report, sb.ToString());
+        EditorApplication.Exit(errors == 0 ? 0 : 3);
+    }
+
+    // The same with the Shader Graph versions.
+    public static void LeavesGraph()
+    {
+        bool before = AskrGarden.Editor.AskrTreeSetup.UseShaderGraph;
+        AskrGarden.Editor.AskrTreeSetup.UseShaderGraph = true;
+        suffix = "_graph";
+        try { Leaves(); }
+        finally { AskrGarden.Editor.AskrTreeSetup.UseShaderGraph = before; }
+    }
+
+    static Cubemap Sky()
+    {
+        const int N = 64;
+        var sky = new Cubemap(N, TextureFormat.RGBAHalf, true);
+        for (int f = 0; f < 6; f++)
+        {
+            var px = new Color[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f;
+                    float up = f == 2 ? 1f : f == 3 ? -1f : -v;
+                    float h = up / Mathf.Sqrt(1f + u * u + v * v);
+                    px[y * N + x] = h > 0f ? Color.Lerp(new Color(0.85f, 0.95f, 1.1f), new Color(0.3f, 0.5f, 0.95f), Mathf.Sqrt(h)) : new Color(0.22f, 0.2f, 0.16f);
+                }
+            sky.SetPixels(px, (CubemapFace)f);
+        }
+        sky.Apply(true);
+        return sky;
+    }
+
+    static int LeavesOf(GameObject prefab, StringBuilder sb)
+    {
+        const int W = 448;
+        UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.62f, 0.72f, 0.86f);
+        RenderSettings.ambientEquatorColor = new Color(0.55f, 0.58f, 0.58f);
+        RenderSettings.ambientGroundColor = new Color(0.3f, 0.29f, 0.25f);
+        RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+        RenderSettings.customReflectionTexture = Sky();
+        var sun = new GameObject("Sun").AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.color = new Color(1f, 0.96f, 0.88f);
+        sun.intensity = 1.5f;
+        sun.shadows = LightShadows.Soft;
+        var tree = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+        var group = tree.GetComponent<LODGroup>();
+        var bounds = group.GetLODs()[0].renderers[0].bounds; // the card of the impostor is larger than the tree
+        var cam = new GameObject("Camera").AddComponent<Camera>();
+        cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        var back = new Color(1f, 0f, 1f);
+        cam.backgroundColor = back;
+        cam.fieldOfView = 30f;
+        cam.farClipPlane = 1000f;
+        var rt = new RenderTexture(W, W, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+        cam.targetTexture = rt;
+        ((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline).shadowDistance = 200f;
+        // x = pitch of the view, y = turn of the sun against the view, z = share of the tree in the picture
+        var views = new[] { new Vector3(4f, 30f, 1f), new Vector3(4f, 100f, 1f), new Vector3(4f, 170f, 1f), new Vector3(35f, 100f, 1f), new Vector3(4f, 30f, 0.25f), new Vector3(4f, 170f, 0.25f) };
+        var sheet = new Texture2D(W * views.Length, W * 3, TextureFormat.RGB24, false);
+        var shot = new Texture2D(W, W, TextureFormat.RGB24, false);
+        var materials = tree.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials).Where(m => m).Distinct().ToArray();
+        bool hasOrm = materials.Any(m => m.HasProperty("_OrmMapOn") && m.GetFloat("_OrmMapOn") > 0.5f);
+        sb.AppendLine(prefab.name + "  colour space " + QualitySettings.activeColorSpace);
+        foreach (var m in materials)
+            if (m.HasProperty("_OrmMapOn"))
+                sb.AppendLine("  " + m.name + ": " + m.shader.name + " smoothness " + m.GetFloat("_Smoothness").ToString("0.00") + " map " + m.GetFloat("_OrmMapOn") + (m.HasProperty("_Translucency") ? " translucency " + m.GetFloat("_Translucency").ToString("0.00") + " map " + m.GetFloat("_TranslucencyMapOn") : ""));
+        int errors = 0;
+        cam.Render(); // the first picture has no ambient light yet
+        for (int row = 0; row < 3; row++)
+        {
+            string label = row == 0 ? "map on  " : row == 1 ? "map off " : "impostor";
+            if (row == 1 && !hasOrm) continue;
+            foreach (var m in materials)
+                if (m.HasProperty("_OrmMapOn") && hasOrm)
+                {
+                    if (row == 1) { m.SetFloat("_OrmMapOn", 0f); m.DisableKeyword("_ASKR_ORM"); }
+                    else if (m.GetTexture("_OrmMap")) { m.SetFloat("_OrmMapOn", 1f); m.EnableKeyword("_ASKR_ORM"); }
+                }
+            group.ForceLOD(row == 2 ? group.lodCount - 1 : 0);
+            cam.Render(); // the shaders of this level may still be compiling
+            System.Threading.Thread.Sleep(200);
+            for (int v = 0; v < views.Length; v++)
+            {
+                var rot = Quaternion.Euler(views[v].x, 20f, 0f);
+                float distance = bounds.extents.magnitude * views[v].z / Mathf.Sin(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+                var target = bounds.center + Vector3.up * (views[v].z < 1f ? bounds.extents.y * 0.1f : 0f);
+                var side = rot * Vector3.forward; side.y = 0f;
+                if (views[v].z < 1f) target -= side.normalized * Mathf.Min(bounds.extents.x, bounds.extents.z) * 0.7f;
+                cam.transform.position = target - rot * Vector3.forward * distance;
+                cam.transform.rotation = rot;
+                sun.transform.rotation = Quaternion.Euler(38f, 20f + views[v].y, 0f);
+                double[] light = new double[2];
+                int covered = 0, grey = 0; double r0 = 0, g0 = 0, b0 = 0;
+                for (int mirror = 0; mirror < 2; mirror++)
+                {
+                    RenderSettings.reflectionIntensity = mirror;
+                    cam.Render();
+                    RenderTexture.active = rt;
+                    shot.ReadPixels(new Rect(0, 0, W, W), 0, 0);
+                    RenderTexture.active = null;
+                    covered = 0;
+                    foreach (var c in shot.GetPixels32())
+                    {
+                        if (c.r > 150 && c.b > 150 && c.g < 100) continue; // background
+                        covered++;
+                        var lin = ((Color)c).linear;
+                        light[mirror] += (lin.r + lin.g + lin.b) / 3.0;
+                        if (mirror == 0) continue;
+                        int hi = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), lo = Mathf.Min(c.r, Mathf.Min(c.g, c.b));
+                        if (hi > 40 && hi - lo < 0.15f * hi) grey++;
+                        r0 += lin.r; g0 += lin.g; b0 += lin.b;
+                    }
+                }
+                shot.Apply();
+                sheet.SetPixels(v * W, (2 - row) * W, W, W, shot.GetPixels());
+                sb.AppendLine("  " + label + " pitch " + views[v].x + " sun " + views[v].y + " zoom " + views[v].z + ": sky " + (100.0 * (light[1] - light[0]) / light[1]).ToString("0.0")
+                    + "%  grey " + (100.0 * grey / covered).ToString("0.0") + "%  mean rgb " + new Vector3((float)(r0 / covered), (float)(g0 / covered), (float)(b0 / covered)).ToString("0.000"));
+            }
+        }
+        sheet.Apply();
+        File.WriteAllBytes("askr_leaves_" + prefab.name + suffix + ".png", sheet.EncodeToPNG());
+        return errors;
     }
 
     static int RenderPrefab(GameObject prefab, StringBuilder sb)

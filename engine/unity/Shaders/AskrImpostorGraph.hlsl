@@ -15,6 +15,7 @@
 #define ASKR_IMPOSTOR_GRAPH_INCLUDED
 
 #include "AskrImpostor.hlsl"
+#include "AskrLeafNormal.hlsl"
 
 struct AskrGraphView
 {
@@ -78,9 +79,9 @@ void AskrImpostorSurface_float(float3 PositionOS, out float3 BaseColor, out floa
     AskrImpostorSurface s = AskrImpostorFragment(TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap),
         TEXTURE2D_ARGS(_NormalDepthMap, sampler_NormalDepthMap), ro, rd, ddx(positionTree), ddy(positionTree),
         _Centre.xyz, _Radius, _Grid, _Hemi, _FramePx, _AskrQuality < 1.5, _AskrQuality < 0.5);
-    BaseColor = s.albedo * _BaseColor.rgb;
+    BaseColor = s.albedo * _BaseColor.rgb * (1.0 - _LeafShade);
     Alpha = s.alpha;
-    NormalOS = s.normal * _AxisSign.xyz;
+    NormalOS = AskrFaceViewer(s.normal, -rd) * _AxisSign.xyz; // facing away it would mirror the sky (grey leaves)
     #endif
 }
 
