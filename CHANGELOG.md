@@ -7,6 +7,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.6.1] - 2026-12-25
+
 OKF: [`knowledge/changes/2026-12-25/leaf-light-unity`](knowledge/changes/2026-12-25/leaf-light-unity/README.md) — leaves in
 Unity no longer turn grey under a sky and let light through in their own colour
 
