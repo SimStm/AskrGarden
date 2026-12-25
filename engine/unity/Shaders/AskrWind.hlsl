@@ -1,7 +1,7 @@
 // AskrGarden vegetation wind: three layers driven by the vertex data AskrGarden exports (treegen_wind_v1).
 //
 // One source for the hand-written URP shader (AskrVegetation.shader) and the Shader Graph Custom Function nodes
-// (AskrVegetationGraph.hlsl). The design is in knowledge/research/vegetation-shaders.md, section B4; the concepts come
+// (AskrVegetationGraph.hlsl). The design is our own, shared by the three engines; the concepts come
 // from published work:
 //   - detail and main bending with smoothed triangle waves: T. Sousa, "Vegetation Procedural Animation and Shading
 //     in Crysis", GPU Gems 3, chapter 16 (2007);

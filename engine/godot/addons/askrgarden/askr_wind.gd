@@ -1,8 +1,8 @@
 @tool
 class_name AskrWind
 extends Node
-## Sets the global shader parameters the AskrGarden vegetation shaders read (wind, B4 of
-## knowledge/research/vegetation-shaders.md). Artificial wind only: no engine object feeds it. Add one to a scene;
+## Sets the global shader parameters the AskrGarden vegetation shaders read (wind, the
+## formula set shared by the three engines). Artificial wind only: no engine object feeds it. Add one to a scene;
 ## being a @tool script it also drives the editor viewport. Names match askr_wind.gdshaderinc and the Shader Globals
 ## the plugin creates (Project Settings > Shader Globals).
 

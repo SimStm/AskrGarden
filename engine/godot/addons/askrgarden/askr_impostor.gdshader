@@ -2,14 +2,14 @@
 // (knowledge/product/impostors.md): hemi-octahedral or full octahedral grid of frames, three-frame blend with weights
 // 1 - max(t), |t.x - t.y|, min(t), virtual projection of the view ray on each frame's plane (divisor clamped to 0.05),
 // one depth parallax step (uv += off * (0.5 - depth)), coverage-weighted colour and normal blend, alpha test 0.5.
-// Method background: knowledge/research/impostors-kvyverse.md (strip cut-out, blend) and the octahedral impostor
-// technique of Brucks (impostor baker for UE4), cited in knowledge/research/realtime-rendering.md.
+// Method background: the octahedral impostor technique of R. Brucks ("Octahedral Impostors", Shaderbits, 2018) and the
+// Kvyverse three.js impostor demo (strip cut-out, blend).
 //
 // Card: the exported card mesh (8 strips, 16 triangles). Its vertices are moved here, in the vertex stage:
 //   - the card is a billboard around `centre` (model space), facing the camera, `radius` * card_margin in size;
 //   - each strip edge is placed at the union of the strip bounds of the frames that may be shown (read from
 //     <name>_Impostor_Strips.png with texelFetch), widened by 1/32 and by the roll of the frames, and cut by the
-//     silhouette circle (research: impostors-kvyverse.md "Strip bounds");
+//     silhouette circle (the strip bounds of the bake);
 //   - `strips` (8, 4, 2, 1) merges neighbouring rows: a merged strip spans its whole group, the others collapse.
 // Card vertex data (treegen/impostor.py Impostor.card_mesh): UV (TEXCOORD_0) = atlas cell (0,0) with v nudged 1/64 of
 // a strip row into its strip: row = floor(v * grid * 8), a strip's top edge when fract(v * grid * 8) < 0.5.

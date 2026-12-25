@@ -7,8 +7,8 @@ tags: [product, unreal, shader, wind, impostors, engine]
 
 # Unreal Engine 5 materials built by script
 
-Source: `engine/unreal/` (user guide: `engine/unreal/README.md`). Maths: formula set B4 and the impostor brief B5 of
-`knowledge/research/vegetation-shaders.md`, vertex data of `engine-data.md`, impostor data of `impostors.md`.
+Source: `engine/unreal/` (user guide: `engine/unreal/README.md`). Maths: the wind and impostor formulas shared by the
+three engines, vertex data of `engine-data.md`, impostor data of `impostors.md`.
 **Status: in validation.** Written from the Unreal 5 Python and editor docs; never run (roadmap `unreal-materials`).
 Calls taken from documentation are marked `DOC` in the script, and the README lists what to check first.
 

@@ -12,9 +12,6 @@ single source of truth: `askrgarden-cli nodes --json` and `GET /api/nodes` publi
 ranges, JSON Schema and bilingual help, and the editor builds its node panels from that. This page is the design
 overview; the generated catalog is the reference.
 
-Research behind it: `knowledge/research/market-patterns.md` (shared concepts across tools),
-`knowledge/research/generation-algorithms.md` (algorithms).
-
 ## Value types on edges
 
 | Type | What it is |

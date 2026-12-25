@@ -7,8 +7,6 @@ tags: [product, engine, wind, lod, unity]
 
 # Engine data
 
-Research: `knowledge/research/realtime-rendering.md`, `knowledge/research/research-implications.md`.
-
 ## Wind vertex data (layout `treegen_wind_v1`)
 
 Written when `tree_output.wind_data` is on. Uses standard channels every importer keeps (glTF `COLOR_0`,
@@ -25,7 +23,7 @@ Written when `tree_output.wind_data` is on. Uses standard channels every importe
 | `TEXCOORD_2.y` | hierarchy level, normalized: 0 trunk, 1 deepest level | 0–1 |
 
 Unreal note: Nanite foliage voxels overwrite vertex alpha, so a future Unreal profile moves the AO out of
-`COLOR_0.a` (research addendum in `realtime-rendering.md`).
+`COLOR_0.a`.
 
 This is a proven minimum (main bending of the whole tree from its height + branch bending around a pivot + detail
 flutter, as in published game vegetation shading), not a copy of any tool's layout. The meaning is also written into
@@ -80,8 +78,6 @@ the tree: it is the engine's, and in the editor a setting of the preview.
   crown does not thin out.
 - Each mesh stays under 65,535 vertices per primitive (16-bit indices) and few materials (bark, leaves).
 - The last LOD can be an **octahedral impostor**, baked in the same export (`impostors.md`); the FBX export names its card `<name>_LOD<N>` so Unity adds it to the LOD Group.
-
-Research: `knowledge/research/industry-talks-sony-rockstar.md`, `industry-talks-ubisoft-and-others.md`.
 
 ## Placement metadata
 

@@ -9,7 +9,7 @@ used) and run in Godot 4.8, Forward+, on 2026-12-23: see "Checked" and "Not vali
 ```
 engine/godot/addons/askrgarden/
   plugin.cfg, plugin.gd            editor plugin: creates the wind Shader Globals, fixes impostor texture import
-  askr_wind.gdshaderinc            the wind maths (formula set B4 of knowledge/research/vegetation-shaders.md)
+  askr_wind.gdshaderinc            the wind maths (the formula set shared by the three engines)
   askr_vegetation_body.gdshaderinc shared body of the three vegetation shaders
   askr_vegetation.gdshader         leaves: alpha scissor, two-sided, backlight, wind
   askr_vegetation_a2c.gdshader     the same with alpha-to-coverage (needs MSAA)
@@ -100,7 +100,7 @@ the union of the strip bounds of the three frames that can show (`texelFetch` of
 
 - `quality`: 0 = 3 frames + parallax, 1 = 3 frames, 2 = nearest frame (the strip cut follows).
 - `strips`: 8, 4, 2 or 1; merges neighbouring rows (collapses the others to zero height). It is only a vertex-side
-  saving (see the research brief: negligible gain); it exists as requested.
+  saving (negligible gain); it exists as requested.
 - `card_margin` (1.15): card size relative to the capture sphere; `roughness`, `backlight`, `show_frames` (debug).
 
 Per tier, use the material per LOD distance yourself if wanted (e.g. quality 2 on a second material for far trees).
@@ -137,6 +137,5 @@ Godot 4.8, Windows, Vulkan, Forward+, English oak of the library (72k triangles,
 
 ## Known gaps
 
-No dithered cross-fade, no interaction (pushers), no hashed alpha, no depth write for the impostor (as decided in the
-research brief), no Compatibility-renderer check, no FBX path test (FBX through Godot's importer is not recommended:
-use the GLB).
+No dithered cross-fade, no interaction (pushers), no hashed alpha, no depth write for the impostor (by design),
+no Compatibility-renderer check, no FBX path test (FBX through Godot's importer is not recommended: use the GLB).
