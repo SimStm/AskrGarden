@@ -10,8 +10,10 @@ Shader "AskrGarden/Impostor"
         [MainColor] _BaseColor("Tint", Color) = (1, 1, 1, 1)
         _Cutoff("Alpha Cutoff", Range(0, 1)) = 0.5
         _Smoothness("Smoothness", Range(0, 1)) = 0.1
+        _LeafReflection("Surroundings Mirrored By Leaves", Range(0, 1)) = 0.25
         _Translucency("Translucency", Range(0, 1)) = 0.3
         _CrownShading("Soft Crown Shading (0 = every leaf, 1 = the whole crown)", Range(0, 1)) = 0.3
+        _LeafShade("Shade Between Leaves (darker, like the crown made of leaves)", Range(0, 1)) = 0.3
         _TranslucencyColor("Translucency Color", Color) = (0.8, 1.0, 0.4, 1)
 
         [Header(Quality)]
@@ -32,6 +34,7 @@ Shader "AskrGarden/Impostor"
 
     SubShader
     {
+        PackageRequirements { "com.unity.render-pipelines.universal" }
         Tags
         {
             "RenderType" = "TransparentCutout"
@@ -114,18 +117,16 @@ Shader "AskrGarden/Impostor"
                 inputData.shadowMask = half4(1.0, 1.0, 1.0, 1.0);
 
                 SurfaceData surfaceData = (SurfaceData)0;
-                surfaceData.albedo = s.albedo * _BaseColor.rgb;
+                surfaceData.albedo = s.albedo * _BaseColor.rgb * (1.0 - _LeafShade);
                 surfaceData.alpha = 1.0;
                 surfaceData.smoothness = _Smoothness;
                 surfaceData.occlusion = 1.0;
 
-                half4 color = UniversalFragmentPBR(inputData, surfaceData);
-
-                // Light through the crown: the main light seen from behind the surface.
-                Light mainLight = GetMainLight(inputData.shadowCoord, positionWS, inputData.shadowMask);
-                half back = saturate(dot(-normalWS, mainLight.direction));
-                color.rgb += surfaceData.albedo * _TranslucencyColor.rgb * mainLight.color
-                    * (back * _Translucency * mainLight.shadowAttenuation * mainLight.distanceAttenuation);
+                AskrLeaf leaf;
+                leaf.shineNormalWS = AskrFaceViewer(normalWS, inputData.viewDirectionWS);
+                leaf.reflection = _LeafReflection;
+                leaf.through = surfaceData.albedo * _TranslucencyColor.rgb * _Translucency;
+                half4 color = AskrLeafFragment(inputData, surfaceData, leaf);
 
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
                 return half4(color.rgb, 1.0);

@@ -12,6 +12,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MotionVectorsCommon.hlsl"
 #endif
 #include "AskrWind.hlsl"
+#include "AskrLeafLight.hlsl"
 
 // One block, the same in every pass (SRP Batcher).
 CBUFFER_START(UnityPerMaterial)
@@ -27,6 +28,7 @@ CBUFFER_START(UnityPerMaterial)
     float _OcclusionStrength;
     float _VertexOcclusion;
     float _Translucency;
+    float _LeafReflection;
     float _SwayAmp;
     float _SwayFreq;
     float _BranchAmp;
@@ -188,16 +190,38 @@ half4 AskrBaseColor(Varyings input)
     return base;
 }
 
-float3 AskrSurfaceNormal(Varyings input, bool frontFace)
+// Leaves are cut out of a picture or let light through; the rest is bark.
+bool AskrIsLeaf()
 {
-    float3 normalWS = normalize(input.normalWS);
+    return _AlphaClip > 0.5 || _Translucency > 0.0;
+}
+
+// The normal that catches the diffuse light, and the one of the surface that shines (see AskrLeafLight.hlsl).
+float3 AskrSurfaceNormals(Varyings input, bool frontFace, float3 viewWS, out float3 shineNormalWS)
+{
+    float3 vertexNormalWS = normalize(input.normalWS);
+    float3 normalWS = vertexNormalWS;
     #if defined(_NORMALMAP)
         half3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, input.uv), _BumpScale);
         float3 tangentWS = normalize(input.tangentWS.xyz);
         float3 bitangentWS = cross(normalWS, tangentWS) * input.tangentWS.w;
         normalWS = normalize(normalTS.x * tangentWS + normalTS.y * bitangentWS + normalTS.z * normalWS);
     #endif
-    return frontFace ? normalWS : -normalWS; // two-sided leaves: light the side you see
+    if (AskrIsLeaf())
+    {
+        float3 side = AskrLeafSide(input.positionWS, viewWS);
+        shineNormalWS = AskrFaceViewer(normalize(side + (normalWS - vertexNormalWS)), viewWS); // the relief of the map
+        return AskrLeafFront(normalWS, side);
+    }
+    normalWS = frontFace ? normalWS : -normalWS;
+    shineNormalWS = normalWS;
+    return normalWS;
+}
+
+float3 AskrSurfaceNormal(Varyings input, bool frontFace)
+{
+    float3 shineNormalWS;
+    return AskrSurfaceNormals(input, frontFace, GetWorldSpaceNormalizeViewDir(input.positionWS), shineNormalWS);
 }
 
 #endif // ASKR_VEGETATION_PASSES_INCLUDED

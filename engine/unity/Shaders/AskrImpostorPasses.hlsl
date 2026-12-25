@@ -17,6 +17,8 @@ CBUFFER_START(UnityPerMaterial)
     float _Cutoff;
     float _Smoothness;
     float _Translucency;
+    float _LeafReflection;
+    float _LeafShade;
     float _CrownShading;
     float _Strips;
     float _StripMargin;
@@ -29,6 +31,7 @@ CBUFFER_START(UnityPerMaterial)
     float _AskrQuality;
 CBUFFER_END
 #include "AskrImpostor.hlsl"
+#include "AskrLeafLight.hlsl"
 
 TEXTURE2D(_BaseMap);
 SAMPLER(sampler_BaseMap);

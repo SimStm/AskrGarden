@@ -15,6 +15,7 @@
 #define ASKR_VEGETATION_GRAPH_INCLUDED
 
 #include "AskrWind.hlsl"
+#include "AskrLeafNormal.hlsl"
 
 // PivotXY = UV1, PivotZLevel = UV2 (treegen_wind_v1), Color = vertex colour, Time = the Time node (so the motion
 // vector pass can ask for the previous frame).
@@ -51,8 +52,11 @@ void AskrVegetationVertex_float(float3 PositionOS, float3 NormalOS, float4 Pivot
     #endif
 }
 
-// FrontFace = the Is Front Face node. The normal is in tangent space, mirrored on back faces (two-sided leaves).
-void AskrVegetationSurface_float(float4 UV, float4 Color, float FrontFace, out float3 BaseColor, out float Alpha,
+// NormalWS, TangentWS, BitangentWS, PositionWS, ViewWS = the nodes of those names in World space. The normal goes out in
+// tangent space, on the side of the leaf that the viewer sees and never facing away from the viewer: a Lit master stack
+// has one normal for light and shine, and it mirrors the sky at full strength where that normal faces away (grey leaves).
+void AskrVegetationSurface_float(float4 UV, float4 Color, float3 PositionWS, float3 NormalWS, float3 TangentWS,
+    float3 BitangentWS, float3 ViewWS, out float3 BaseColor, out float Alpha,
     out float AlphaClipThreshold, out float3 NormalTS, out float Metallic, out float Smoothness, out float Occlusion)
 {
     float2 uv = UV.xy;
@@ -71,7 +75,12 @@ void AskrVegetationSurface_float(float4 UV, float4 Color, float FrontFace, out f
     float3 normalTS = float3(0.0, 0.0, 1.0);
     if (_NormalMap > 0.5)
         normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uv), _BumpScale);
-    normalTS.z *= FrontFace > 0.5 ? 1.0 : -1.0;
+    #if !defined(SHADERGRAPH_PREVIEW) && defined(SHADER_STAGE_FRAGMENT)
+    float3 viewWS = normalize(ViewWS);
+    float3 normalWS = normalize(normalTS.x * TangentWS + normalTS.y * BitangentWS + normalTS.z * NormalWS);
+    normalWS = AskrFaceViewer(AskrLeafFront(normalWS, AskrLeafSide(PositionWS, viewWS)), viewWS);
+    normalTS = float3(dot(normalWS, TangentWS), dot(normalWS, BitangentWS), dot(normalWS, NormalWS));
+    #endif
     NormalTS = normalTS;
 
     Occlusion = lerp(1.0, Color.a, _VertexOcclusion);
@@ -81,9 +90,10 @@ void AskrVegetationSurface_float(float4 UV, float4 Color, float FrontFace, out f
     {
         float3 orm = SAMPLE_TEXTURE2D(_OrmMap, sampler_OrmMap, uv).rgb;
         Occlusion *= lerp(1.0, orm.r, _OcclusionStrength);
-        Smoothness = 1.0 - orm.g;
+        Smoothness = 1.0 - orm.g * (1.0 - _Smoothness); // the material scales the map, as in glTF
         Metallic = orm.b;
     }
+    Smoothness *= sqrt(_LeafReflection); // the master stack has no share of the mirrored surroundings: less shine instead
 }
 
 #endif // ASKR_VEGETATION_GRAPH_INCLUDED

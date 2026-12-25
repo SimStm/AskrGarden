@@ -7,6 +7,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+OKF: [`knowledge/changes/2026-12-25/leaf-light-unity`](knowledge/changes/2026-12-25/leaf-light-unity/README.md) — leaves in
+Unity no longer turn grey under a sky and let light through in their own colour
+
 OKF: [`knowledge/changes/2026-12-25/engine-status-docs`](knowledge/changes/2026-12-25/engine-status-docs/README.md)
 
 OKF: [`knowledge/changes/2026-12-25/studies-kept-outside`](knowledge/changes/2026-12-25/studies-kept-outside/README.md)
@@ -15,8 +18,16 @@ OKF: [`knowledge/changes/2026-12-25/studies-kept-outside`](knowledge/changes/202
 
 - Documentation (English and Portuguese) and READMEs say what was checked in the engines since 1.6.0: the Unity package is
   used in a real scene with URP and HDRP, the Godot add-on runs in Godot 4.8, and `AskrGpuForest` draws forests in URP.
+- Unity: the impostor is drawn 30 % darker (**Shade Between Leaves**), closer to the tree it replaces.
 - The design studies (`knowledge/research/`) are kept outside this repository; the product docs and the code comments
   no longer point to them.
+
+### Fixed
+
+- Unity (URP): leaves no longer turn grey by mirroring the sky, with or without a roughness map. Their shine follows the leaf
+  and not the crown, the backs of sunlit leaves are lit, and light comes through in the leaf's own colour. Trees already in a
+  project get it by updating the package. The Shader Graph versions mirror the sky less too.
+- Unity: no shader errors in a project that has only HDRP, and the package brings the wind module it needs.
 
 ## [1.6.0] - 2026-12-24
 

@@ -50,6 +50,7 @@ For a local installation pick one:
 | `Shaders/AskrVegetation.shader` | "AskrGarden/Vegetation" (URP): bark and leaves, alpha clip or alpha to coverage, normal and ORM maps, crown occlusion, translucency, colour variation per tree, three-layer wind, motion vectors. |
 | `Shaders/AskrImpostor.shader` | "AskrGarden/Impostor" (URP): 3-frame blend with parallax, the card cut to the silhouette in up to 8 strips, shadows that face the light, three quality levels. |
 | `Shaders/Graph/Vegetation.shadergraph`, `Impostor.shadergraph` | "AskrGarden/Graph/…": the same maths as Shader Graphs with URP Lit and HDRP Lit targets. |
+| `Shaders/AskrLeafLight.hlsl`, `AskrLeafNormal.hlsl` | How a leaf answers to light: shine, light through it, its back. |
 | `Shaders/AskrWind.hlsl`, `AskrImpostor.hlsl` | The maths, shared by the shaders and the graphs. |
 | `Shaders/AskrVegetationGraph.hlsl`, `AskrImpostorGraph.hlsl` | The Custom Function entry points the graphs call. |
 | `Runtime/AskrWind.cs` | The scene wind component. |
@@ -62,6 +63,7 @@ For a local installation pick one:
 | --- | --- | --- |
 | Pipelines | URP | URP and HDRP |
 | Light through leaves (translucency) | yes | no (the Lit target has no such input) |
+| Shine of leaves (no grey, mirrored sky) | follows the leaf, share set by **Surroundings Mirrored By Leaves** | normal turned to the viewer, less smoothness |
 | Alpha to coverage | yes | no |
 | Impostor quality levels | shader keywords (cheaper variants) | one variant, branches on a value |
 | Simpler impostor in depth and shadow passes | yes | no (same cost in every pass) |

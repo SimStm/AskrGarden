@@ -22,6 +22,8 @@ rendered.
 | `Shaders/AskrVegetation.shader` + `AskrVegetationPasses.hlsl` | "AskrGarden/Vegetation", URP. Passes: ForwardLit, ShadowCaster, DepthOnly, DepthNormals, MotionVectors. |
 | `Shaders/AskrImpostor.shader` + `AskrImpostorPasses.hlsl` | "AskrGarden/Impostor", URP. Passes: ForwardLit, ShadowCaster, DepthOnly, DepthNormals. |
 | `Shaders/AskrWind.hlsl` | Wind maths: `AskrSceneWind`, `AskrApplyWind` (flutter, branch bend about the pivot, main sway, distance fade). No pipeline include. |
+| `Shaders/AskrLeafLight.hlsl` | How a leaf answers to light in URP (see "Leaves"): the counterpart of `UniversalFragmentPBR` for leaves and the impostor. |
+| `Shaders/AskrLeafNormal.hlsl` | The normals of a two-sided leaf, shared with the graphs. No pipeline include. |
 | `Shaders/AskrImpostor.hlsl` | Impostor maths: grid encode/decode, 3-frame blend, frame sampling with one parallax step, strip cut of the card. No pipeline include. |
 | `Shaders/Graph/Vegetation.shadergraph`, `Impostor.shadergraph` | "AskrGarden/Graph/Vegetation" and "…/Impostor": URP Lit and HDRP Lit targets in one graph. |
 | `Shaders/AskrVegetationGraph.hlsl`, `AskrImpostorGraph.hlsl` | Custom Function entry points of the graphs. |
@@ -47,16 +49,43 @@ globals) and compile with `DOTS_INSTANCING_ON` for the GPU Resident Drawer. Shar
   can copy one (source **Wind Zone**).
 - **Vegetation material properties** (same names in the shader and the graph): `_BaseMap`, `_BaseColor`, `_Cutoff`,
   `_NormalMap` + `_BumpMap` + `_BumpScale`, `_OrmMapOn` + `_OrmMap` (R occlusion, G roughness, B metallic),
-  `_Smoothness`, `_Metallic`, `_OcclusionStrength`, `_VertexOcclusion`, `_HueVariation`, `_Wind`, `_SwayAmp`,
+  `_Smoothness` (with a map: roughness = map × (1 − `_Smoothness`), as glTF's factor), `_Metallic`, `_OcclusionStrength`,
+  `_VertexOcclusion`, `_LeafReflection`, `_HueVariation`, `_Wind`, `_SwayAmp`,
   `_SwayFreq`, `_BranchAmp`, `_BranchFreq`, `_FlutterAmp`, `_FlutterFreq`, `_TreeHeight`, `_AxisSign`; `_AlphaClip`
   and `_Cull` (in the graph these two come from URP's "Allow Material Override"). Shader only: `_Translucency`,
-  `_TranslucencyColor`, `_TranslucencyMapOn` + `_TranslucencyMap` (replaces leaf colour × `_TranslucencyColor`), `_AlphaToMask`.
+  `_TranslucencyColor`, `_TranslucencyMapOn` + `_TranslucencyMap` (a coloured map is the colour that comes
+  out; a grey one is the amount, and the leaf's own colour × `_TranslucencyColor` comes out), `_AlphaToMask`.
 - **Impostor material properties**: `_BaseMap`, `_NormalDepthMap`, `_StripsMap`, `_BaseColor`, `_Cutoff`,
-  `_Smoothness`, `_AskrQuality` (0 high, 1 medium, 2 low), `_Strips` (8, 4, 2, 1), `_StripMargin`, and the bake data
+  `_Smoothness`, `_LeafShade` (the impostor has no shadows between its leaves: this much darker), `_AskrQuality` (0 high, 1 medium, 2 low), `_Strips` (8, 4, 2, 1), `_StripMargin`, and the bake data
   `_Centre`, `_Radius`, `_Grid`, `_FramePx`, `_Hemi`, `_MeshStrips`, `_AxisSign`. Shader only: `_Translucency`,
-  `_TranslucencyColor`.
+  `_TranslucencyColor`, `_LeafReflection`.
 - **Textures.** Impostor atlases: clamp, no mip maps on the strips texture (point filter, uncompressed); the
   importer sets this. The strips texture is sampled in the vertex stage.
+
+## Leaves
+
+A Lit surface makes grey leaves. What the shaders do instead, and why:
+
+- **The shine follows the leaf, the diffuse light follows the crown.** Leaf normals are bent towards the outside of the
+  crown, so many point away from the viewer. URP's reflection term reads that as "seen edge-on" and mirrors the sky at
+  full strength (`(1 - N·V)^4 = 1`, times smoothness). The reflection and the highlight use the flat side of the leaf
+  that the viewer sees (from the derivatives of the position) plus the relief of the normal map.
+- **The back of a leaf** mirrors the normal about the leaf instead of negating it: a crown normal keeps pointing out of
+  the crown, so the backs of sunlit leaves are lit and not dark.
+- **`_LeafReflection` (0.25)**: the share of the mirrored surroundings that arrives, times the occlusion; the leaves
+  around it hide the rest. The web preview has used the same value. The importer sets 1 for bark.
+- **Metallic is 0** on leaves, whatever the map says.
+- **Light through the leaf** follows the leaf's own colour × `_TranslucencyColor` (a yellower green). A leaf transmits
+  about as much visible light as it reflects, so the library's translucency 0.35 counts as 0.875 of the diffuse
+  colour. Its shadow is looked up 0.25 m towards the sun, or the leaf would shade its own far side.
+- Applies to every light, not only the sun. "Leaf" = cut out (`_AlphaClip`) or `_Translucency` above 0, so materials
+  made by an older version of the package get it without being set up again.
+- Good values: roughness 0.35 (waxy) to 0.8 (hairy), 0.6 for most; metallic 0; normal strength 1; translucency 0.35
+  for broad leaves, less for needles and thick evergreen leaves. Sources: Bousquet et al. 2005, *Leaf BRDF measurements
+  and model for specular and diffuse components differentiation* (roughness 0.08 to 0.5, refractive index 1.2 to 1.7), as
+  used by Habel, Kusternig and Wimmer 2007, *Physically Based Real-Time Translucency for Leaves*.
+- The graphs feed a Lit master stack, which has one normal and no such share: their normal is mirrored the same way and
+  turned until it no longer faces away from the viewer, and the smoothness is scaled by √`_LeafReflection`.
 
 ## Importer (`AskrTreeSetup.SetUp(jsonPath)`)
 
@@ -107,7 +136,8 @@ Runs Unity in batch mode on a throw-away project in `.cache/unity-askr-check` th
 | `AskrCheck.Run` (default) | every pass of every shader in the package compiles with several keyword sets (alpha test, normal map, ORM, wind, quality, cross-fade, shadows, Forward+, DOTS instancing); any compiler message fails the run and names the pass |
 | `AskrCheck.Render --tree <export folder>` | the export imports, the importer builds the prefab, and the mesh LOD0 and the impostor render from 6 views; reports the mean difference |
 | `AskrCheck.RenderGraph --tree …` | the same with the Shader Graph shaders |
-| `AskrCheck.RunHdrp --package com.unity.render-pipelines.high-definition=17.6.0` | the HDRP passes of the two graphs compile (11 passes each: shadow, depth, motion vectors, GBuffer, Forward, ray tracing prepass…); creates an HDRP asset for the run |
+| `AskrCheck.Leaves --tree <folder with one or more exports>` (`LeavesGraph` for the graphs) | how leaves look under a sky, with the roughness map on and off and as the impostor, with the sun in front, at the side and behind (`askr_leaves_*.png`); reports the share of the light that is mirrored sky and the share of grey pixels |
+| `AskrCheck.RunHdrp --hdrp` | in a project with HDRP and **without URP**: the URP shaders import without an error, and the HDRP passes of the two graphs compile (11 passes each: shadow, depth, motion vectors, GBuffer, Forward, ray tracing prepass…); creates an HDRP asset for the run |
 | `AskrBonesCheck.Run --tree DIR` (FBX with bones) | the physics and sway prefabs, simulated and drawn |
 | `AskrBonesCheck.Wind --tree DIR` | the shader wind over 3 s: still at strength 0, more motion at 0.3 and 1 |
 | `AskrCheck.Forest --tree …` | nine trees drawn by `AskrGpuForest` cover the same pixels as the same trees as GameObjects, as meshes and as impostors (`askr_forest_*.png`) |
@@ -116,6 +146,9 @@ Runs Unity in batch mode on a throw-away project in `.cache/unity-askr-check` th
 `Shader.globalRenderPipeline` must be set by hand in batch mode, or shaders tagged for URP fall back to nothing.
 For HDRP that is not enough: a real `HDRenderPipelineAsset` must be the active pipeline, or Unity picks a one-pass
 fallback and the check proves nothing (`RunHdrp` fails when it sees fewer than 5 passes).
+
+The project asks only for the packages that the check scripts use: a module that the package needs and does not list in its
+own `package.json` fails the run.
 
 Run without `--nographics` to see the compiler messages; with it Unity only answers `ShaderHasError`.
 
