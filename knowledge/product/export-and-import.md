@@ -7,8 +7,6 @@ tags: [product, export, import, gltf, fbx, usd, obj]
 
 # Export and import
 
-Research: `knowledge/research/file-formats-and-fbx.md`.
-
 ## Formats
 
 | Format | Export | Import | Built with |

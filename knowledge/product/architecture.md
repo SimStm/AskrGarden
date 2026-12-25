@@ -51,7 +51,7 @@ treegen/
 2. **Skeleton stage** — generator nodes (trunk, branches, space colonization…) and modifiers (bend, prune, radius
    rule…) produce one `Skeleton`: every stem as a polyline with per-point radius, its parent stem, its level and where
    on the parent it starts. Every generator emits the same type, so meshing, wind data, LOD and export never care
-   which generator made a stem (research: `knowledge/research/research-implications.md`).
+   which generator made a stem.
 3. **Mesh stage** — mesher nodes turn stems into bark tubes and leaf placements into cards, with UVs, normals,
    tangents and engine vertex data (`engine-data.md`).
 4. **Output** — the `Tree Output` node gathers meshes per material slot, the LOD settings and the export defaults.

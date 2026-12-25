@@ -32,7 +32,8 @@ Portuguese; durable artifacts stay in English.
 2. Read every `knowledge/rules/*.md` file **except** `knowledge/rules/README.md`.
 3. Skim the relevant `knowledge/product/` docs (start with `architecture.md`).
 4. For planned work, ask the owner: the roadmap is not in this public repository (`knowledge/rules/roadmap.md`).
-5. For the *why* behind a design choice, see `knowledge/research/` (sources in `sources.md`).
+5. For the *why* behind a design choice, see the product docs and the OKF bundle of the change; the studies are in the
+   owner's private hub (`knowledge/rules/roadmap.md`).
 
 ## Stack
 
@@ -69,7 +70,6 @@ docs/brand/          logos (originals in source/; sizes made by scripts/make_bra
 knowledge/
   rules/             short always-on rules (any agent)
   product/           durable product knowledge
-  research/          market, papers, talks and format studies with sources
   changes/           OKF change bundles
 ```
 
@@ -103,10 +103,10 @@ When work introduces or changes durable behaviour (a node, a param meaning, a fo
 route, a CLI command), create or update `knowledge/product/<topic>.md`. Change-specific notes go to
 `knowledge/changes/`.
 
-### Research — `knowledge/research/`
+### Research
 
-Studies behind the design, with sources. Add a new file or a dated section for new research; do not rewrite old
-findings to match later product changes.
+Studies of tools, papers, talks and formats live in the owner's private hub, not here. Cite the paper or talk behind an
+algorithm in the module docstring (`knowledge/rules/originality.md`).
 
 ### OKF changes — `knowledge/changes/` (required for every feature or fix)
 
@@ -135,7 +135,7 @@ the rules. Rule: `knowledge/rules/roadmap.md`.
 | --- | --- |
 | Constraint for every future task | `knowledge/rules/<topic>.md` + index in `rules/README.md` |
 | Durable product/domain behaviour | `knowledge/product/<topic>.md` |
-| New study of tools, papers or formats | `knowledge/research/<topic>.md` + `sources.md` |
+| New study of tools, papers or formats | the owner's private hub (`knowledge/rules/roadmap.md`) |
 | This feature/fix set | `knowledge/changes/<date>/<name>/` |
 | Work for later, or a status change of planned work | the owner's private hub (`knowledge/rules/roadmap.md`) |
 | Human macro history | `CHANGELOG.md` (link the OKF bundle) |

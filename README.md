@@ -418,7 +418,6 @@ The logo files live in [`docs/brand/`](docs/brand/): the tree icon, the wordmark
   [`knowledge/product/spm-export.md`](knowledge/product/spm-export.md)
 - Impostors: [`knowledge/product/impostors.md`](knowledge/product/impostors.md)
 - Species library: [`knowledge/product/species-library.md`](knowledge/product/species-library.md)
-- Research and sources: [`knowledge/research/`](knowledge/research/README.md)
 
 ## Building and releasing
 

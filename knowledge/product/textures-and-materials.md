@@ -52,7 +52,6 @@ Goal: the same texel density everywhere on the tree, no stretching on thin twigs
   (`uv_offset_jitter`).
 - **Junctions**: a child tube starts slightly inside its parent; `junction_blend` writes a vertex alpha ramp over the
   first part of the child so an engine shader can fade it into the parent bark.
-- Research: `knowledge/research/market-tools.md` (bark UV approaches), `knowledge/research/generation-algorithms.md`.
 
 ## Leaves (cards and atlas)
 
@@ -62,10 +61,9 @@ Goal: the same texel density everywhere on the tree, no stretching on thin twigs
 - When TreeGenerator writes a leaf atlas (export copy), it **dilates the colour** into the transparent area (no dark
   halos when mips blend), keeps a ~1 px feathered alpha edge (better alpha-to-coverage), and can write a
   premultiplied variant. Leaves vanishing with distance is fixed in the engine: coverage-preserving mips, hashed or
-  alpha-to-coverage alpha (`knowledge/research/industry-talks-second-pass.md`).
+  alpha-to-coverage alpha.
 - **Crown normals**: `leaf_mesher.normals = "crown"` blends each card's normal toward the direction from the crown's
-  centre (an ellipsoid fitted to the foliage), so the canopy shades as one soft volume instead of many flat cards
-  (`knowledge/research/realtime-rendering.md`).
+  centre (an ellipsoid fitted to the foliage), so the canopy shades as one soft volume instead of many flat cards.
 - Translucency: glTF has no extension that glTFast or three.js read, so the texture is copied and listed in
   `extras.treegen`; for Unity the reference shader reads it (`engine-data.md`).
 
@@ -78,7 +76,7 @@ Goal: the same texel density everywhere on the tree, no stretching on thin twigs
 | `roughness`, `metallic` | packed into one `metallicRoughnessTexture` (G rough, B metal) on export | custom properties + texture references | `roughness`, `metallic` | `map_Pr`, `map_Pm` |
 | `occlusion` | `occlusionTexture` (R) | custom property | `occlusion` | — |
 | `height` | not in glTF: copied beside the file and listed in `extras.treegen.textures` | custom property | `displacement` | `disp` |
-| `translucency` | copied, listed in `extras.treegen.textures` with `translucency_factor` (no extension: `KHR_materials_diffuse_transmission` is not read by glTFast or three.js, see the 2026-12-03 research addenda) | custom property | — | — |
+| `translucency` | copied, listed in `extras.treegen.textures` with `translucency_factor` (no extension: `KHR_materials_diffuse_transmission` is not read by glTFast or three.js) | custom property | — | — |
 
 When a format has no slot for a map, the texture is still copied and listed in the export manifest
 (`<name>_export.json`), so an engine import script can wire it. The Unity notes in `README.md` give the URP Lit

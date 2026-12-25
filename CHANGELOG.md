@@ -7,7 +7,12 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-Nothing yet.
+OKF: [`knowledge/changes/2026-12-25/studies-kept-outside`](knowledge/changes/2026-12-25/studies-kept-outside/README.md)
+
+### Changed
+
+- The design studies (`knowledge/research/`) are kept outside this repository; the product docs and the code comments
+  no longer point to them.
 
 ## [1.6.0] - 2026-12-24
 

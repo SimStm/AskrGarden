@@ -1,7 +1,7 @@
 """Leaf cards from foliage: quads, crossed quads or a custom card mesh, with crown normals and wind data.
 
 Crown normals blend each card normal toward the gradient of an ellipsoid fitted to the foliage, so the canopy shades
-as one volume (knowledge/research/realtime-rendering.md).
+as one volume.
 """
 
 from __future__ import annotations

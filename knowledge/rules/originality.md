@@ -7,7 +7,8 @@ tags: [agents, rules, legal, originality]
 
 # An original tool
 
-- Do study other tree tools and papers to learn concepts, and cite them in `knowledge/research/`.
+- Do study other tree tools and papers to learn concepts. The studies stay in the owner's private hub; cite the paper or
+  talk behind an algorithm where it is implemented.
 - Do name nodes, parameters and file formats with our own plain, descriptive words.
 - Do not reuse another product's trademarked names, node names, icons, UI layout, presets, sample assets or file
   formats as our own, and do not paste their docs or code.

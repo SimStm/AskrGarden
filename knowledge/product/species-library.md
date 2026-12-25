@@ -8,7 +8,7 @@ tags: [product, presets, species, library, textures]
 # Species library
 
 `treegen/species.py` describes 41 species as graphs of the existing nodes (no species-specific code in any node).
-Sizes come from `knowledge/research/tree-species.md`. Each species is also a preset, so `askrgarden-cli new --preset <id>`, the
+Sizes come from published descriptions of each species. Each species is also a preset, so `askrgarden-cli new --preset <id>`, the
 editor gallery and `api.new_project(<id>)` all work with it.
 
 ## Pieces
