@@ -1,7 +1,7 @@
 """Octahedral impostor bake: the last LOD, rendered from a hemi-octahedral grid of views by a numpy rasteriser.
 
-Method: R. Brucks, "Octahedral Impostors" (Shaderbits, 2018) and the conventions summarised in
-knowledge/research/impostors-kvyverse.md (grid points on cell corners, capture sphere, ortho width 2R, depth
+Method: R. Brucks, "Octahedral Impostors" (Shaderbits, 2018) and the conventions of the
+Kvyverse three.js demo (grid points on cell corners, capture sphere, ortho width 2R, depth
 (Z - R) / 2R, 8 strip rows with 4-bit edges, silhouette radius). Product spec: knowledge/product/impostors.md.
 Nearest-seed fill: Rong & Tan, "Jump flooding in GPU with applications to Voronoi diagram and distance transform"
 (I3D 2006), run here on the CPU with numpy.

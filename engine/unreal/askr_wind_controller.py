@@ -29,7 +29,7 @@ def _mpc():
 def set_wind(direction_deg=20.0, strength=0.5, gust_scale=40.0, gust_speed=6.0, gust_amount=0.5, fade_start=60.0,
              fade_end=120.0, as_default=False):
     """direction_deg: 0 = +X, 90 = +Y on the ground plane. Distances in metres. Same meanings as the Unity and Godot
-    wind (knowledge/research/vegetation-shaders.md B4)."""
+    wind."""
     a = math.radians(direction_deg)
     scalars = {"WindStrength": strength, "GustScale": gust_scale, "GustSpeed": gust_speed, "GustAmount": gust_amount,
                "FadeStart": fade_start, "FadeEnd": fade_end}

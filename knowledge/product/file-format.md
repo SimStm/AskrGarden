@@ -12,7 +12,7 @@ tags: [product, file-format, json, schema]
 **One JSON document** per tree, named `<name>.askrgarden`. Optional **bundle** `<name>.treegenz` (a zip of the
 document plus its textures) only for sharing. Not JSONL, and the zip is never the working format.
 
-Why (research: `knowledge/research/file-formats-and-fbx.md`, section E):
+Why:
 
 | Need | One JSON document | JSONL | Zip as working file |
 | --- | --- | --- | --- |

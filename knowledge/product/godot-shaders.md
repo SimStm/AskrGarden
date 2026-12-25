@@ -7,8 +7,8 @@ tags: [product, godot, shader, wind, impostors, engine]
 
 # Godot 4 shaders, wind node and import helper
 
-Source: `engine/godot/` (user guide: `engine/godot/README.md`). Maths: formula set B4 and the impostor brief B5 of
-`knowledge/research/vegetation-shaders.md`, vertex data of `engine-data.md`, impostor data of `impostors.md`.
+Source: `engine/godot/` (user guide: `engine/godot/README.md`). Maths: the wind and impostor formulas shared by the
+three engines, vertex data of `engine-data.md`, impostor data of `impostors.md`.
 **Status: in validation.** The files were written from the Godot 4 documentation and have not been compiled or run
 (roadmap `godot-shaders`); the README's "Not validated" section is the checklist.
 

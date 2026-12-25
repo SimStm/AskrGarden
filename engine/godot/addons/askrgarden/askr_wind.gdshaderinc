@@ -1,4 +1,4 @@
-// AskrGarden wind for Godot 4: the formula set of knowledge/research/vegetation-shaders.md section B4.
+// AskrGarden wind for Godot 4: the formula set shared by the three engines.
 // Our own design, assembled from published concepts (GPU Gems 3 ch. 16 waves and bending, Horizon Zero Dawn
 // vegetation talk: hierarchy and distance fade, Book of the Dead: per-vertex pivots). Same layers, defaults and
 // global names (snake_case here) as the Unity and Unreal ports.

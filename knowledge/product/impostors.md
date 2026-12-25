@@ -12,9 +12,8 @@ impostor**. An impostor is a small card that shows pre-rendered pictures of the 
 taken closest to the camera's direction, so thousands of distant trees cost a few triangles and a texture fetch
 each.
 
-Research: `knowledge/research/realtime-rendering.md` (Brucks' method, Fortnite numbers),
-`knowledge/research/impostors-kvyverse.md` (three.js demo: strip cutout, 3-frame blend, depth parallax),
-`knowledge/research/industry-talks-*.md` (Flight Simulator, Avatar).
+Background: R. Brucks, "Octahedral Impostors" (Shaderbits, 2018), and the Kvyverse three.js demo (strip cutout, 3-frame
+blend, depth parallax).
 
 ## Baking (in the core, headless)
 
@@ -109,7 +108,6 @@ Determinism: same document → same atlas bytes (fixed sampling, no random jitte
 
   Quality levels: High (3 frames + parallax), Medium (3 frames), Low (nearest frame). The shadow pass turns the
   card to the light. The package's importer builds the material, the card mesh with safe bounds and the LOD Group.
-  Method details: `knowledge/research/impostors-kvyverse.md`, `knowledge/research/vegetation-shaders.md`.
 - **Godot and Unreal**: `godot-shaders.md`, `unreal-materials.md` (written, not yet run in those engines).
 - **Editor** (`web/src/impostor.ts`): pick **Impostor** in the viewport's LOD list. The server bakes the atlases
   (`POST /api/impostor`, the same bake as export, even when `impostor.enabled` is off) and the viewport draws them

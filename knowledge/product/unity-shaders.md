@@ -7,9 +7,8 @@ tags: [product, unity, shader, wind, impostors, engine, urp, hdrp, shader-graph]
 
 # Unity package (shaders, wind component, importer)
 
-Source: `engine/unity/` (package `com.askrgarden.unity`; user guide: `engine/unity/README.md`). Design:
-`knowledge/research/vegetation-shaders.md` (decisions in section 0, wind formulas B4, impostor brief B5). Data it
-reads: `engine-data.md` (wind layout `treegen_wind_v1`), `impostors.md` (atlases, strips texture, card UV),
+Source: `engine/unity/` (package `com.askrgarden.unity`; user guide: `engine/unity/README.md`). The wind
+and impostor formulas are shared by the three engines. Data it reads: `engine-data.md` (wind layout `treegen_wind_v1`), `impostors.md` (atlases, strips texture, card UV),
 `export-and-import.md` (`<name>_export.json`). Install: `engine-packages.md`.
 
 **Status: in validation.** Checked from the command line on Unity 6000.6.10f1 with URP 17.6 (below); not yet used by

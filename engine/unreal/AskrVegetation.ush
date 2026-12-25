@@ -1,5 +1,5 @@
 // AskrGarden vegetation for Unreal Engine 5: HLSL functions for Custom material nodes.
-// The wind is the formula set B4 of knowledge/research/vegetation-shaders.md (our own design, assembled from the
+// The wind is the formula set shared by the three engines (our own design, assembled from the
 // published GPU Gems 3 ch. 16 waves and bending, the Horizon Zero Dawn vegetation talk and Book of the Dead pivots).
 // Same layers, defaults and parameter names as the Unity and Godot ports.
 //

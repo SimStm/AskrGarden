@@ -2,7 +2,7 @@
 // Port of the reference display in web/src/impostor.ts (knowledge/product/impostors.md): hemi-octahedral or full
 // octahedral frame grid, three-frame blend with weights 1 - max(t), |t.x - t.y|, min(t), virtual projection of the
 // view ray on each frame's plane (divisor clamped to 0.05), one depth parallax step, coverage-weighted blend, alpha
-// test. Method background: knowledge/research/impostors-kvyverse.md and Brucks' octahedral impostors.
+// test. Method background: the Kvyverse three.js demo and Brucks' octahedral impostors.
 //
 // All grid maths run in the TREE's own axes (metres, +Y up, as baked). The caller passes TreeX/TreeY/TreeZ: the
 // world-space vectors of the tree's x, y, z axes (the Unreal local directions AxisX/Y/Z transformed to world, so each

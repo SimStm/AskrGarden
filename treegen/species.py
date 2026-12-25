@@ -1,7 +1,7 @@
 """Species library: about forty real trees and shrubs built only from the existing nodes.
 
 Shape data (heights, trunk sizes, crown widths, branch angles, colours) come from
-``knowledge/research/tree-species.md``; how each shape was reached is in ``knowledge/product/species-library.md``.
+published descriptions of each species; how each shape was reached is in ``knowledge/product/species-library.md``.
 Our own parameter sets: no other tool's presets were copied.
 
 A species is a small spec: category, bilingual label, researched height, bark and leaf texture families, fallback
