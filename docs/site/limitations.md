@@ -8,8 +8,8 @@ name in brackets is the short name of the planned work.
 ### Engines {#engines}
 
 - **Engine packages are not fully validated.** The Unity package is checked by automated compile and render runs on
-  Unity 6000.6 / URP 17.6, not yet in a real project; its HDRP target is only compiled, and the GLB route and the
-  wind motion are unchecked (`unity-impostor-shader`, `unity-wind-shader`). The Godot add-on is
+  Unity 6000.6 and used in one real scene with URP 17.6 and HDRP 17.6, on Windows with Direct3D 12; the GLB route and the
+  wind motion are unchecked (`unity-wind-shader`). The Godot add-on is
   checked in Godot 4.8 with Forward+ only (`godot-shaders`); the Unreal scripts have never been run (`unreal-materials`). No grass mode in the vegetation shader
   yet. See [Engine shaders](./engines/shaders).
 - **The impostor card in FBX, OBJ and USD** is checked in Unity through FBX only (`impostor-other-formats`).

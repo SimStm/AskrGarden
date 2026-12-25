@@ -5,8 +5,8 @@ engine em `engine/`. Eles compartilham a mesma matemática, os mesmos valores de
 árvore se move e tem a mesma aparência em cada engine.
 
 ::: warning Situação
-- **Unity** (`engine/unity/`): compilado e renderizado por execuções automáticas na Unity 6000.6 com URP 17.6; ainda
-  não usado num projeto de verdade, e o HDRP só é compilado. Veja [Pacote Unity](./unity-package).
+- **Unity** (`engine/unity/`): compilado e renderizado por execuções automáticas na Unity 6000.6, e usado numa cena de
+  verdade com URP 17.6 e HDRP 17.6. Veja [Pacote Unity](./unity-package).
 - **Unreal** (`engine/unreal/`): escrito a partir da documentação da Unreal, **nunca rodou na Unreal**. Veja
   [Unreal Engine](./unreal).
 - **Godot** (`engine/godot/`): conferido na Godot 4.8 com Forward+. Veja
@@ -85,7 +85,7 @@ galho de 12° a 0,6 Hz, agitar das folhas de 0,03 m a 2,5 Hz. Defina uma amplitu
 
 | Item | Engine | Situação |
 | --- | --- | --- |
-| `unity-impostor-shader` | Unity URP / HDRP | em validação: compilado e renderizado por execuções automáticas |
+| `unity-impostor-shader` | Unity URP / HDRP | renderizado por execuções automáticas e usado numa cena de verdade |
 | `unity-wind-shader` | Unity URP / HDRP | em validação: movimento do vento ainda não conferido a olho |
 | `unreal-materials` | Unreal | em validação: escrito, nunca rodou |
 | `godot-shaders` | Godot 4 | conferido na Godot 4.8, Forward+ |

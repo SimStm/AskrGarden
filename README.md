@@ -271,8 +271,8 @@ show the octahedral impostor, a scene wind control, and an importer that sets an
 - Package `com.askrgarden.unity` ([`engine/unity`](engine/unity/README.md)), Unity 6 or newer:
   - **URP**: hand-written shaders "AskrGarden/Vegetation" (wind, cutout leaves, translucency, ORM map) and
     "AskrGarden/Impostor" (3 views blended with parallax, card cut to the silhouette, shadows);
-  - **URP and HDRP**: Shader Graph versions of both ("AskrGarden/Graph/…"); HDRP is compiled but not yet looked at
-    in a scene;
+  - **URP and HDRP**: Shader Graph versions of both ("AskrGarden/Graph/…"); used in a real scene
+    with URP 17.6 and HDRP 17.6;
   - the **AskrWind** component (`GameObject > AskrGarden > Wind`): direction, strength, gusts, or a Wind Zone;
   - the importer: copy an export folder (model, `<name>_export.json`, textures) into `Assets/` and you get
     materials, the LOD Group with the impostor as the last level, and `<name>_Tree.prefab`.
@@ -348,13 +348,13 @@ your name and e-mail. It is the only time AskrGarden talks to the internet, and 
 
 ## Known limitations
 
-- Engine packages: the Unity package is checked by automated compile and render runs on Unity 6000.6 / URP 17.6,
-  not yet in a real project; its HDRP target is only compiled, the GLB route and the wind motion are unchecked
-  (`unity-impostor-shader`, `unity-wind-shader`). The Godot addon and the Unreal scripts have never been run in
-  those engines (`godot-shaders`, `unreal-materials`). No grass mode in the vegetation shader yet.
-- Unity: no forest renderer in the package yet. Drawing tens of thousands of trees with instancing, LODs that
-  dissolve instead of popping and a leaf flutter that holds in a storm exist only in the first game scene
-  (`unity-forest-rendering`).
+- Engine packages: the Unity package is checked by automated compile and render runs on Unity 6000.6 and used
+  in one real scene with URP 17.6 and HDRP 17.6, on Windows with Direct3D 12; the GLB route and the wind motion are
+  unchecked (`unity-wind-shader`). The Godot add-on is checked in Godot 4.8 with Forward+ only (`godot-shaders`); the
+  Unreal scripts have never been run (`unreal-materials`). No grass mode in the vegetation shader yet.
+- Unity: the forest renderer of the package (`AskrGpuForest`) works in URP with the hand-written shaders only, and
+  changes meshes without a crossfade. LODs that dissolve instead of popping and a leaf flutter that holds in a storm
+  exist only in the first game scene (`unity-forest-rendering`).
 - The impostor card in FBX, OBJ and USD is checked in Unity through FBX only (`impostor-other-formats`).
 - The impostor is exported only when **Export the impostor** is on in the tree output node or **Include
   impostor** is on in the export dialog (`--impostor` on the command line); the export says so when it is left
