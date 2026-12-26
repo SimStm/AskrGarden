@@ -105,8 +105,32 @@ def apply(version, date=None):
         fh.write(changelog_with(log, version, date))
 
 
+LIST_OR_BLOCK = re.compile(r"\s*(?:[-*+] |\d+\. |#|\||>|```)")
+BUNDLE_LINKS = re.compile(r"\s*\(\[[^\]]*\]\(knowledge/[^)]*\)(?:, \[[^\]]*\]\(knowledge/[^)]*\))*\)")
+
+
+def unwrap(text):
+    """One line per paragraph and per list item: the page that shows the text breaks the lines."""
+    out = []
+    for line in text.split("\n"):
+        if line.strip() and out and out[-1].strip() and not LIST_OR_BLOCK.match(line) and not out[-1].startswith("#"):
+            out[-1] = f"{out[-1].rstrip()} {line.strip()}"
+        else:
+            out.append(line.rstrip())
+    return "\n".join(out)
+
+
+def for_readers(text):
+    """CHANGELOG text as release notes: no links to the change bundles (they are for this repository, and a relative
+    link leads nowhere from a release page) and no line breaks inside a paragraph."""
+    lines = [line for line in unwrap(text).split("\n") if not re.match(r"(?:OKF|Details): ", line)]
+    text = BUNDLE_LINKS.sub("", "\n".join(lines))
+    text = re.sub(r"\[([^\]]+)\]\(knowledge/[^)]*\)", r"\1", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
 def notes(version, text=None):
-    """The body of the first `## [version]` section of the CHANGELOG."""
+    """The body of the first `## [version]` section of the CHANGELOG, for readers."""
     if text is None:
         with open(CHANGELOG, encoding="utf-8") as fh:
             text = fh.read()
@@ -116,7 +140,7 @@ def notes(version, text=None):
         return f"AskrGarden {version}"
     body_start = text.index("\n", start) + 1
     following = text.find("\n## [", body_start)
-    return text[body_start:following if following >= 0 else len(text)].strip()
+    return for_readers(text[body_start:following if following >= 0 else len(text)])
 
 
 def main(argv=None):
