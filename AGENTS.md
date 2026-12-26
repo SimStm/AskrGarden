@@ -156,8 +156,11 @@ the rules. Rule: `knowledge/rules/roadmap.md`.
 
 ## CHANGELOG.md
 
-Append a macro entry after each feature or fix set (English, newest first), mirroring the OKF identity (same date
-folder and name) and linking the OKF path. Keep a Changelog categories: Added, Changed, Fixed, Removed.
+Append a macro entry after each feature or fix set (English, newest first). Keep a Changelog categories: Added, Changed, Fixed, Removed.
+
+- Never break a line inside a paragraph or an item: one paragraph, one line. The screen that shows it wraps the text.
+- An item ends with its bundle in parentheses, when it has one: `- What changed. ([bundle-name](knowledge/changes/<date>/<bundle-name>/README.md))`. No `OKF:` lines at the top of a version.
+- Release notes are written for the people who download the app: `scripts/release.py notes` takes the version's section without the bundle links and without broken lines. A release text written by hand follows the same two rules.
 
 ## README.md
 

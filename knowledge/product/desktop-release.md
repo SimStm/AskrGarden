@@ -87,7 +87,8 @@ Manual only (`workflow_dispatch`, input `bump`: patch / minor / major). Nothing 
    carries only how to use the program (owner's request, 2026-12-04).
 3. **release**, only when every build passed: `release.py apply` again, commit `Release v<v>` to the branch the
    workflow ran on (when anything changed), annotated tag `v<v>`, push both, then `gh release create` with the
-   installers, the zips, `SHA256SUMS.txt` and the CHANGELOG section of `<v>` as notes (`release.py notes`).
+   installers, the zips, `SHA256SUMS.txt` and the CHANGELOG section of `<v>` as notes (`release.py notes`,
+   without links to change bundles and without line breaks inside a paragraph).
 
 `release.py apply` turns the `## [Unreleased]` notes into `## [<v>] - <date>` and leaves a fresh `Nothing yet.`; a
 version that already has a section is left as it is; an empty Unreleased becomes "Maintenance release". The workflow

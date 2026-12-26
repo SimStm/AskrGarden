@@ -49,6 +49,23 @@ def test_notes_of_the_current_version_exist():
     assert release.notes(__version__).strip()
 
 
+def test_notes_have_no_bundle_links_and_no_broken_paragraphs():
+    text = LOG.replace("First.", """OKF: [`a`](knowledge/changes/2026-12-25/a/README.md) — why
+it was done
+
+- First line
+  goes on. ([a](knowledge/changes/2026-12-25/a/README.md), [b](knowledge/changes/2026-12-25/b/README.md))
+- See [the site](https://example.com).""")
+    assert release.notes("1.0.0", text) == "- First line goes on.\n- See [the site](https://example.com)."
+
+
+def test_changelog_has_one_line_per_paragraph_and_bundles_after_the_items():
+    with open(release.CHANGELOG, encoding="utf-8") as fh:
+        text = fh.read()
+    assert release.unwrap(text) == text.rstrip(" ")
+    assert not [line for line in text.split("\n") if line.startswith(("OKF:", "Details:"))]
+
+
 def test_cli_next_runs():
     out = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "release.py"), "next", "--bump", "patch"],
                          capture_output=True, text=True, check=True).stdout.strip()
