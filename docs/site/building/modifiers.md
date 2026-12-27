@@ -1,15 +1,24 @@
 # Modifiers
 
-Modifiers take a skeleton and return it changed. Put them in the chain where they should act: a Bend before the
-next Branches node bends only the stems made so far.
+Modifiers take a skeleton and return it changed. Put them in the chain where they should act: a Bend before the next Branches node bends only the stems made so far.
+
+## TL;DR
+
+1. Put the modifier in the chain right after the stems it should change.
+2. Use **Bend** for hanging or upturned branches and **Wobble** for irregular ones.
+3. Use **Prune** to thin a crown or clip it to a volume.
+4. End the branches with a **Radius rule**, so each parent is as thick as its children need.
+5. Use **Age** for younger versions of the same tree.
+
+## Which one do I need? {#choose}
 
 | Node | What it does | Typical use |
 | --- | --- | --- |
-| [Bend](../reference/nodes#bend) | bends stems toward gravity, up, the sun or a direction of your own | weeping whips, a curved palm stem, upturned branch ends |
-| [Prune](../reference/nodes#prune) | removes stems: too thin, too deep, at random, or outside a volume | thinning a crown, topiary |
-| [Radius rule](../reference/nodes#radius_rule) | rebuilds radii from the tips to the root (pipe model) and adds root flare | natural thickness after all branch levels |
-| [Wobble](../reference/nodes#wobble) | seeded noise along stems | less regular branches |
-| [Age](../reference/nodes#age) | shows the same tree when it was younger | saplings, growth stages |
+| [Bend](../nodes/bend.md) | bends stems toward gravity, up, the sun or a direction of your own | weeping whips, a curved palm stem, upturned branch ends |
+| [Prune](../nodes/prune.md) | removes stems: too thin, too deep, at random, or outside a volume | thinning a crown, topiary |
+| [Radius rule](../nodes/radius-rule.md) | rebuilds radii from the tips to the root (pipe model) and adds root flare | natural thickness after all branch levels |
+| [Wobble](../nodes/wobble.md) | seeded noise along stems | less regular branches |
+| [Age](../nodes/age.md) | shows the same tree when it was younger | saplings, growth stages |
 
 ## Bend {#bend}
 
@@ -20,8 +29,7 @@ next Branches node bends only the stems made so far.
 | **Strength** | `strength` | bend angle at the tip, degrees; a curve over `along_stem` shapes it |
 | **Stems** | `select` | which stems bend |
 
-`weeping_willow` uses a 120° gravity bend on its last level; `araucaria` uses an along-stem bend that curls branch
-ends up; `coconut_palm` bends the trunk itself.
+`weeping_willow` uses a 120° gravity bend on its last level; `araucaria` uses an along-stem bend that curls branch ends up; `coconut_palm` bends the trunk itself.
 
 ## Prune {#prune}
 
@@ -69,6 +77,21 @@ Put it after the last Branches node and before the leaves. Drag **Age** to watch
 | **Thickness** | `thickness` | how late stems thicken; above 1 a young tree is more slender |
 | **Crown rises** | `crown_rises` | 0: branches appear where they will stay; 1: they are there from the start and climb with the trunk |
 
-New wood is thin: each stretch thickens from the moment it is made, and branches keep their shape from one age to the
-next. For growth stages in a game, export the tree once per age. Leaves are placed again on the branches of each age, so
-they do not keep their places.
+New wood is thin: each stretch thickens from the moment it is made, and branches keep their shape from one age to the next. For growth stages in a game, export the tree once per age. Leaves are placed again on the branches of each age, so they do not keep their places.
+
+## Troubleshooting
+
+| What you see | Why | Fix |
+| --- | --- | --- |
+| The twigs do not bend | They are made after the **Bend** node | Move **Bend** after them, or set **Stems** to their level |
+| Twigs vanished with a branch | **Prune** removes what grows on a removed stem | Lower **Knock out** or **Min radius** |
+| The branches are too thin | **Exponent** is high | Bring it closer to 2, or raise **Min tip radius** |
+| The leaves stay when the tree gets younger | **Age** is after them | Put it before **Leaves** and the meshers |
+
+## Related
+
+- [Bend](../nodes/bend.md)
+- [Prune](../nodes/prune.md)
+- [Radius rule](../nodes/radius-rule.md)
+- [Wobble](../nodes/wobble.md)
+- [Age](../nodes/age.md)

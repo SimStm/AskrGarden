@@ -2,6 +2,13 @@
 
 Fix one branch without losing the rules of the tree, then make the leaves cheaper to draw.
 
+## TL;DR
+
+1. Choose **Branch** and click a branch; drag its yellow dots, or press `Del` to hide it.
+2. Choose **Draw** and pull a new branch out of the bark.
+3. Check the number of changes in **Hand edits**.
+4. In **Materials**, open **Cutout and mesh** and click **Outline** to trim the leaf.
+
 ## 1. Pick a branch {#pick}
 
 Choose **Branch** at the left of the bar over the 3D view and click a branch.
@@ -24,5 +31,17 @@ Go to the **Materials** workspace, choose the leaf material and open **Cutout an
 
 ![The outline of an oak leaf in the Cutout and mesh panel](/images/editor/leaf-cutout.png)
 
-The mesh now hugs the leaf, so fewer transparent pixels are drawn. Drag the points to adjust it. Fewer corners cost fewer triangles;
-a closer outline costs fewer pixels.
+The mesh now hugs the leaf, so fewer transparent pixels are drawn. Drag the points to adjust it. Fewer corners cost fewer triangles; a closer outline costs fewer pixels.
+
+## Troubleshooting
+
+| What you see | Why | Fix |
+| --- | --- | --- |
+| A click does not choose a branch | The active tool is **Rules** | Choose **Branch** |
+| The outline cuts the leaf | It has too few corners | Raise the number of corners, or drag the points |
+| The leaf turned the wrong way | The picture is drawn at an angle | Set where it is attached and where it points with **Align** |
+
+## Related
+
+- [Edit single branches](../building/hand-editing.md)
+- [Leaves and leaf shape](../building/leaves.md)

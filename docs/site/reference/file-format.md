@@ -1,8 +1,13 @@
 # Project file format
 
-A project is **one JSON document** named `<name>.askrgarden`. It holds the whole graph, the materials and the
-export defaults. Textures stay outside, referenced by relative paths. You can read it, diff it in Git and edit it in
-any text editor; `askrgarden-cli validate` checks it.
+A project is **one JSON document** named `<name>.askrgarden`. It holds the whole graph, the materials and the export defaults. Textures stay outside, referenced by relative paths. You can read it, diff it in Git and edit it in any text editor; `askrgarden-cli validate` checks it.
+
+## TL;DR
+
+1. Open the `.askrgarden` file in any text editor: it is one JSON document.
+2. Look for the nodes in `graph.nodes` and the links in `graph.edges`.
+3. Keep the paths relative to the file and the node ids unchanged.
+4. Check your edit with `askrgarden-cli validate`.
 
 ## Why one JSON document {#why}
 
@@ -13,8 +18,7 @@ any text editor; `askrgarden-cli validate` checks it.
 | Textures | outside, by relative path | same | embedded |
 | AI agents | read and write it whole, check it with JSON Schema | must reassemble records | must unzip |
 
-The double suffix keeps `.json` tooling working and still says what the file is. A zip (`.treegenz`) is only for
-sharing ([Saving and files](../guide/files#bundle)).
+The double suffix keeps `.json` tooling working and still says what the file is. A zip (`.treegenz`) is only for sharing ([Saving and files](../guide/files#bundle)).
 
 ## Shape {#shape}
 
@@ -50,23 +54,18 @@ sharing ([Saving and files](../guide/files#bundle)).
 ## Rules {#rules}
 
 - `format` and `schema_version` are required. The version goes up only when an old reader would misread a new file.
-- **Node ids** are stable strings (`trunk`, `branches_2`…). They seed the node's random stream, so renaming a node
-  re-rolls it.
+- **Node ids** are stable strings (`trunk`, `branches_2`…). They seed the node's random stream, so renaming a node re-rolls it.
 - **Edges** use `"<node id>.<port>"` strings. Port names are in the [Node reference](./nodes).
-- `params` holds **every** parameter when the editor saves, not only the changed ones, so the file builds the same
-  tree after a later version changes a default. A hand-written file may leave params out: they take the default.
+- `params` holds **every** parameter when the editor saves, not only the changed ones, so the file builds the same tree after a later version changes a default. A hand-written file may leave params out: they take the default.
 - Varying values use the forms in [Numbers that vary](../building/graph#varying).
 - **Materials are nodes**, so the whole tree is one graph.
-- **Editor-only state** (node positions, the graph view) lives under `editor`. It never changes the geometry, and
-  tools may drop it.
+- **Editor-only state** (node positions, the graph view) lives under `editor`. It never changes the geometry, and tools may drop it.
 - **Paths** are relative to the document, with forward slashes. Absolute paths are refused on save.
-- Saved files have sorted keys inside `params`, 2-space indent, UTF-8 and floats rounded to 6 significant digits,
-  so diffs stay small.
+- Saved files have sorted keys inside `params`, 2-space indent, UTF-8 and floats rounded to 6 significant digits, so diffs stay small.
 
 ## Versions and migration {#versions}
 
-Opening an older file upgrades it in memory through a chain of migrations; saving writes the current version. A file
-newer than the program is refused with a clear message.
+Opening an older file upgrades it in memory through a chain of migrations; saving writes the current version. A file newer than the program is refused with a clear message.
 
 ## Checking a file {#validate}
 
@@ -77,3 +76,17 @@ newer than the program is refused with a clear message.
 ```
 
 Problems on nodes that do not reach the Tree output are warnings, not errors ([Detached nodes](../building/graph#detached)).
+
+## Troubleshooting
+
+| What you see | Why | Fix |
+| --- | --- | --- |
+| The tree changed after a rename | The id of a node feeds its random numbers | Put the old id back |
+| A path is refused on save | It is absolute | Write it relative to the document, with forward slashes |
+| The file does not open | It was saved by a newer version | Update AskrGarden |
+
+## Related
+
+- [Nodes](../nodes/index.md)
+- [Saving and files](../guide/files.md)
+- [Command line](cli.md)

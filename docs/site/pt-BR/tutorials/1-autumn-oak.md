@@ -4,10 +4,17 @@ Comece de um carvalho pronto, deixe-o no outono e veja-o em uma cena, com vento 
 
 Você precisa do editor e de um projeto da Unity 6 com URP.
 
+## TL;DR
+
+1. Abra **english_oak** em **Modelos** e salve.
+2. Escolha **Outono** em **Estação**, na barra sobre a vista 3D.
+3. Instale o pacote da Unity em **Arquivo > Instalar suporte para engines…**.
+4. Exporte em **FBX** com as texturas e o impostor.
+5. Copie a pasta para `Assets/`, arraste o prefab para a cena e adicione **GameObject > AskrGarden > Wind**.
+
 ## 1. Abra o carvalho {#open}
 
-Aperte `Ctrl+O`, abra **Modelos** e escolha **english_oak** entre as árvores de folha larga. Salve com `Ctrl+S`: a cópia na sua
-biblioteca é sua para mudar.
+Aperte `Ctrl+O`, abra **Modelos** e escolha **english_oak** entre as árvores de folha larga. Salve com `Ctrl+S`: a cópia na sua biblioteca é sua para mudar.
 
 ## 2. Escolha a estação {#season}
 
@@ -23,8 +30,7 @@ Para mudar as cores, selecione o material das folhas e abra **Folhas por estaç�
 
 ## 4. Exporte {#export}
 
-Aperte `Ctrl+E`. Escolha **FBX**, deixe **Incluir texturas** ligado, ligue **Incluir impostor** e exporte para uma pasta. Ou use a
-linha de comando:
+Aperte `Ctrl+E`. Escolha **FBX**, deixe **Incluir texturas** ligado, ligue **Incluir impostor** e exporte para uma pasta. Ou use a linha de comando:
 
 ```sh
 askrgarden-cli export oak.askrgarden -f fbx -o out/oak_autumn --season autumn --impostor
@@ -32,11 +38,18 @@ askrgarden-cli export oak.askrgarden -f fbx -o out/oak_autumn --season autumn --
 
 ## 5. Coloque na cena {#place}
 
-Copie a pasta inteira para `Assets/`. O pacote cria os materiais, o LOD Group e um prefab ao lado do modelo. Arraste o prefab
-para a cena, adicione **GameObject > AskrGarden > Wind** e aperte Play.
+Copie a pasta inteira para `Assets/`. O pacote cria os materiais, o LOD Group e um prefab ao lado do modelo. Arraste o prefab para a cena, adicione **GameObject > AskrGarden > Wind** e aperte Play.
 
-## Se algo parecer errado {#wrong}
+## Solução de problemas {#wrong}
 
-- **Folhas brancas ou sem recorte:** as texturas não foram copiadas junto com o FBX.
-- **Sem vento:** falta o objeto Wind na cena.
-- Mais em [Pacote para Unity](../engines/unity-package).
+| O que você vê | Por quê | Solução |
+| --- | --- | --- |
+| Folhas brancas ou sem recorte | As texturas não foram copiadas com o FBX | Copie a pasta de exportação inteira |
+| Sem vento | Não há um objeto Wind na cena | **GameObject > AskrGarden > Wind** |
+| Não há prefab ao lado do modelo | O pacote da Unity não está instalado | Instale-o e importe a pasta de novo |
+
+## Relacionados
+
+- [Estações](../building/seasons.md)
+- [Pacote Unity](../engines/unity-package.md)
+- [Uma floresta distante com impostores](2-far-forest.md)
