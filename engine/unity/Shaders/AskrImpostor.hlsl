@@ -76,6 +76,8 @@ void AskrViewBlend(float2 g, float grid, bool blend, out float2 f0, out float2 f
         f1 = f0 + (t.x > t.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
         f2 = f0 + float2(1.0, 1.0);
         w = float3(1.0 - max(t.x, t.y), abs(t.x - t.y), min(t.x, t.y));
+        w *= w; // favour the nearest frame: an even mix of three views blurs the leaves
+        w /= w.x + w.y + w.z;
     }
     else
     {
@@ -100,8 +102,8 @@ float2 AskrAtlasUV(float2 cell, float2 uv, float grid)
     return float2(a.x, 1.0 - a.y);
 }
 
-// One frame: project the view ray onto the frame's plane (virtual projection), then shift by the baked depth
-// (one parallax step). ro, rd: the view ray in tree space. dpx, dpy: screen derivatives of the tree-space position,
+// One frame: project the view ray onto the frame's plane (virtual projection), then shift by the baked depth, read again
+// where the shift lands (three steps: one alone puts a leaf far from the trunk beside itself, and the blend breaks it). ro, rd: the view ray in tree space. dpx, dpy: screen derivatives of the tree-space position,
 // used for the texture gradients (taken before the per-frame maths, so frame borders leave no seams).
 // Returns colour + coverage; nd = baked normal (rgb, 0..1) + depth (a).
 float4 AskrFrameSample(TEXTURE2D_PARAM(colorMap, colorSampler), TEXTURE2D_PARAM(normalDepthMap, normalDepthSampler),
@@ -129,12 +131,19 @@ float4 AskrFrameSample(TEXTURE2D_PARAM(colorMap, colorSampler), TEXTURE2D_PARAM(
         gx *= factor;
         gy *= factor;
     }
+    float sharp = exp2(-_AtlasSharpness); // the smaller copies blur more than a crown made of leaves does at that size
+    gx *= sharp;
+    gy *= sharp;
     if (parallax)
     {
-        float depth = SAMPLE_TEXTURE2D_GRAD(normalDepthMap, normalDepthSampler,
-            AskrAtlasUV(cell, clamp(uv, edge, 1.0 - edge), grid), gx, gy).a;
+        float2 flat = uv;
         float2 off = float2(dot(rd, right), -dot(rd, up)) / denom;
-        uv += off * (0.5 - depth);
+        for (int i = 0; i < 3; i++)
+        {
+            float depth = SAMPLE_TEXTURE2D_GRAD(normalDepthMap, normalDepthSampler,
+                AskrAtlasUV(cell, clamp(uv, edge, 1.0 - edge), grid), gx, gy).a;
+            uv = flat + off * (0.5 - depth);
+        }
     }
     if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0)
     {
@@ -185,6 +194,9 @@ AskrImpostorSurface AskrImpostorFragment(TEXTURE2D_PARAM(colorMap, colorSampler)
     s.alpha = c0.a * w.x + c1.a * w.y + c2.a * w.z;
     // weight by coverage, so a frame that misses this texel does not darken it
     float3 wc = w * float3(c0.a, c1.a, c2.a);
+    // where the frames show different leaves, the one in front hides the others
+    float3 seen = float3(n0.a, n1.a, n2.a) + (1.0 - step(0.3, float3(c0.a, c1.a, c2.a)));
+    wc *= exp(-20.0 * (seen - min(seen.x, min(seen.y, seen.z))));
     float ws = max(wc.x + wc.y + wc.z, 1e-4);
     s.albedo = (c0.rgb * wc.x + c1.rgb * wc.y + c2.rgb * wc.z) / ws;
     float3 n = (n0.rgb * 2.0 - 1.0) * wc.x + (n1.rgb * 2.0 - 1.0) * wc.y + (n2.rgb * 2.0 - 1.0) * wc.z;
@@ -192,6 +204,76 @@ AskrImpostorSurface AskrImpostorFragment(TEXTURE2D_PARAM(colorMap, colorSampler)
     s.depth = (n0.a * wc.x + n1.a * wc.y + n2.a * wc.z) / ws;
     return s;
 }
+
+// How much of the crown lies between a point of the tree and the sun, 0 to 2 capture radii. The atlas already holds the
+// crown as seen from every side, with its depth: the frame that looks from the sun is a shadow map of this tree that is
+// always there, also past the shadow distance. toSun: unit direction towards the light, tree space.
+float AskrCrownInFront(TEXTURE2D_PARAM(normalDepthMap, normalDepthSampler), float3 positionTree, float3 toSun,
+    float3 dpx, float3 dpy, float3 centre, float radius, float grid, float hemi, float framePx, bool blend)
+{
+    float2 cell[3];
+    float3 w;
+    AskrViewBlend(AskrEncodeDir(toSun, grid, hemi), grid, blend, cell[0], cell[1], cell[2], w);
+    float3 rel = (positionTree - centre) / radius;
+    float span = exp2(_AtlasMaxMip);
+    float edge = 0.5 * span / framePx;
+    float limit = span / (framePx * grid);
+    float amount = 0.0;
+    [unroll] for (int i = 0; i < (blend ? 3 : 1); i++)
+    {
+        float3 d = AskrGridDir(cell[i], grid, hemi);
+        float3 right, up;
+        AskrFrameBasis(d, right, up);
+        float2 uv = float2(dot(rel, right), -dot(rel, up)) * 0.5 + 0.5;
+        float2 gx = float2(dot(dpx, right), dot(dpx, up)) * (0.5 / (radius * grid));
+        float2 gy = float2(dot(dpy, right), dot(dpy, up)) * (0.5 / (radius * grid));
+        float factor = min(1.0, limit * rsqrt(max(1e-20, max(dot(gx, gx), dot(gy, gy)))));
+        float front = SAMPLE_TEXTURE2D_GRAD(normalDepthMap, normalDepthSampler,
+            AskrAtlasUV(cell[i], clamp(uv, edge, 1.0 - edge), grid), gx * factor, gy * factor).a;
+        amount += w[i] * max(0.5 - 0.5 * dot(rel, d) - front, 0.0) * 2.0;
+    }
+    return amount;
+}
+
+// The card stands across the line of sight through the centre of the capture sphere; the crown stands upright around its
+// trunk. This moves a point of the card along the line of sight to where the crown is: the picture stays the same, and the
+// depth that a camera or a shadow map writes is right. behind: how far past the trunk, in widths of the crown at this
+// row (0 = the trunk, 1 = the far side). A shadow map takes the far side, or the flat card would shade its own crown.
+// lift: a shadow stays this far above the ground, more than the bias of the shadow map, or the ground swallows it.
+float3 AskrUprightCard(float3 positionTree, float3 toView, float3 centre, float radius, float behind, float lift)
+{
+    float3 rel = positionTree - centre;
+    float flat = max(length(toView.xz), 0.1);
+    float3 right, up;
+    AskrFrameBasis(toView, right, up);
+    float away = dot(rel, toView) + (-dot(rel, up) * max(toView.y, 0.0) + behind * abs(dot(rel, right))) / flat;
+    away = clamp(away, -radius, radius);
+    if (behind > 0.0 && toView.y > 0.01) away = max(min(away, (positionTree.y - max(0.1 * positionTree.y, lift)) / toView.y), -radius);
+    return positionTree - toView * away;
+}
+
+#if defined(UNIVERSAL_SHADOWS_INCLUDED) // URP; a Shader Graph includes its shadow file before this one
+// Metres that a shadow card must stay above the ground, or the bias of the shadow map pushes it below. sunHeight: the sine of the
+// height of the light. Too much is wrong as well: the card then comes out in front of its own crown and darkens it.
+// _ShadowBias.x = the depth bias in texels of the soft filter, and that is enough to go by. Not so with the slope-scale bias, which
+// Unity 6000.7 gives to new projects: there it is always 0.05 texel, and URP pushes by up to 5 texels times the slope of the card
+// against the light. The normal bias (y, whole texels in both modes) tells the two apart; without it, the width of the shadow map
+// does (1024 texels, the medium filter).
+float AskrShadowLift(float sunHeight)
+{
+    float2 bias = abs(_ShadowBias.xy);
+    #if (UNITY_VERSION >= 600070 && UNITY_VERSION < 1000000) || UNITY_VERSION >= 60000700
+        float width = 2.0 * abs(mul(GetWorldToHClipMatrix(), float4(TransformObjectToWorld(float3(0.0, 0.0, 0.0)), 1.0)).w) / max(abs(UNITY_MATRIX_P[0][0]), 1e-6);
+        float texel = 20.0 * bias.x;
+        if (bias.y > 8.0 * bias.x || texel < 2.5 * (2.5 * width / 1024.0))
+        {
+            float across = sqrt(saturate(1.0 - sunHeight * sunHeight));
+            return texel * min(1.0 + 5.0 * max(across, sunHeight * sunHeight / max(across, 0.1)), 8.0);
+        }
+    #endif
+    return 6.0 * bias.x;
+}
+#endif
 
 // Left / right edge of one strip row of one frame, as fractions of the frame width; z = the frame's silhouette
 // radius. The strips texture is 8 texels wide (rows from the top of the frame), one line per frame from the top.
@@ -264,6 +346,15 @@ float3 AskrImpostorCard(TEXTURE2D_PARAM(stripsMap, stripsSampler), float2 uvImag
     float3 right, up;
     AskrFrameBasis(dirToCam, right, up);
     return centre + ((u * 2.0 - 1.0) * right + (1.0 - v * 2.0) * up) * radius;
+}
+
+// 0 = bark, 1 = leaf: the atlas does not say it, but the trunk stands in the middle and is greyer than leaves.
+float AskrLeafShare(float3 albedo, float3 positionTree, float crownRadius)
+{
+    float high = max(albedo.r, max(albedo.g, albedo.b));
+    float colour = (high - min(albedo.r, min(albedo.g, albedo.b))) / max(high, 1e-3);
+    float side = length(positionTree.xz) / crownRadius;
+    return max(smoothstep(0.1, 0.2, side), smoothstep(0.3, 0.5, colour));
 }
 
 #endif // ASKR_IMPOSTOR_INCLUDED

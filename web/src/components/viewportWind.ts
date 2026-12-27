@@ -81,11 +81,12 @@ void askrWind(inout vec3 pos, inout vec3 nrm) {
   float gust = 0.5 + 0.5 * (0.6 * sin(-uTime * 0.94) + 0.4 * sin(-uTime * 1.12 + 1.3));
   float local = uWindStrength * mix(1.0, 2.0 * gust, uWindGust);
 
-  // 1. detail flutter: small and fast, along the normal, each leaf with its own phase (color.r weight, color.g phase)
+  // 1. detail flutter: small and fast, the tip along the normal, each leaf with its own phase (color.g); color.r is 0.5
+  // where a leaf leaves its twig and 1 at the tip, so the leaf turns about its base and never slides off the twig
   float knee = 1.0 / (1.0 + 2.0 * uWindStrength);
   float fa = askrTriangle(uTime * uWindLeaf.y * 1.975 + color.g) * 2.0 - 1.0;
   float fc = askrTriangle(uTime * uWindLeaf.y * 0.793 + color.g * 1.7) * 2.0 - 1.0;
-  float leaf = color.r * knee * local;
+  float leaf = clamp(2.0 * color.r - 1.0, 0.0, 1.0) * knee * local;
   vec3 flat3 = cross(nrm, up);
   float flatLen = length(flat3);
   flat3 = flatLen > 1e-3 ? flat3 / flatLen : side; // sideways within the plane of the leaf

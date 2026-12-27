@@ -19,6 +19,8 @@ struct AskrLeaf
 {
     half3 shineNormalWS; // the surface that shines
     half reflection;     // share of the mirrored surroundings that arrives
+    half sun;            // share of the sunlight that the plant itself lets through to here (1 = the shadow map knows it)
+    half crowd;          // 0 = the surface of one leaf, 1 = many leaves of every direction in one pixel (the impostor)
     half3 through;       // colour and strength of the light that comes out on the far side (0 = nothing)
 };
 
@@ -54,14 +56,24 @@ half3 AskrThrough(AskrLeaf leaf, Light light, half3 normalWS, half3 viewWS)
     half towards = saturate(-dot(viewWS, light.direction));
     towards *= towards * towards;
     return leaf.through * light.color
-        * ((0.55 * behind + 0.45 * towards) * light.shadowAttenuation * light.distanceAttenuation);
+        * ((0.55 * behind + (0.45 - 0.15 * leaf.crowd) * towards) * light.shadowAttenuation * light.distanceAttenuation);
 }
 
 half3 AskrDirect(BRDFData brdf, AskrLeaf leaf, Light light, half3 normalWS, half3 viewWS)
 {
     half3 radiance = light.color * (light.distanceAttenuation * light.shadowAttenuation);
-    half3 color = brdf.diffuse * radiance * saturate(dot(normalWS, light.direction));
+    // Many leaves in one pixel do not all face the way of their mean normal: a share of them faces every direction, and those
+    // take a quarter of the light wherever it comes from. Less light from the front, more from the side.
+    half facing = lerp(saturate(dot(normalWS, light.direction)), 0.25, 0.15 * leaf.crowd);
+    half3 color = brdf.diffuse * radiance * facing;
     #if !defined(_SPECULARHIGHLIGHTS_OFF)
+    if (leaf.crowd > 0.0)
+    {
+        // Leaves of every direction: some always mirror the light to the viewer, most of them when it comes from behind.
+        half away = 1.0 - saturate(dot(light.direction, SafeNormalize(light.direction + viewWS)));
+        return color + AskrThrough(leaf, light, normalWS, viewWS)
+            + radiance * (0.25 * leaf.crowd * lerp(brdf.specular, 0.35, min(away * away * away, 0.2)));
+    }
     color += brdf.specular * DirectBRDFSpecular(brdf, leaf.shineNormalWS, light.direction, viewWS)
         * radiance * saturate(dot(leaf.shineNormalWS, light.direction));
     #endif
@@ -77,12 +89,13 @@ half4 AskrLeafFragment(InputData inputData, SurfaceData surfaceData, AskrLeaf le
     AmbientOcclusionFactor aoFactor = CreateAmbientOcclusionFactor(inputData, surfaceData);
     uint meshRenderingLayers = GetMeshRenderingLayer();
     Light mainLight = GetMainLight(inputData, shadowMask, aoFactor);
+    mainLight.shadowAttenuation *= leaf.sun;
     MixRealtimeAndBakedGI(mainLight, inputData.normalWS, inputData.bakedGI);
     half3 viewWS = inputData.viewDirectionWS;
 
     half3 mirrored = GlossyEnvironmentReflection(reflect(-viewWS, leaf.shineNormalWS), inputData.positionWS,
         brdf.perceptualRoughness, 1.0h, inputData.normalizedScreenSpaceUV);
-    half fresnel = Pow4(1.0 - saturate(dot(leaf.shineNormalWS, viewWS)));
+    half fresnel = lerp(Pow4(1.0 - saturate(dot(leaf.shineNormalWS, viewWS))), 0.2, leaf.crowd); // 0.2 = the mean of all directions
     half3 color = (inputData.bakedGI * brdf.diffuse
         + mirrored * EnvironmentBRDFSpecular(brdf, fresnel) * leaf.reflection) * aoFactor.indirectAmbientOcclusion;
 
@@ -95,10 +108,14 @@ half4 AskrLeafFragment(InputData inputData, SurfaceData surfaceData, AskrLeaf le
 
     #if defined(_ADDITIONAL_LIGHTS)
     uint pixelLightCount = GetAdditionalLightsCount();
-    #if USE_CLUSTER_LIGHT_LOOP
+    #if USE_CLUSTER_LIGHT_LOOP || USE_FORWARD_PLUS // the second name: Unity 6.0
     [loop] for (uint lightIndex = 0; lightIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); lightIndex++)
     {
+        #if USE_CLUSTER_LIGHT_LOOP
         CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
+        #else
+        FORWARD_PLUS_SUBTRACTIVE_LIGHT_CHECK
+        #endif
         Light light = GetAdditionalLight(lightIndex, inputData, shadowMask, aoFactor);
         #if defined(_LIGHT_LAYERS)
         if (IsMatchingLightLayer(light.layerMask, meshRenderingLayers))

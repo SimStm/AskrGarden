@@ -16,6 +16,7 @@
 
 #include "AskrWind.hlsl"
 #include "AskrLeafNormal.hlsl"
+#include "AskrFade.hlsl"
 
 // PivotXY = UV1, PivotZLevel = UV2 (treegen_wind_v1), Color = vertex colour, Time = the Time node (so the motion
 // vector pass can ask for the previous frame).
@@ -52,11 +53,12 @@ void AskrVegetationVertex_float(float3 PositionOS, float3 NormalOS, float4 Pivot
     #endif
 }
 
-// NormalWS, TangentWS, BitangentWS, PositionWS, ViewWS = the nodes of those names in World space. The normal goes out in
+// NormalWS, TangentWS, BitangentWS, PositionWS, ViewWS = the nodes of those names in World space; Pixel = the Screen
+// Position node (Pixel). The normal goes out in
 // tangent space, on the side of the leaf that the viewer sees and never facing away from the viewer: a Lit master stack
 // has one normal for light and shine, and it mirrors the sky at full strength where that normal faces away (grey leaves).
 void AskrVegetationSurface_float(float4 UV, float4 Color, float3 PositionWS, float3 NormalWS, float3 TangentWS,
-    float3 BitangentWS, float3 ViewWS, out float3 BaseColor, out float Alpha,
+    float3 BitangentWS, float3 ViewWS, float4 Pixel, out float3 BaseColor, out float Alpha,
     out float AlphaClipThreshold, out float3 NormalTS, out float Metallic, out float Smoothness, out float Occlusion)
 {
     float2 uv = UV.xy;
@@ -71,6 +73,14 @@ void AskrVegetationSurface_float(float4 UV, float4 Color, float3 PositionWS, flo
     vary = frac(dot(originWS.xz, float2(0.371, 0.613))) * _HueVariation.a;
     #endif
     BaseColor = lerp(base.rgb, base.rgb * _HueVariation.rgb * 1.5, vary);
+    #ifndef SHADERGRAPH_PREVIEW
+    #if !((defined(SHADERPASS_SHADOWCASTER) && SHADERPASS == SHADERPASS_SHADOWCASTER) || (defined(SHADERPASS_SHADOWS) && SHADERPASS == SHADERPASS_SHADOWS))
+    Alpha = AskrSoftEdge(Alpha, _Cutoff, Pixel.xy);
+    #endif
+    if (AskrFadeKeep(_AskrFade, originWS, AskrMatrixScale(m), _WorldSpaceCameraPos.xyz, Pixel.xy) < 0.0) Alpha = -1.0;
+    if (AskrFadeOut(_FadeOut, originWS, _WorldSpaceCameraPos.xyz, Pixel.xy) < 0.0) Alpha = -1.0;
+    BaseColor = AskrFadeTint(BaseColor, _AskrFadeColor, _AskrFade, originWS, AskrMatrixScale(m), _WorldSpaceCameraPos.xyz);
+    #endif
 
     float3 normalTS = float3(0.0, 0.0, 1.0);
     if (_NormalMap > 0.5)

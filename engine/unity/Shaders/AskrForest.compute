@@ -6,10 +6,14 @@ AppendStructuredBuffer<uint> _Detail1;
 AppendStructuredBuffer<uint> _Near;
 AppendStructuredBuffer<uint> _Far;
 AppendStructuredBuffer<uint> _Casters;
+AppendStructuredBuffer<uint> _MeshCasters;
+AppendStructuredBuffer<uint> _CloseCasters;
 float4 _Planes[6];
 float4 _Eye;
 float4 _Ranges; // squared mesh, draw and shadow distances, bounding radius
 float4 _Details; // squared distances of the two closer meshes, 0 = unused
+float4 _Fade; // x = squared share of a distance where its level starts to dissolve (1 = no dissolve), y = 1: near trees cast the shadow of a mesh,
+             // z = squared distance of the closest mesh, which casts its own shadow (0 = none): a coarser trunk would shade the one that is seen
 uint _Count;
 
 [numthreads(128,1,1)]
@@ -19,14 +23,24 @@ void CullForest(uint id : SV_DispatchThreadID)
     float4 tree = _Trees[id];
     float3 delta = tree.xyz - _Eye.xyz;
     float d2 = dot(delta, delta);
-    if (d2 < _Ranges.z) _Casters.Append(id);
+    float s2 = tree.w * tree.w;
+    float q = d2 / max(s2, 1e-8); // as if the tree had scale 1
+    if (d2 < _Ranges.z)
+    {
+        bool mesh = _Fade.y > 0.5;
+        if (mesh && q < _Fade.z) _CloseCasters.Append(id);
+        if (mesh && q < _Ranges.x && q >= _Fade.z * _Fade.x) _MeshCasters.Append(id);
+        if (!mesh || q >= _Ranges.x * _Fade.x) _Casters.Append(id);
+    }
     if (d2 >= _Ranges.y) return;
     float radius = _Ranges.w * tree.w;
     [unroll] for (int i = 0; i < 6; i++)
         if (dot(_Planes[i], float4(tree.xyz, 1)) < -radius) return;
-    float s2 = tree.w * tree.w;
-    if (d2 < _Details.x * s2) _Detail0.Append(id);
-    else if (d2 < _Details.y * s2) _Detail1.Append(id);
-    else if (d2 < _Ranges.x * s2) _Near.Append(id);
-    else _Far.Append(id);
+    // A level lasts until its distance; the next one starts a band earlier, and the two dissolve into each other.
+    if (q < _Details.x) _Detail0.Append(id);
+    float from = _Details.x * _Fade.x;
+    if (q >= from && q < _Details.y) _Detail1.Append(id);
+    from = max(from, _Details.y * _Fade.x);
+    if (q >= from && q < _Ranges.x) _Near.Append(id);
+    if (q >= max(from, _Ranges.x * _Fade.x)) _Far.Append(id);
 }

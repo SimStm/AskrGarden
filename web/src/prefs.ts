@@ -85,6 +85,18 @@ const Prefs = z.object({
       cardsOnly: z.boolean().default(false),
       cardBack: z.boolean().default(false),
       impostor: z.boolean().default(false),
+      /** how sharp the impostor is baked; "" = as the output node says */
+      impostorQuality: z.enum(["", "light", "standard", "high", "max"]).default(""),
+      /** several trees in size classes instead of one */
+      severalTrees: z.boolean().default(false),
+      variants: z
+        .object({
+          sapling: z.number().int().min(0).max(8).default(1),
+          young: z.number().int().min(0).max(8).default(2),
+          mature: z.number().int().min(0).max(8).default(3),
+          dead: z.number().int().min(0).max(8).default(1),
+        })
+        .prefault({}),
     })
     .prefault({}),
   gallery: z

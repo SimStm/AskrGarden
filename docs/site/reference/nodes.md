@@ -764,6 +764,7 @@ What gets built and exported: the meshes, the LOD chain, wind data and the impos
 | **Switch sizes** `lod_screen_sizes` | `list` | `[]` | — | LODs | Screen height fraction where each LOD ends (empty = suggested). |
 | **Wind data** `wind_data` | `bool` | `true` | — | Engine | Write wind data in vertex colour and UV2/UV3 (layout treegen_wind_v1). |
 | **Merge by material** `merge_by_material` | `bool` | `true` | — | Engine | One mesh part per material in each LOD. |
+| **Leaves as instances** `leaf_instances` | `bool` | `false` | — | Engine | GLB, glTF and USD files keep each leaf shape once, with the list of places where it is drawn, instead of every leaf as triangles. For leaves with many triangles, in engines that draw instances. The program that opens the file must know the extension EXT_mesh_gpu_instancing (glTF) or PointInstancer (USD). |
 | **Shadow proxies** `shadow_proxy` | `bool` | `false` | — | Engine | Also write a cheaper shadow-casting mesh per LOD. |
 | **Collision capsules** `collision` | `bool` | `true` | — | Engine | Write trunk and bough capsules into the export metadata. |
 | **Saved capsules** `collision_saved` | `list` | `[]` | — | Engine | Capsules written instead of the measured ones, one row each: x, y, z of both ends and the radius, in meters. An imported file fills it. Empty = measured from the trunk and boughs. |
@@ -787,7 +788,7 @@ What gets built and exported: the meshes, the LOD chain, wind data and the impos
 | Parameter | Kind | Default | Range / options | What it does |
 | --- | --- | --- | --- | --- |
 | **Export the impostor** `enabled` | `bool` | `false` | — | Adds the impostor as the last LOD of every export (atlases, and the card in GLB/glTF). The preview can bake and show it even with this off. |
-| **Views per side** `grid` | `enum` | `8` | `6`, `8`, `12` | The tree is photographed from grid x grid directions: 8 = 64 views. More views = smoother change as the camera moves, but each view gets a smaller share of the atlas (or the atlas grows). |
+| **Views per side** `grid` | `enum` | `8` | `6`, `8`, `12`, `16` | The tree is photographed from grid x grid directions: 8 = 64 views. More views = smoother change as the camera moves and leaves that break less; the atlas grows with it. 16 at 256 px looks better than 8 at 512 px, in the same memory. 12 has no smaller copies for the distance (mip maps), so it can shimmer. |
 | **Directions covered** `layout` | `enum` | `"hemi"` | `hemi`, `full` | hemi: only from the horizon up, right for anything standing on the ground (all views are useful). full: the whole sphere, also from below, for objects seen from any side (half the views point up). |
 | **Pixels per view** `frame_px` | `enum` | `256` | `128`, `256`, `384`, `512`, `1024` | Side of each view in the atlas. The atlas is grid x this: 8 x 256 = 2048 px. 512 is much sharper up close but takes about four times longer to bake and four times the memory. |
 | **Normal + depth size** `normal_scale` | `enum` | `0.5` | `0.25`, `0.5`, `1` | Size of the normal and depth atlas relative to the colour atlas: 0.5 = half the side (a quarter of the memory). Lighting and parallax come from it; 1 is sharper. |

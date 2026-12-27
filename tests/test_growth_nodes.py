@@ -366,8 +366,8 @@ def test_fronds_spine_bend_along_stem_bends_the_custom_card(tmp_path):
         N = (up @ N[0]) * N + (up @ B[0]) * B  # the sky side at the base, carried along the stem
         assert np.allclose(bent.normals.reshape(n, 6, 3)[k, 2:4], N[len(N) // 2], atol=0.25)
     flut = bent.color0[:, 0].reshape(n, 6)
-    assert np.allclose(flut[:, [0, 1]], 0.0) and np.allclose(flut[:, [4, 5]], 1.0)
-    assert np.allclose(flut[:, [2, 3]], 0.5)
+    assert np.allclose(flut[:, [0, 1]], 0.5) and np.allclose(flut[:, [4, 5]], 1.0)
+    assert np.allclose(flut[:, [2, 3]], 0.75)
     bend_ch = bent.color0[:, 2].reshape(n, 6)
     for k in range(n):
         thin = 1.0 - float(sk.stems[int(fol.stems[k])].radii[0]) / 0.12

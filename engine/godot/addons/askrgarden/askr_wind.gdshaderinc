@@ -72,13 +72,13 @@ void askr_wind(inout vec3 wpos, inout vec3 wnrm, vec3 origin, vec3 wpivot, float
 	}
 
 	// Layer 1, flutter (GPU Gems 3 "detail bending", frequencies 1.975 and 0.793): along the normal plus a small
-	// vertical term.
+	// vertical term. The weight is 0.5 where a leaf leaves its twig and 1 at the tip: the leaf turns about its base.
 	float a = askr_smooth_triangle(t * flutter_freq * 1.975 + phase + ph0);
 	float c = askr_smooth_triangle(t * flutter_freq * 0.793 + phase * 1.7 + ph0);
 	vec3 across = cross(wnrm, Y); // the twist swings the leaf sideways within its own plane
 	float across_len = length(across);
 	across = across_len > 1e-3 ? across / across_len : P3;
-	wpos += flutter_w * scale * wl * ff
+	wpos += clamp(2.0 * flutter_w - 1.0, 0.0, 1.0) * scale * wl * ff
 			* (flutter_amp * (a * wnrm + 0.5 * c * Y) + leaf_twist * (c * 2.0 - 1.0) * across);
 
 	// Layer 2, branch bend: rigid rotation about the stem pivot, with a per-stem direction jitter.

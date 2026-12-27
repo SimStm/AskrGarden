@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import struct
 from pathlib import Path
 
@@ -17,10 +18,12 @@ import numpy as np
 
 from ..material import DEFAULT_LEAF, Material
 from ..mesh import Mesh
+from ..mesh.parts import split
 
 FLOAT, USHORT, UINT, UBYTE = 5126, 5123, 5125, 5121
 ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER = 34962, 34963
 REPEAT, CLAMP = 10497, 33071
+INSTANCING = "EXT_mesh_gpu_instancing"
 
 
 class _Builder:
@@ -188,24 +191,40 @@ def build_document(result, tex, embed_images: bool, lods: list[int] | None = Non
             mat_index[key] = len(materials) - 1
         return mat_index[key]
 
-    def add_mesh_node(name: str, parts: list[Mesh], use_wind: bool, extras: dict | None = None, rig=None) -> None:
+    def add_mesh_node(name: str, parts: list[Mesh], use_wind: bool, extras: dict | None = None, rig=None,
+                      repeated: list | None = None) -> None:
         prims = [_primitive(b, m, mat_of(m), use_wind, rig) for m in parts if m.vertex_count]
-        if not prims:
+        if not prims and not repeated:
             return
-        meshes.append({"name": name, "primitives": prims})
-        node = {"name": name, "mesh": len(meshes) - 1}
+        node: dict = {"name": name}
+        if prims:
+            meshes.append({"name": name, "primitives": prims})
+            node["mesh"] = len(meshes) - 1
         if rig is not None:
             node["skin"] = 0
         if extras:
             node["extras"] = {"treegen": extras}
         nodes.append(node)
         nodes[0]["children"].append(len(nodes) - 1)
+        for part in repeated or ():
+            meshes.append({"name": part.shape.name, "primitives": [_primitive(b, part.shape, mat_of(part.shape), use_wind)]})
+            attrs = {"TRANSLATION": b.accessor(part.at, "VEC3", None), "ROTATION": b.accessor(part.turn, "VEC4", None),
+                     "SCALE": b.accessor(np.repeat(part.size[:, None], 3, 1), "VEC3", None)}
+            if use_wind:
+                attrs |= {"_TREEGEN_WIND": b.accessor(part.wind, "VEC4", None),
+                          "_TREEGEN_PIVOT": b.accessor(part.pivot, "VEC3", None)}
+            nodes.append({"name": part.shape.name, "mesh": len(meshes) - 1, "extensions": {INSTANCING: {"attributes": attrs}}})
+            node.setdefault("children", []).append(len(nodes) - 1)
 
     for lod in result.lods:
         if lods is not None and lod.index not in lods:
             continue
-        add_mesh_node(f"{result.name}_LOD{lod.index}", lod.meshes, wind,
-                      {"lod": lod.index, "detail": lod.detail, "screen_size": lod.screen_size}, bones)
+        kept, repeated = lod.meshes, []
+        if bones is None and result.settings.get("leaf_instances"):
+            done = [split(m) for m in lod.meshes]
+            kept, repeated = [m for m, _ in done if m is not None], [p for _, ps in done for p in ps]
+        add_mesh_node(f"{result.name}_LOD{lod.index}", kept, wind,
+                      {"lod": lod.index, "detail": lod.detail, "screen_size": lod.screen_size}, bones, repeated)
         if lod.shadow:
             add_mesh_node(f"{result.name}_LOD{lod.index}_Shadow", lod.shadow, False,
                           {"lod": lod.index, "shadow_proxy": True}, bones)
@@ -225,6 +244,8 @@ def build_document(result, tex, embed_images: bool, lods: list[int] | None = Non
         "bufferViews": b.views,
         "buffers": [{"byteLength": len(b.bin)}],
     }
+    if any("extensions" in n for n in nodes):
+        doc["extensionsUsed"] = doc["extensionsRequired"] = [INSTANCING]  # a reader without it would show one leaf
     if skins:
         doc["skins"] = skins
     if b.images:
@@ -358,6 +379,18 @@ def _node_matrix(node: dict) -> np.ndarray:
     return m
 
 
+def _copies(doc: dict, buffers: list[bytes], node: dict, m: np.ndarray) -> list[np.ndarray]:
+    """Where the mesh of a node is drawn: once, or at every place ``EXT_mesh_gpu_instancing`` lists."""
+    given = node.get("extensions", {}).get(INSTANCING, {}).get("attributes")
+    if not given:
+        return [m]
+    rows = {key: read_accessor(doc, buffers, given[name]).astype(float) for key, name in
+            (("translation", "TRANSLATION"), ("rotation", "ROTATION"), ("scale", "SCALE")) if name in given}
+    if not rows:
+        return [m]
+    return [m @ _node_matrix({k: v[i] for k, v in rows.items()}) for i in range(len(next(iter(rows.values()))))]
+
+
 def read(path: str, only_lod0: bool = True) -> Mesh:
     """All triangle primitives of the default scene joined into one mesh (node transforms applied).
 
@@ -373,9 +406,9 @@ def read(path: str, only_lod0: bool = True) -> Mesh:
         node = doc["nodes"][ni]
         m = parent @ _node_matrix(node)
         name = node.get("name", "")
-        skip = only_lod0 and ("_LOD" in name and "_LOD0" not in name)
+        skip = only_lod0 and re.search(r"_LOD0*[1-9]", name) is not None  # a group named "_LODGroup" is no level
         if "mesh" in node and not skip:
-            for prim in doc["meshes"][node["mesh"]]["primitives"]:
+            for prim, m in ((p, k) for k in _copies(doc, buffers, node, m) for p in doc["meshes"][node["mesh"]]["primitives"]):
                 if prim.get("mode", 4) != 4:
                     continue
                 pos = read_accessor(doc, buffers, prim["attributes"]["POSITION"]).astype(float)
@@ -393,8 +426,8 @@ def read(path: str, only_lod0: bool = True) -> Mesh:
                 UV.append(uv)
                 I.append(idx.reshape(-1, 3) + base)
                 base += len(p)
-        for c in node.get("children", []):
-            visit(c, m)
+        for c in () if skip else node.get("children", []):
+            visit(c, parent @ _node_matrix(node))
 
     for ni in scene.get("nodes", []):
         visit(ni, np.eye(4))

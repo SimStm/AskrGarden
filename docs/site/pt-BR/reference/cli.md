@@ -136,7 +136,7 @@ Gera a árvore e grava os arquivos.
 **Uso**
 
 ```text
-askrgarden-cli export [-h] [-f FORMAT] [--all-formats] [-o OUT] [--spm-write-back] [--impostor] [--season {none,spring,summer,autumn,winter,all}] [--fbx-via {native,blender}] [--no-textures] [--atlas] [--cards N] [--card-px CARD_PX] [--card-back {mirror,render}] [--cards-only] path
+askrgarden-cli export [-h] [-f FORMAT] [--all-formats] [-o OUT] [--spm-write-back] [--impostor] [--impostor-quality {light,standard,high,max}] [--season {none,spring,summer,autumn,winter,all}] [--variants LIST] [--fbx-via {native,blender}] [--no-textures] [--atlas] [--cards N] [--card-px CARD_PX] [--card-back {mirror,render}] [--cards-only] path
 ```
 
 | Argumento | Padrão | Opções | O que faz |
@@ -147,7 +147,9 @@ askrgarden-cli export [-h] [-f FORMAT] [--all-formats] [-o OUT] [--spm-write-bac
 | `-o`, `--out` | — | — | pasta de saída (padrão out/exports/&lt;nome&gt;) |
 | `--spm-write-back` | — | — | com -f spm: grava as mudanças de volta no arquivo .spm original |
 | `--impostor` | — | — | gera o impostor mesmo que o tree_output esteja com ele desligado |
+| `--impostor-quality` | — | `light`, `standard`, `high`, `max` | gera o impostor com esta nitidez, qualquer que seja o tree_output: atlas de 1024, 2048, 4096 ou 8192 px |
 | `--season` | — | `none`, `spring`, `summer`, `autumn`, `winter`, `all` | gera a árvore nesta estação; all = uma pasta por estação |
+| `--variants` `LIST` | — | — | exporta várias árvores em classes de tamanho, ex.: sapling:1,young:2,mature:3,dead:1 (só um número = tantas adultas), com os pesos em &lt;name&gt;_variants.json |
 | `--fbx-via` | `native` | `native`, `blender` |  |
 | `--no-textures` | — | — | não grava texturas; os materiais ficam só com os fatores (o impostor fica de fora) |
 | `--atlas` | — | — | junta todos os materiais num só material com um conjunto de texturas (uma malha por LOD, UVs refeitas) |

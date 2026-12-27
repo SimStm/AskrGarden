@@ -13,6 +13,7 @@
 #endif
 #include "AskrWind.hlsl"
 #include "AskrLeafLight.hlsl"
+#include "AskrFade.hlsl"
 
 // One block, the same in every pass (SRP Batcher).
 CBUFFER_START(UnityPerMaterial)
@@ -21,6 +22,9 @@ CBUFFER_START(UnityPerMaterial)
     float4 _TranslucencyColor;
     float4 _HueVariation;
     float4 _AxisSign;
+    float4 _AskrFade;
+    float4 _AskrFadeColor;
+    float _FadeOut;
     float _Cutoff;
     float _BumpScale;
     float _Smoothness;
@@ -58,6 +62,20 @@ TEXTURE2D(_OrmMap);
 SAMPLER(sampler_OrmMap);
 TEXTURE2D(_TranslucencyMap);
 SAMPLER(sampler_TranslucencyMap);
+
+// The dissolve of trees drawn in bulk (see AskrFade.hlsl). Call after UNITY_SETUP_INSTANCE_ID, in every fragment stage.
+void AskrDistanceFade(float4 positionCS)
+{
+    float4x4 m = GetObjectToWorldMatrix();
+    clip(AskrFadeKeep(_AskrFade, AskrMatrixOrigin(m), AskrMatrixScale(m), GetCameraPositionWS(), positionCS.xy));
+    clip(AskrFadeOut(_FadeOut, AskrMatrixOrigin(m), GetCameraPositionWS(), positionCS.xy));
+}
+
+half3 AskrDebugTint(half3 color)
+{
+    float4x4 m = GetObjectToWorldMatrix();
+    return AskrFadeTint(color, _AskrFadeColor, _AskrFade, AskrMatrixOrigin(m), AskrMatrixScale(m), GetCameraPositionWS());
+}
 
 #if defined(ASKR_PASS_SHADOW)
 float3 _LightDirection;
@@ -182,11 +200,18 @@ half4 AskrBaseColor(Varyings input)
 {
     half4 base = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
     #if defined(_ALPHATEST_ON)
-    base.a = AlphaDiscard(base.a, _Cutoff);
+    #if !defined(ASKR_PASS_SHADOW)
+    if (_AlphaToMask > 0.5) base.a = AskrSoftEdge(base.a, _Cutoff, input.positionCS.xy);
+    #endif
+    // AlphaDiscard keeps half a pixel more around the leaf for alpha to coverage to thin out. Without that state the extra
+    // half pixel stays: fat leaves with a dark rim on every camera with MSAA.
+    if (_AlphaToMask > 0.5) base.a = AlphaDiscard(base.a, _Cutoff);
+    else clip(base.a - _Cutoff);
     #endif
     #if defined(LOD_FADE_CROSSFADE)
     LODFadeCrossFade(input.positionCS);
     #endif
+    AskrDistanceFade(input.positionCS);
     return base;
 }
 

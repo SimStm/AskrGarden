@@ -18,7 +18,8 @@ blend, depth parallax).
 ## Baking (in the core, headless)
 
 1. **Views.** Directions on a **hemi-octahedral** grid (default; trees are rarely seen from below) or a full
-   octahedral grid. Grid size `N × N`, even only: 8 (default), 12 for hero trees, 6 for mobile. Each grid cell holds
+   octahedral grid. Grid size `N × N`, even only: 8 (default), 16 for the trees that are looked at, 6 for
+   mobile (12 also works, without safe mips). Each grid cell holds
    one frame. Grid point `(i, j)` decodes as follows:
    1. `e = (i, j) / (N − 1) · 2 − 1`.
    2. `p = ((e.x + e.y) / 2, (e.x − e.y) / 2)`.
@@ -152,11 +153,16 @@ In the preview the **Bake impostor again** button is enabled only while the show
 
 ## Node and parameters
 
-`tree_output.impostor`: `enabled`, `grid` (6 / 8 / 12), `layout` (`hemi` / `full`), `frame_px`, `normal_scale`
+`tree_output.impostor`: `enabled`, `grid` (6 / 8 / 12 / 16), `layout` (`hemi` / `full`), `frame_px`, `normal_scale`
 (normal/depth atlas size relative to colour), `strips`, `source_lod`, `extra_maps` (mask on/off). The registry
 describes each key (`Param.fields`, `IMPOSTOR_FIELDS` in `treegen/nodes/output.py`): label and help in both
 languages, kind and options, and the inspector draws one labelled control with its explanation per key. Any
 `object` param can use `fields` the same way.
+
+**Quality of one export** (`IMPOSTOR_QUALITY` in the same file): `api.export(…, impostor="high")`, `impostor_quality` over HTTP and
+MCP, `--impostor-quality` and the export dialog replace `grid`, `frame_px` and `normal_scale` for that export: light 8 × 128,
+standard 8 × 256, high 16 × 256, max 16 × 512. More views instead of bigger ones: measured in Unity against LOD0 with three trees,
+16 × 256 misses the outline by 0.17 of its area and 8 × 512 by 0.20, with the likeness (SSIM) at 0.60 and 0.54, for the same memory.
 
 ## When it is exported
 

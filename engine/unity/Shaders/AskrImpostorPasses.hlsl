@@ -4,6 +4,7 @@
 #ifndef ASKR_IMPOSTOR_PASSES_INCLUDED
 #define ASKR_IMPOSTOR_PASSES_INCLUDED
 
+#define _ALPHATEST_ON // URP declares its alpha to coverage functions only with it
 #include "AskrForest.hlsl" // and URP's Core.hlsl
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
@@ -14,15 +15,20 @@ CBUFFER_START(UnityPerMaterial)
     float4 _TranslucencyColor;
     float4 _Centre;
     float4 _AxisSign;
+    float4 _AskrFade;
+    float4 _AskrFadeColor;
     float _Cutoff;
     float _Smoothness;
     float _Translucency;
     float _LeafReflection;
-    float _LeafShade;
+    float _SunShade;
     float _CrownShading;
+    float _CrownShadow;
+    float _AtlasSharpness;
     float _Strips;
     float _StripMargin;
     float _Radius;
+    float _CrownRadius;
     float _Grid;
     float _AtlasMaxMip;
     float _FramePx;
@@ -32,12 +38,26 @@ CBUFFER_START(UnityPerMaterial)
 CBUFFER_END
 #include "AskrImpostor.hlsl"
 #include "AskrLeafLight.hlsl"
+#include "AskrFade.hlsl"
 
 TEXTURE2D(_BaseMap);
 SAMPLER(sampler_BaseMap);
 SAMPLER(sampler_NormalDepthMap);
 TEXTURE2D(_NormalDepthMap);
 TEXTURE2D(_StripsMap);
+
+// The dissolve of trees drawn in bulk (see AskrFade.hlsl). Call after UNITY_SETUP_INSTANCE_ID, in every fragment stage.
+void AskrDistanceFade(float4 positionCS)
+{
+    float4x4 m = GetObjectToWorldMatrix();
+    clip(AskrFadeKeep(_AskrFade, AskrMatrixOrigin(m), AskrMatrixScale(m), GetCameraPositionWS(), positionCS.xy));
+}
+
+half3 AskrDebugTint(half3 color)
+{
+    float4x4 m = GetObjectToWorldMatrix();
+    return AskrFadeTint(color, _AskrFadeColor, _AskrFade, AskrMatrixOrigin(m), AskrMatrixScale(m), GetCameraPositionWS());
+}
 
 #if defined(ASKR_SHADOW_PASS)
 float3 _LightDirection;
@@ -67,7 +87,8 @@ struct AskrView
     bool parallel;  // orthographic camera or directional light
 };
 
-// Depth-only style passes use the nearest frame without parallax: cheaper, and the same silhouette.
+// The shadow map uses the nearest frame without parallax: cheaper, and the same silhouette. The depth passes must cut the
+// leaves exactly as the lit pass does: with depth priming, a pixel that only one of them draws is a hole.
 bool AskrBlendFrames()
 {
     #if defined(ASKR_SIMPLE_PASS) || defined(_ASKRQUALITY_LOW)
@@ -111,6 +132,11 @@ AskrView AskrGetView()
     return v;
 }
 
+float AskrCrownRadius()
+{
+    return _CrownRadius > 0.0 ? _CrownRadius : 0.5 * _Radius; // a material set up by an older package does not have it
+}
+
 float3 AskrTreeToWorld(float3 positionTree)
 {
     return TransformObjectToWorld(positionTree * _AxisSign.xyz);
@@ -128,6 +154,10 @@ Varyings AskrVertex(Attributes input)
     float2 uvImage = float2(input.uv.x, 1.0 - input.uv.y);
     float3 positionTree = AskrImpostorCard(TEXTURE2D_ARGS(_StripsMap, sampler_PointClamp), uvImage, toView,
         _Centre.xyz, _Radius, _Grid, _Hemi, _MeshStrips, _Strips, _StripMargin, AskrBlendFrames());
+    #if defined(ASKR_SHADOW_PASS)
+    positionTree = AskrUprightCard(positionTree, view.parallel ? toView : normalize(view.origin - positionTree), _Centre.xyz,
+        _Radius, 1.15, max(0.02 * _Radius, AskrShadowLift(toView.y) / max(AskrMatrixScale(GetObjectToWorldMatrix()), 1e-4)));
+    #endif
     float3 positionWS = AskrTreeToWorld(positionTree);
     output.positionTree = positionTree;
 
@@ -162,10 +192,18 @@ AskrImpostorSurface AskrSurface(Varyings input, out float3 rd)
         TEXTURE2D_ARGS(_NormalDepthMap, sampler_NormalDepthMap), ro, rd,
         ddx(input.positionTree), ddy(input.positionTree),
         _Centre.xyz, _Radius, _Grid, _Hemi, _FramePx, AskrBlendFrames(), AskrUseParallax());
+    #if !defined(ASKR_SHADOW_PASS)
+    s.alpha = AskrSoftEdge(s.alpha, _Cutoff, input.positionCS.xy);
+    #endif
+    #if defined(ASKR_LIT_PASS)
+    s.alpha = AlphaClip(s.alpha, _Cutoff); // with MSAA the edge of a leaf covers part of a pixel (AlphaToMask)
+    #else
     clip(s.alpha - _Cutoff);
+    #endif
     #if defined(LOD_FADE_CROSSFADE)
     LODFadeCrossFade(input.positionCS);
     #endif
+    AskrDistanceFade(input.positionCS);
     return s;
 }
 

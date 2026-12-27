@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from ..mesh import Mesh, merge_by_material
+from ..mesh.parts import Part, split
 
 
 def _id(name: str) -> str:
@@ -69,6 +70,31 @@ def _mesh(m: Mesh, mat_path: str, wind: bool, ind: str, card: bool = False) -> l
         out += [f"{ind}    texCoord2f[] primvars:st1 = {_tuples(m.uv1)} (", f'{ind}        interpolation = "vertex"',
                 f"{ind}    )"]
     out += [f'{ind}    uniform token subdivisionScheme = "none"', f"{ind}}}"]
+    return out
+
+
+def _instancer(p: Part, mat_path: str, path: str, wind: bool, ind: str) -> list[str]:
+    name = _id(p.shape.name)
+    half = p.shape.positions
+    reach = float(np.linalg.norm(half, axis=1).max()) * p.size
+    out = [
+        f'{ind}def PointInstancer "{name}"',
+        f"{ind}{{",
+        f"{ind}    float3[] extent = {_tuples(np.array([(p.at - reach[:, None]).min(0), (p.at + reach[:, None]).max(0)]))}",
+        f"{ind}    quath[] orientations = {_tuples(p.turn[:, [3, 0, 1, 2]])}",
+        f"{ind}    point3f[] positions = {_tuples(p.at)}",
+    ]
+    if wind:  # one value per copy: https://openusd.org/release/api/class_usd_geom_point_instancer.html
+        for key, typ, arr in (("treegen_wind_copy", "float4", p.wind), ("treegen_pivot_copy", "float3", p.pivot)):
+            out += [f"{ind}    {typ}[] primvars:{key} = {_tuples(arr)} (", f'{ind}        interpolation = "vertex"',
+                    f"{ind}    )"]
+    out += [
+        f"{ind}    int[] protoIndices = {_ints(np.zeros(p.count))}",
+        f"{ind}    rel prototypes = [<{path}/{name}/Shapes/{name}_shape>]",
+        f"{ind}    float3[] scales = {_tuples(np.repeat(p.size[:, None], 3, 1))}",
+        f'{ind}    def Scope "Shapes"', f"{ind}    {{",
+        *_mesh(p.shape.with_name(p.shape.name + "_shape"), mat_path, wind, ind + "        "),
+        f"{ind}    }}", f"{ind}}}"]
     return out
 
 
@@ -144,17 +170,21 @@ def _material(mat, path: str, tex, ind: str) -> list[str]:
 def usda_text(result, tex, lod) -> str:
     wind = bool(result.settings.get("wind_data", True))
     meshes = [m for m in merge_by_material(lod.meshes) if m.vertex_count]
-    return _stage(result, tex, f"LOD{lod.index}", meshes, wind, False)
+    parts = []
+    if result.settings.get("leaf_instances"):
+        done = [split(m) for m in meshes]
+        meshes, parts = [m for m, _ in done if m is not None], [p for _, ps in done for p in ps]
+    return _stage(result, tex, f"LOD{lod.index}", meshes, wind, False, parts)
 
 
 def usda_card_text(result, tex, imp) -> str:
     return _stage(result, tex, f"LOD{imp.lod_index}_Impostor", [imp.card_mesh()], False, True)
 
 
-def _stage(result, tex, label: str, meshes: list, wind: bool, card: bool) -> str:
+def _stage(result, tex, label: str, meshes: list, wind: bool, card: bool, parts: list = ()) -> str:
     root = _id(result.name)
     materials: dict = {}
-    for m in meshes:
+    for m in [*meshes, *(p.shape for p in parts)]:
         materials.setdefault(m.material.name, m.material)
     out = ["#usda 1.0", "(", f'    defaultPrim = "{root}"', "    metersPerUnit = 1", '    upAxis = "Y"',
            f'    doc = "treegen export, {label}"', ")", "",
@@ -162,6 +192,8 @@ def _stage(result, tex, label: str, meshes: list, wind: bool, card: bool) -> str
            f'    def Xform "{label}"', "    {"]
     for m in meshes:
         out += _mesh(m, f"/{root}/Materials/{_id(m.material.name)}", wind, " " * 8, card)
+    for p in parts:
+        out += _instancer(p, f"/{root}/Materials/{_id(p.shape.material.name)}", f"/{root}/{label}", wind, " " * 8)
     out += ["    }", '    def Scope "Materials"', "    {"]
     for name, mat in materials.items():
         out += _material(mat, f"/{root}/Materials/{_id(name)}", tex, " " * 8)

@@ -17,6 +17,8 @@ tags: [product, index]
 | [`spm-import.md`](./spm-import.md) | open SpeedTree Modeler `.spm`/`.stt` files: materials, textures, embedded card meshes, generator mapping, approximations |
 | [`spm-export.md`](./spm-export.md) | write `.spm` files: patch the original project or synthesize a new one, from CLI, server, editor and MCP |
 | [`export-options.md`](./export-options.md) | texture atlas export (one material, UVs remapped), vegetation cards for grass and foliage |
+| [`variants.md`](./variants.md) | several trees of one project in one export: size classes, seeds, weights for a scatter tool |
+| [`leaf-instances.md`](./leaf-instances.md) | GLB, glTF and USD with each leaf shape once and the places it is drawn at |
 | [`engine-data.md`](./engine-data.md) | wind vertex layout, LOD chain, Unity |
 | [`hand-editing.md`](./hand-editing.md) | change, hide and draw single branches; how edits are named and stored |
 | [`leaf-cutouts.md`](./leaf-cutouts.md) | the mesh of a leaf card drawn over its picture |

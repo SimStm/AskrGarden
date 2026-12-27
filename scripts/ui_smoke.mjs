@@ -482,11 +482,13 @@ async function main() {
       const input = document.querySelector('[data-map="base_color"] input[type=file]');
       input.files = dt.files; input.dispatchEvent(new Event("change", {bubbles: true}));
     })()`);
-    await cdp.until(ready, 30000, "build with the picture");
+    // the full build with the picture: right after the drop the tree before it is still "ready", and then a draft shows fewer leaves
+    const full = `${ready} && !!${state}.builds[0] && !${state}.builds[0].draft`;
+    await cdp.until(`${full} && JSON.stringify(${state}.builds[0].materials ?? {}).includes("smoke_leaf")`, 30000, "build with the picture");
     await cdp.until(`!!document.querySelector("[data-cutout] svg image")`, 4000, "cutout panel");
     const cards = await cdp.eval(`({tris: ${state}.info.stats.lods[0].triangles, leaves: ${state}.info.stats.leaf_cards, id: document.querySelector("[data-cutout]").dataset.cutout})`);
     await cdp.click('[data-cut="trace"]');
-    await cdp.until(`document.querySelector("[data-cutout]").dataset.cutState === "own" && ${state}.status === "ready" && ${state}.info.stats.lods[0].triangles !== ${cards.tris}`, 8000, "outline found");
+    await cdp.until(`document.querySelector("[data-cutout]").dataset.cutState === "own" && ${full} && ${state}.info.stats.lods[0].triangles !== ${cards.tris}`, 8000, "outline found");
     const cut = await cdp.eval(`({n: document.querySelectorAll("[data-cut-point]").length, leaves: ${state}.info.stats.leaf_cards, row: ${state}.doc.graph.nodes.find(n => n.id === "${cards.id}").params.cutouts[0]})`);
     check("the outline of a leaf is found and the tree is made of it", cut.n > 5 && cut.leaves === cards.leaves && cut.row.outline.length <= 8 && cut.row.inner.length === 1, cut);
     const corner = await cdp.point('[data-cut-point="0"]', null);

@@ -89,7 +89,7 @@ namespace AskrGarden
             float gusts = gustAmount;
             if (source == Source.WindZone)
             {
-                if (windZone == null) windZone = FindFirstObjectByType<WindZone>();
+                if (windZone == null) windZone = FindAnyObjectByType<WindZone>();
                 if (windZone != null)
                 {
                     direction = windZone.transform.forward;

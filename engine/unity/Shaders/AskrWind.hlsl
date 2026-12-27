@@ -81,6 +81,10 @@ AskrWindSettings AskrSceneWind(float defaultStrength, float fadeStart, float fad
 float AskrSmoothCurve(float x) { return x * x * (3.0 - 2.0 * x); }
 float AskrSmoothTriangle(float x) { return AskrSmoothCurve(abs(frac(x + 0.5) * 2.0 - 1.0)); } // 0..1
 
+// How far a vertex swings with its leaf. The exported weight is at most 0.35 on wood, 0.5 where a leaf leaves its twig and 1
+// at the tip: from 0.5 on, the leaf turns about the place it grows on and never slides off its twig, however strong the wind.
+float AskrLeafHinge(float weight) { return saturate(2.0 * weight - 1.0); }
+
 // Rotate v around a unit axis (Rodrigues' formula).
 float3 AskrRotate(float3 v, float3 axis, float angle)
 {
@@ -94,7 +98,7 @@ float3 AskrRotate(float3 v, float3 axis, float angle)
 void AskrApplyWind(inout float3 positionWS, inout float3 normalWS, float3 pivotWS, float3 originWS, float4 colour,
     float level, float time, float3 cameraWS, AskrWindSettings w)
 {
-    float flutter = colour.r;
+    float flutter = AskrLeafHinge(colour.r);
     float phase = colour.g;
     float bend = colour.b;
     float3 up = float3(0.0, 1.0, 0.0);
@@ -111,7 +115,7 @@ void AskrApplyWind(inout float3 positionWS, inout float3 normalWS, float3 pivotW
     float fade = 1.0 - smoothstep(w.fadeStart, w.fadeEnd, dist);
     float fadeFlutter = 1.0 - smoothstep(0.5 * w.fadeStart, 0.5 * w.fadeEnd, dist);
 
-    // Layer 1, flutter: small and fast, along the normal, per leaf; the twist swings the leaf sideways in its plane.
+    // Layer 1, flutter: small and fast, the tip of each leaf along its normal; the twist swings the leaf sideways in its plane.
     // A knee above 0 saturates the amplitude with the wind (a strong wind makes the cards tremble, not tear apart).
     float flutterFreq = w.flutterFreq * (w.flutterFreqScale > 0.0 ? w.flutterFreqScale : 1.0);
     float knee = 1.0 / (1.0 + (w.flutterKnee > 0.0 ? w.strength / w.flutterKnee : 0.0));

@@ -1,8 +1,14 @@
 # O manifesto de exportação
 
-Toda exportação grava `<name>_export.json` ao lado do modelo: uma descrição do que foi gravado e do que cada número
-significa. Um script de importação da engine o lê para ligar o que um formato não carrega sozinho (translucência,
-altura, o impostor, o significado dos canais de vento).
+Toda exportação grava `<name>_export.json` ao lado do modelo: uma descrição do que foi gravado e do que cada número significa. Um script de importação da engine o lê para ligar o que um formato não carrega sozinho (translucência, altura, o impostor, o significado dos canais de vento).
+
+## TL;DR
+
+1. Deixe o `<name>_export.json` ao lado do modelo: os pacotes das engines leem esse arquivo.
+2. Leia `lods` para o tamanho na tela de cada nível e os nomes das malhas.
+3. Leia `materials` e `textures` para ligar os mapas, com os espaços de cor e os canais.
+4. Leia `impostor` para os valores de que o shader precisa.
+5. Não edite os números à mão: exporte de novo.
 
 ## Chaves de nível superior {#keys}
 
@@ -21,6 +27,8 @@ altura, o impostor, o significado dos canais de vento).
 | `materials` | os slots de cada material, com os arquivos de origem, espaços de cor e canais |
 | `textures` | cada textura gravada: arquivo, material, slot, espaço de cor, canais empacotados, formato |
 | `formats` | os formatos desta exportação |
+| `variant` | classe, semente, idade e pesos desta árvore (com `--variants`; veja [Várias árvores](./variants)) |
+| `leaf_instances` | por LOD: cada forma de folha, suas cópias e triângulos (com **Folhas como instâncias**) |
 | `atlas` | regiões, tamanho, wrap e regra de UV (com `--atlas`) |
 | `cards` | planos, tamanho do quadro, quadros de UV, azimutes, arquivos, material e notas de vento (com `--cards`) |
 
@@ -58,5 +66,20 @@ De uma exportação de `samples/broadleaf_textured.askrgarden` (abreviado):
 }
 ```
 
-Os arquivos glTF e GLB também carregam os dados da árvore em `extras.treegen` (LODs, vento, impostor), então um GLB
-sozinho basta para um leitor que lê extras.
+Os arquivos glTF e GLB também carregam os dados da árvore em `extras.treegen` (LODs, vento, impostor), então um GLB sozinho basta para um leitor que lê extras.
+
+## Solução de problemas
+
+| O que você vê | Por quê | Solução |
+| --- | --- | --- |
+| O pacote não monta a árvore | O json não foi copiado com o modelo | Copie a pasta inteira da exportação |
+| Não há a chave `impostor` | O impostor não foi exportado | Exporte com **Incluir impostor** |
+| `textures` está vazia | A exportação está sem texturas | Tire o `--no-textures` |
+| Você só tem o GLB | O `extras.treegen` dele leva os LODs, o vento e o impostor | Leia os extras no seu carregador |
+
+## Relacionados
+
+- [A janela de exportação](dialog.md)
+- [Várias árvores e folhas como instâncias](variants.md)
+- [Shaders de engine](../engines/shaders.md)
+- [Impostores](../building/impostors.md)

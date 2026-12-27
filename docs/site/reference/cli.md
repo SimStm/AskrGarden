@@ -136,7 +136,7 @@ Build and write files.
 **Usage**
 
 ```text
-askrgarden-cli export [-h] [-f FORMAT] [--all-formats] [-o OUT] [--spm-write-back] [--impostor] [--season {none,spring,summer,autumn,winter,all}] [--fbx-via {native,blender}] [--no-textures] [--atlas] [--cards N] [--card-px CARD_PX] [--card-back {mirror,render}] [--cards-only] path
+askrgarden-cli export [-h] [-f FORMAT] [--all-formats] [-o OUT] [--spm-write-back] [--impostor] [--impostor-quality {light,standard,high,max}] [--season {none,spring,summer,autumn,winter,all}] [--variants LIST] [--fbx-via {native,blender}] [--no-textures] [--atlas] [--cards N] [--card-px CARD_PX] [--card-back {mirror,render}] [--cards-only] path
 ```
 
 | Argument | Default | Choices | What it does |
@@ -147,7 +147,9 @@ askrgarden-cli export [-h] [-f FORMAT] [--all-formats] [-o OUT] [--spm-write-bac
 | `-o`, `--out` | — | — | output folder (default out/exports/&lt;name&gt;) |
 | `--spm-write-back` | — | — | with -f spm: write the changes back into the original .spm file |
 | `--impostor` | — | — | bake the impostor even if tree_output has it off |
+| `--impostor-quality` | — | `light`, `standard`, `high`, `max` | bake the impostor this sharp, whatever tree_output says: atlas of 1024, 2048, 4096 or 8192 px |
 | `--season` | — | `none`, `spring`, `summer`, `autumn`, `winter`, `all` | build the tree in this season; all = one folder per season |
+| `--variants` `LIST` | — | — | export several trees in size classes, e.g. sapling:1,young:2,mature:3,dead:1 (a number alone = that many mature ones), with their weights in &lt;name&gt;_variants.json |
 | `--fbx-via` | `native` | `native`, `blender` |  |
 | `--no-textures` | — | — | write no texture files; materials keep their factors only (the impostor is left out) |
 | `--atlas` | — | — | merge all materials into one material with one texture set (one mesh per LOD, UVs remapped) |

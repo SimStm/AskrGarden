@@ -161,6 +161,12 @@ normal maps and a tiny mesh: one plane for a terrain detail texture or billboard
 a star. Use it for grass, ground plants and far foliage in Unity, Unreal or Godot; `--cards-only` writes just
 that. Details and limits: [`knowledge/product/export-options.md`](knowledge/product/export-options.md).
 
+**Several trees.** `--variants sapling:1,young:2,mature:3,dead:1` (or "Several trees" in the Export dialog) writes several trees
+of the project, each with its own seed, in size classes, and a `<name>_variants.json` with how much of each a forest needs
+inside and at its edge. Details: [`knowledge/product/variants.md`](knowledge/product/variants.md). **Leaves as instances** (on
+the tree output node) keeps each leaf shape once in GLB, glTF and USD:
+[`knowledge/product/leaf-instances.md`](knowledge/product/leaf-instances.md).
+
 Every export also writes `<name>_export.json` (files, LODs, materials, what each vertex channel means). Textures
 are written beside the model, converted for the target (packed metallic/roughness for glTF, OpenGL normals).
 
@@ -319,6 +325,7 @@ cd docs/site; npm install --cache ../../.cache/npm; npm run docs:dev
 .\askrgarden-cli.cmd export out\oak.askrgarden --no-textures             # geometry and plain materials only
 .\askrgarden-cli.cmd export out\oak.askrgarden --atlas                   # one texture set for all materials
 .\askrgarden-cli.cmd export out\oak.askrgarden --cards 2 --card-px 512   # plus crossed vegetation cards (--cards-only)
+.\askrgarden-cli.cmd export out\oak.askrgarden --variants young:2,mature:3   # several trees in size classes
 .\askrgarden-cli.cmd nodes                                                 # node types (--json: catalog with schemas)
 .\askrgarden-cli.cmd import bark_manifest.json                             # what a mesh or PBRGenerator manifest holds
 .\askrgarden-cli.cmd import bark.pbrpack --extract textures\bark           # what a texture pack holds; unpack it
@@ -348,8 +355,8 @@ your name and e-mail. It is the only time AskrGarden talks to the internet, and 
 
 ## Known limitations
 
-- Engine packages: the Unity package is checked by automated compile and render runs on Unity 6000.6 and used
-  in one real scene with URP 17.6 and HDRP 17.6, on Windows with Direct3D 12; the GLB route and the wind motion are
+- Engine packages: the Unity package is checked by automated compile and render runs on Unity 6000.0, 6000.6 and
+  6000.7 with URP (Direct3D 12 and Vulkan) and on 6000.6 with HDRP, and used in one real scene; the GLB route and the wind motion are
   unchecked (`unity-wind-shader`). The Godot add-on is checked in Godot 4.8 with Forward+ only (`godot-shaders`); the
   Unreal scripts have never been run (`unreal-materials`). No grass mode in the vegetation shader yet.
 - Unity: the forest renderer of the package (`AskrGpuForest`) works in URP with the hand-written shaders only, and

@@ -1,8 +1,14 @@
 # The export manifest
 
-Every export writes `<name>_export.json` beside the model: a description of what was written and what each number
-means. An engine import script reads it to wire what a format cannot carry by itself (translucency, height, the
-impostor, wind channel meanings).
+Every export writes `<name>_export.json` beside the model: a description of what was written and what each number means. An engine import script reads it to wire what a format cannot carry by itself (translucency, height, the impostor, wind channel meanings).
+
+## TL;DR
+
+1. Keep `<name>_export.json` next to the model: the engine packages read it.
+2. Read `lods` for the screen size of each level and the names of its meshes.
+3. Read `materials` and `textures` to link the maps, with their colour spaces and channels.
+4. Read `impostor` for the values its shader needs.
+5. Do not edit the numbers by hand: export again.
 
 ## Top-level keys {#keys}
 
@@ -21,6 +27,8 @@ impostor, wind channel meanings).
 | `materials` | each material's slots with their source files, colour spaces and channels |
 | `textures` | each texture written: file, material, slot, colour space, packed channels, format |
 | `formats` | the formats of this export |
+| `variant` | class, seed, age and weights of this tree (with `--variants`; see [Several trees](./variants)) |
+| `leaf_instances` | per LOD: each leaf shape, its copies and triangles (with **Leaves as instances**) |
 | `atlas` | regions, size, wrap and UV rule (with `--atlas`) |
 | `cards` | planes, frame size, UV frames, azimuths, files, material and wind notes (with `--cards`) |
 
@@ -43,7 +51,7 @@ From an export of `samples/broadleaf_textured.askrgarden` (shortened):
   ],
   "wind": {
     "layout": "treegen_wind_v1",
-    "COLOR_0.r": "detail flutter weight, 0 near the stem, 1 at leaf edges",
+    "COLOR_0.r": "detail flutter weight: at most 0.35 on wood, 0.5 where a leaf leaves its twig, 1 at its tip",
     "COLOR_0.g": "phase, random per stem (per leaf on cards), 0-1",
     "COLOR_0.b": "branch bend weight, 0 at the stem base, grows to the tip",
     "COLOR_0.a": "crown ambient occlusion, darker inside",
@@ -58,5 +66,20 @@ From an export of `samples/broadleaf_textured.askrgarden` (shortened):
 }
 ```
 
-The glTF and GLB files also carry the tree data in `extras.treegen` (LODs, wind, impostor), so a GLB alone is enough
-for a loader that reads extras.
+The glTF and GLB files also carry the tree data in `extras.treegen` (LODs, wind, impostor), so a GLB alone is enough for a loader that reads extras.
+
+## Troubleshooting
+
+| What you see | Why | Fix |
+| --- | --- | --- |
+| The package does not set the tree up | The json was not copied with the model | Copy the whole export folder |
+| There is no `impostor` key | The impostor was not exported | Export with **Include impostor** |
+| `textures` is empty | The export has no textures | Remove `--no-textures` |
+| You only have the GLB | Its `extras.treegen` carries the LODs, wind and impostor | Read the extras in your loader |
+
+## Related
+
+- [The export dialog](dialog.md)
+- [Several trees and leaf instances](variants.md)
+- [Engine shaders](../engines/shaders.md)
+- [Impostors](../building/impostors.md)

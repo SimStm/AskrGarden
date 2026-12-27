@@ -43,7 +43,8 @@ def fbx_via_blender(result, base: str, out_dir: str, textures: bool = True) -> l
 
     tex = TextureExporter(prefix=result.name, target="gltf") if textures else None
     # the impostor card is not routed through Blender: its name would not end in _LOD<n>, so Unity would not group it
-    result = dataclasses.replace(result, impostor=None, bones=None)
+    # FBX holds no instances, and Blender may refuse the glTF extension: every leaf goes into the mesh
+    result = dataclasses.replace(result, impostor=None, bones=None, settings={**result.settings, "leaf_instances": False})
     with tempfile.TemporaryDirectory() as tmp:
         glb = write_glb(result, os.path.join(tmp, result.name + ".glb"), tex)
         script = os.path.join(tmp, "to_fbx.py")

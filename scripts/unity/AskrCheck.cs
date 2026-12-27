@@ -14,6 +14,18 @@ public static partial class AskrCheck
 {
     internal static void EnsurePipeline()
     {
+        Pipeline();
+        // Without this data the renderer runs no post-processing, so no FXAA, SMAA or TAA either, and says nothing about it.
+        var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>("Assets/Settings/Renderer.asset");
+        if (GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset urp) urp.msaaSampleCount = 4; // off in a new asset of Unity 6.0, and then no camera has MSAA
+        if (renderer == null || renderer.postProcessData != null) return;
+        renderer.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>(UniversalRenderPipelineAsset.packagePath + "/Runtime/Data/PostProcessData.asset");
+        EditorUtility.SetDirty(renderer);
+        AssetDatabase.SaveAssets();
+    }
+
+    static void Pipeline()
+    {
         if (GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset) return;
         var saved = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/URP.asset");
         if (saved != null)
@@ -39,14 +51,26 @@ public static partial class AskrCheck
     // from the same cameras into askr_render_*.png (left: mesh LOD0, right: impostor).
     static string suffix = "";
 
+    // "Use The Shader Graph Shaders" is a preference of every Unity editor of this user: Quit gives it back.
+    static bool? graphsBefore;
+    internal static void Graphs(bool on)
+    {
+        graphsBefore = graphsBefore ?? AskrGarden.Editor.AskrTreeSetup.UseShaderGraph;
+        AskrGarden.Editor.AskrTreeSetup.UseShaderGraph = on;
+    }
+
+    internal static void Quit(int code)
+    {
+        if (graphsBefore.HasValue) AskrGarden.Editor.AskrTreeSetup.UseShaderGraph = graphsBefore.Value;
+        EditorApplication.Exit(code);
+    }
+
     // The same pictures with the Shader Graph versions of the shaders (askr_render_*_graph_*.png).
     public static void RenderGraph()
     {
-        bool before = AskrGarden.Editor.AskrTreeSetup.UseShaderGraph;
-        AskrGarden.Editor.AskrTreeSetup.UseShaderGraph = true;
+        Graphs(true);
         suffix = "_graph";
-        try { Render(); }
-        finally { AskrGarden.Editor.AskrTreeSetup.UseShaderGraph = before; }
+        Render();
     }
 
     public static void Render()
@@ -91,7 +115,7 @@ public static partial class AskrCheck
         }
         sb.AppendLine("errors: " + errors);
         File.WriteAllText(Report, sb.ToString());
-        EditorApplication.Exit(errors == 0 ? 0 : 3);
+        Quit(errors == 0 ? 0 : 3);
     }
 
     // The export in Assets/Tree as a small stand drawn by AskrGpuForest, against the same trees as GameObjects: first all
@@ -105,8 +129,8 @@ public static partial class AskrCheck
             EnsurePipeline();
             AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
             sb.AppendLine("device: " + SystemInfo.graphicsDeviceType + "  forest supported: " + AskrGarden.AskrGpuForest.Supported);
-            AskrGarden.Editor.AskrTreeSetup.UseShaderGraph = false;
-            var prefab = AskrGarden.Editor.AskrTreeSetup.SetUp(Directory.GetFiles("Assets/Tree", "*_export.json")[0].Replace('\\', '/'));
+            Graphs(false);
+            var prefab = AskrGarden.Editor.AskrTreeSetup.SetUp(Directory.GetFiles("Assets/Tree", "*_export.json", SearchOption.AllDirectories).OrderBy(p => p).First().Replace('\\', '/'));
             UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.45f, 0.5f, 0.55f);
@@ -188,7 +212,7 @@ public static partial class AskrCheck
         catch (System.Exception e) { errors++; sb.AppendLine("EXCEPTION " + e); }
         sb.AppendLine("errors: " + errors);
         File.WriteAllText(Report, sb.ToString());
-        EditorApplication.Exit(errors == 0 ? 0 : 3);
+        Quit(errors == 0 ? 0 : 3);
     }
 
     // How leaves look under a sky: every export below Assets/Tree, with and without its roughness map, the sun behind the
@@ -214,17 +238,15 @@ public static partial class AskrCheck
         catch (System.Exception e) { errors++; sb.AppendLine("EXCEPTION " + e); }
         sb.AppendLine("errors: " + errors);
         File.WriteAllText(Report, sb.ToString());
-        EditorApplication.Exit(errors == 0 ? 0 : 3);
+        Quit(errors == 0 ? 0 : 3);
     }
 
     // The same with the Shader Graph versions.
     public static void LeavesGraph()
     {
-        bool before = AskrGarden.Editor.AskrTreeSetup.UseShaderGraph;
-        AskrGarden.Editor.AskrTreeSetup.UseShaderGraph = true;
+        Graphs(true);
         suffix = "_graph";
-        try { Leaves(); }
-        finally { AskrGarden.Editor.AskrTreeSetup.UseShaderGraph = before; }
+        Leaves();
     }
 
     static Cubemap Sky()
@@ -400,7 +422,7 @@ public static partial class AskrCheck
             tex.Apply();
             // how different the two halves are, and how much of each is not background
             var px = tex.GetPixels32();
-            int covMesh = 0, covImp = 0; long diff = 0;
+            long diff = 0;
             var bg = (Color32)cam.backgroundColor;
             for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)

@@ -1,6 +1,10 @@
 {
   "name": "AskrGarden.Runtime",
   "rootNamespace": "AskrGarden",
-  "references": [],
-  "autoReferenced": true
+  "references": ["Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.HighDefinition.Runtime"],
+  "autoReferenced": true,
+  "versionDefines": [
+    { "name": "com.unity.render-pipelines.universal", "expression": "17.0.0", "define": "ASKR_URP" },
+    { "name": "com.unity.render-pipelines.high-definition", "expression": "17.0.0", "define": "ASKR_HDRP" }
+  ]
 }

@@ -24,5 +24,5 @@ export const exempt = {
   noTroubleshooting: ['index', 'guide/index', 'limitations', 'nodes/index'],
   noRelated: ['index'],
   // Pages to bring to the style. Remove each one from here when it is done.
-  pending: ['building/impostors', 'engines/shaders', 'engines/unity-impostors', 'engines/unity-package', 'export/dialog', 'export/manifest', 'export/variants', 'limitations', 'tutorials/2-far-forest'],
+  pending: [],
 };

@@ -346,7 +346,8 @@ def _remap_tiling(m: Mesh, x: float, tw: int, n_v: int, W: int) -> tuple:
     g = lambda a: a[vid]  # noqa: E731
     out = dataclasses.replace(
         m, positions=g(m.positions), normals=g(m.normals), tangents=g(m.tangents), uv0=new_uv, color0=g(m.color0),
-        uv1=g(m.uv1), uv2=g(m.uv2), indices=inv.reshape(ntri, 3).astype(np.uint32))
+        uv1=g(m.uv1), uv2=g(m.uv2), indices=inv.reshape(ntri, 3).astype(np.uint32),
+        copies=())
     return out, int(bad.sum())
 
 

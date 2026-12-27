@@ -489,6 +489,7 @@
             "source_lod": 0,
             "strips": 8
           },
+          "leaf_instances": false,
           "lod_screen_sizes": [],
           "lods": [
             1.0,
