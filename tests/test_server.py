@@ -412,6 +412,12 @@ def test_export_download_single_file_and_deterministic_zip(srv):
     assert ex["filename"] == "dl_bush.zip" and len(ex["files"]) == 2
     assert any(f.endswith("_export.json") for f in ex["files"]) and any(f.endswith(".glb") for f in ex["files"])
     assert not [p for p in (work / ".cache" / "tmp").iterdir()]
+    st, ex = call(port, "POST", "/api/export", {"doc": new["doc"], "formats": ["glb"], "delivery": "download",
+                                               "variants": {"sapling": 1, "mature": 1}})
+    assert st == 200 and ex["filename"].endswith(".zip") and sum(f.endswith(".glb") for f in ex["files"]) == 2
+    assert any(f.endswith("_variants.json") for f in ex["files"])
+    for bad in ({"variants": {"oak": 1}}, {"variants": {"mature": 1}, "formats": ["spm"]}):
+        assert call(port, "POST", "/api/export", {"doc": new["doc"], "delivery": "download", **bad})[0] == 400
     st, _ = call(port, "POST", "/api/export", {"doc": new["doc"], "delivery": "email"})
     assert st == 400
 
@@ -706,6 +712,12 @@ def test_export_impostor_flag(srv):
     st, ex = call(port, "POST", "/api/export", {"doc": doc, "path": PROJ, "formats": ["glb"], "out_dir": "out/imp2",
                                                 "impostor": False})
     assert st == 200 and not any("impostor" in w["message"] for w in ex["warnings"])
+    st, ex = call(port, "POST", "/api/export", {"doc": doc, "path": PROJ, "formats": ["glb"], "impostor": True, "delivery": "folder",
+                                                "out_dir": "out/imp2", "impostor_quality": "light"})
+    made = json.loads((work / "out" / "imp2" / "broadleaf_textured_export.json").read_text(encoding="utf-8"))["impostor"]
+    assert st == 200 and (made["grid"], made["frame_px"], made["normal_px"]) == (8, 128, 64)
+    st, _ = call(port, "POST", "/api/export", {"doc": doc, "path": PROJ, "formats": ["glb"], "impostor_quality": "best"})
+    assert st == 400
     st, _ = call(port, "POST", "/api/export", {"doc": doc, "path": PROJ, "formats": ["glb"], "impostor": "yes"})
     assert st == 400
 

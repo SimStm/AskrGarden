@@ -1,16 +1,17 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import { app, groups } from './scripts/pages.mjs';
 
-const group = (label, pt, directory) => ({
-  label, translations: { 'pt-BR': pt }, items: [{ autogenerate: { directory } }],
-});
+// The sidebar follows scripts/pages.mjs; the text of each link is the title of the page.
+const slug = (id) => id.replace(/(^|\/)index$/, '');
 
 export default defineConfig({
-  site: 'https://forge.sims.dev.br',
-  base: '/askrgarden/docs/',
+  site: app.site,
+  base: app.base,
   trailingSlash: 'always',
   integrations: [starlight({
-    title: 'AskrGarden',
+    title: app.name,
+    customCss: ['./src/styles/docs.css'],
     favicon: '/brand/askrgarden-icon.png',
     defaultLocale: 'root',
     locales: {
@@ -18,15 +19,10 @@ export default defineConfig({
       'pt-br': { label: 'Português (Brasil)', lang: 'pt-BR' },
     },
     sidebar: [
-      { slug: '' }, { slug: 'desktop' },
-      group('Getting started', 'Primeiros passos', 'guide'),
-      group('Tutorials', 'Tutoriais', 'tutorials'),
-      group('Building trees', 'Construindo árvores', 'building'),
-      group('Export', 'Exportação', 'export'),
-      group('Engines', 'Engines', 'engines'),
-      group('MCP', 'MCP', 'mcp'),
-      group('Reference', 'Referência', 'reference'),
-      { slug: 'limitations' },
+      { slug: '' },
+      ...groups.map((g) => ({
+        label: g.label, translations: { 'pt-BR': g.pt }, collapsed: g.label === 'Nodes', items: g.pages.map((id) => ({ slug: slug(id) })),
+      })),
     ],
   })],
 });

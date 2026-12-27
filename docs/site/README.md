@@ -22,7 +22,7 @@ run the script again after the code changes. From the repository root:
 
 | Script | Writes | From |
 | --- | --- | --- |
-| `.venv/Scripts/python scripts/docs_nodes.py` | `reference/nodes.md` (both languages) | the node registry |
+| `.venv/Scripts/python scripts/docs_nodes.py` | `reference/nodes.md` and one page per node in `nodes/` (both languages) | the node registry; the first settings, usual links, guides and picture of each node are in `scripts/docs_node_pages.py` |
 | `.venv/Scripts/python scripts/docs_cli.py` | `reference/cli.md` (both languages) | the CLI parser; Portuguese help is a table in the script, and missing strings are printed |
 | `.venv/Scripts/python scripts/docs_mcp.py` | `mcp/tools.md` (both languages) | the MCP server's tool list |
 | `.venv/Scripts/python scripts/docs_renders.py` | `public/images/renders/*.png` | comparison strips rendered on the CPU by the impostor rasteriser |
@@ -40,4 +40,14 @@ with `--impostor --cards 3 --card-px 384`.
 - Short sentences, plain words, no marketing. Say when something has not been checked (an engine shader never run).
 - Editor labels must match the editor (`web/src/i18n.ts` and the node registry) in each language.
 - Code, file names and ids stay in English in both languages.
-- Add pages in both languages. The sidebar discovers pages in existing section directories automatically.
+- Add pages in both languages and list them in `scripts/pages.mjs`: the sidebar and the build follow that file.
+
+### The page layout
+
+Every page starts with a short introduction and `## TL;DR`, a numbered list of 3 to 7 steps that is enough for a reader in a hurry. The site shows it in a highlighted box (`src/styles/docs.css`).
+
+- A **guide** goes on with the tasks and ends with `## Troubleshooting` (a table: What you see, Why, Fix) and `## Related` (3 to 5 links).
+- A **node page** goes on with `## How to use`, one section per group of settings (Setting, Default, Range, What it does) and `## Related`.
+- In Portuguese the headings are "TL;DR", "Como usar", "Solução de problemas" (O que você vê, Por quê, Solução) and "Relacionados".
+
+`npm run check` fails when a page breaks this layout, when the two languages differ or when a link, anchor or picture is missing. Exceptions are in `exempt`, in `scripts/pages.mjs`. Pages under `pending` only print a warning: bring them to the layout and remove them from the list.

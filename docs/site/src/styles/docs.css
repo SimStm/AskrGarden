@@ -1,0 +1,27 @@
+/* The colours of the app, dark and light. */
+:root {
+  --sl-color-accent-low: #17301a;
+  --sl-color-accent: #5cb85c;
+  --sl-color-accent-high: #b9e6b9;
+  --sl-content-width: 52rem;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #e2f3e3;
+  --sl-color-accent: #2e8b3d;
+  --sl-color-accent-high: #174d20;
+}
+
+/* The TL;DR stands apart from the page: a bar beside the title and a box around the steps. */
+.sl-markdown-content .sl-heading-wrapper:has(> #tldr) {
+  border-left: 4px solid var(--sl-color-accent);
+  padding-left: 0.75rem;
+}
+.sl-markdown-content .sl-heading-wrapper:has(> #tldr) + ol {
+  background: var(--sl-color-accent-low);
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem 0.75rem 2.25rem;
+}
+
+/* Tables scroll on their own on a narrow screen, and the explanation keeps a readable width. */
+.sl-markdown-content table { display: block; overflow-x: auto; }
+.sl-markdown-content table td:last-child { min-width: 14rem; }

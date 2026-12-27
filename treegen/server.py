@@ -38,7 +38,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__, api, draft as drafts, feedback, frames, gpu, graph, interop, pbrgen, project, texpack
-from .nodes.output import WIND_PROFILE
+from .nodes.output import IMPOSTOR_QUALITY, WIND_PROFILE
 
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -1598,18 +1598,38 @@ def r_export(st, q, body):
     impostor = body.get("impostor")  # None: as the output node says; true / false: include it or not
     if impostor is not None and not isinstance(impostor, bool):
         raise ApiError(400, "impostor must be true, false or left out")
+    quality = body.get("impostor_quality") or None  # sharper or lighter than the output node says
+    if quality is not None and (not isinstance(quality, str) or quality not in IMPOSTOR_QUALITY):
+        raise ApiError(400, f"impostor_quality must be one of {list(IMPOSTOR_QUALITY)}")
+    if quality and impostor is not False:
+        impostor = quality
+    variants = body.get("variants") or None  # {class: count}: several trees, knowledge/product/variants.md
+    if variants is not None:
+        from .variants import parse
+
+        try:
+            variants = parse(variants)
+        except ValueError as e:
+            raise ApiError(400, str(e)) from None
+        if "spm" in fmts:
+            raise ApiError(400, "variants are written in mesh formats only, not spm")
     spm_write_back = body.get("spm_write_back", False)
     if not isinstance(spm_write_back, bool):
         raise ApiError(400, "spm_write_back must be true or false")
     if spm_write_back and "spm" not in fmts:
         raise ApiError(400, 'spm_write_back needs "spm" in formats')
     more = {"fbx_via": body.get("fbx_via", "native"), "textures": textures, "atlas": atlas, "cards": cards,
-            "impostor": impostor}
+            "impostor": impostor, **({"variants": variants} if variants else {})}
     try:
         return _export(st, doc, fmts, name, base_dir, delivery, archive, body.get("out_dir"), more,
                        spm_write_back=spm_write_back, project_path=body.get("path"))
     except ValueError as e:
         raise ApiError(400, str(e)) from None
+
+
+def _write_meshes(doc, fmts, out, base_dir, more) -> dict:
+    write = api.export_variants if "variants" in more else api.export
+    return write(doc, fmts, str(out), base_dir=base_dir, **more)
 
 
 def _export(st, doc, fmts, name, base_dir, delivery, archive, out_dir, more, spm_write_back=False,
@@ -1624,7 +1644,7 @@ def _export(st, doc, fmts, name, base_dir, delivery, archive, out_dir, more, spm
         spm_path: Path | None = None
         if mesh_fmts:
             with st.lock:
-                info = api.export(doc, mesh_fmts, str(out), base_dir=base_dir, **more)
+                info = _write_meshes(doc, mesh_fmts, out, base_dir, more)
             files += [st.rel(f) for f in info["files"]]
             warnings += list(info.get("warnings", []))
         if want_spm:
@@ -1659,7 +1679,7 @@ def _export(st, doc, fmts, name, base_dir, delivery, archive, out_dir, more, spm
     try:
         if mesh_fmts:
             with st.lock:
-                info = api.export(doc, mesh_fmts, str(tmp), base_dir=base_dir, **more)
+                info = _write_meshes(doc, mesh_fmts, tmp, base_dir, more)
             warnings += list(info.get("warnings", []))
         if want_spm:
             stem = _tree_result_name(doc) if mesh_fmts else _spm_slug_name(doc, project_path)

@@ -1,13 +1,18 @@
 # The export dialog
 
-`Ctrl+E` (or **Export** in the title bar) opens the export dialog. Every choice in it has a command-line twin, and
-**Copy CLI** copies the same export as a command. An export from the editor writes exactly the same bytes as the
-command line.
+`Ctrl+E` (or **Export** in the title bar) opens the export dialog. Every choice in it has a command-line twin, and **Copy CLI** copies the same export as a command. An export from the editor writes exactly the same bytes as the command line.
+
+## TL;DR
+
+1. Press `Ctrl+E`.
+2. Pick one or more formats: **FBX** for Unity and Unreal, **GLB** for Godot and the web.
+3. Keep **Include textures** on, and turn **Include impostor** on for trees seen from far.
+4. Choose **Download** or **Write to a folder**.
+5. Export. **Copy CLI** gives the same export as a command.
 
 ## Formats {#formats}
 
-Cards for **GLB** (one file, all LODs), **glTF** (JSON + .bin + textures), **FBX** (Unity / Unreal), **OBJ** (one
-per LOD, no wind) and **USD** (USD as text). Pick one or several. See [Formats compared](./).
+Cards for **GLB** (one file, all LODs), **glTF** (JSON + .bin + textures), **FBX** (Unity / Unreal), **OBJ** (one per LOD, no wind) and **USD** (USD as text). Pick one or several. See [Formats compared](./).
 
 ![The export dialog: formats, destination, textures, impostor and vegetation cards](/images/editor/export-dialog.png)
 
@@ -41,11 +46,15 @@ With textures on, two more choices appear.
 
 Both are explained in [Single atlas and vegetation cards](./atlas-and-cards).
 
+## Several trees {#variants}
+
+**Several trees** writes more than one tree of this project, each with its own seed: how many **Saplings**, **Young**, **Mature** and **Dead** ones. CLI: `--variants sapling:1,young:2,mature:3,dead:1`. See [Several trees](./variants).
+
 ## Impostor {#impostor}
 
-**Include impostor** bakes the impostor (a few seconds with the graphics card, 10 to 25 s without) and exports it as the last LOD. It starts on when the Tree output
-node has **Export the impostor** on, or when it was on in your last export. CLI: `--impostor`. See
-[Impostors](../building/impostors#when).
+**Include impostor** bakes the impostor (a few seconds with the graphics card, 10 to 25 s without) and exports it as the last LOD. It starts on when the Tree output node has **Export the impostor** on, or when it was on in your last export. CLI: `--impostor`. See [Impostors](../building/impostors#when).
+
+**Impostor quality** makes it sharper for this export only: **As the project** (the numbers of the node), **Light**, **Standard**, **High** or **Max**. The line below it says how much memory each one takes on the graphics card. CLI: `--impostor-quality high`. See [Sharper impostors](../building/impostors#quality).
 
 ## Destination {#destination}
 
@@ -65,3 +74,20 @@ Zips are deterministic: the same export gives the same zip bytes. The dialog rem
 ```
 
 All options: [`export`](../reference/cli#export).
+
+## Troubleshooting
+
+| What you see | Why | Fix |
+| --- | --- | --- |
+| The impostor is missing | **Include textures** is off, or **Cards only** is on | Turn textures on and cards only off |
+| You got a `.zip` and wanted one file | The export has several files, or **Always .zip** is on | Use **Plain file when single**, or **Write to a folder** |
+| The model has no wind | OBJ does not carry the wind | Use FBX, GLB or glTF |
+| The impostor takes 10 to 25 s | The processor is drawing it | Turn on **Draw impostors with the graphics card** in the preferences |
+
+## Related
+
+- [Formats compared](index.md)
+- [Several trees and leaf instances](variants.md)
+- [Single atlas and vegetation cards](atlas-and-cards.md)
+- [Impostors](../building/impostors.md)
+- [Command line](../reference/cli.md)

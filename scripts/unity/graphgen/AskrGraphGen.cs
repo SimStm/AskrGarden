@@ -108,6 +108,7 @@ public static class AskrGraphGen
         Float(g, "_BranchAmp", "Branch Bend (degrees)", 12f, 0f, 60f);
         Float(g, "_BranchFreq", "Branch Frequency (Hz)", 0.6f, 0.02f, 5f);
         Float(g, "_BranchIndependence", "Branch Independence", 0.35f, 0f, 1f);
+        Float(g, "_FadeOut", "Dissolve Before This Distance (m, 0 = off)", 0f);
         Float(g, "_FlutterAmp", "Leaf Flutter (m)", 0.03f, 0f, 0.3f);
         Float(g, "_FlutterFreq", "Leaf Flutter Frequency (Hz)", 2.5f, 0.1f, 12f);
         Float(g, "_LeafTwist", "Leaf Swing (m)", 0f, 0f, 0.3f);
@@ -116,6 +117,8 @@ public static class AskrGraphGen
         Float(g, "_WindFadeStart", "Fade Start Without A Component (m)", 60f);
         Float(g, "_WindFadeEnd", "Fade End Without A Component (m)", 120f);
         Vector(g, "_AxisSign", "Tree To Object Axis Sign", new Vector4(-1f, 1f, 1f, 0f));
+        Vector(g, "_AskrFade", "Distance Fade (set by AskrForest)", Vector4.zero);
+        Vector(g, "_AskrFadeColor", "Debug Color (set by AskrForest)", Vector4.zero);
 
         // Vertex stage.
         var position = Place(g, Space(new PositionNode(), CoordinateSpace.Object), -900, -100);
@@ -145,7 +148,7 @@ public static class AskrGraphGen
         var bitangentF = Place(g, Space(new BitangentVectorNode(), CoordinateSpace.World), -900, 1700);
         var viewF = Place(g, Space(new ViewDirectionNode(), CoordinateSpace.World), -900, 1860);
         var surface = Function(g, "AskrVegetationGraph.hlsl", "AskrVegetationSurface", -500, 1000,
-            new[] { In4("UV"), In4("Color"), In3("PositionWS"), In3("NormalWS"), In3("TangentWS"), In3("BitangentWS"), In3("ViewWS") },
+            new[] { In4("UV"), In4("Color"), In3("PositionWS"), In3("NormalWS"), In3("TangentWS"), In3("BitangentWS"), In3("ViewWS"), In4("Pixel") },
             new[]
             {
                 Out3("BaseColor"), Out1("Alpha"), Out1("AlphaClipThreshold"), Out3("NormalTS"), Out1("Metallic"),
@@ -158,6 +161,7 @@ public static class AskrGraphGen
         Wire(g, tangentF, 0, surface, "TangentWS");
         Wire(g, bitangentF, 0, surface, "BitangentWS");
         Wire(g, viewF, 0, surface, "ViewWS");
+        Wire(g, Place(g, PixelPosition(), -900, 2020), 0, surface, "Pixel");
         ToBlock(g, surface, "BaseColor", BlockFields.SurfaceDescription.BaseColor);
         ToBlock(g, surface, "Alpha", BlockFields.SurfaceDescription.Alpha);
         ToBlock(g, surface, "AlphaClipThreshold", BlockFields.SurfaceDescription.AlphaClipThreshold);
@@ -185,20 +189,25 @@ public static class AskrGraphGen
         Texture(g, "_StripsMap", "Strip Bounds", Texture2DShaderProperty.DefaultType.Grey);
         Colour(g, "_BaseColor", "Tint", Color.white);
         Float(g, "_Cutoff", "Alpha Cutoff", 0.5f, 0f, 1f);
-        Float(g, "_Smoothness", "Smoothness", 0.1f, 0f, 1f);
-        Float(g, "_LeafShade", "Shade Between Leaves (darker, like the crown made of leaves)", 0.3f, 0f, 1f);
+        Float(g, "_Smoothness", "Smoothness", 0.4f, 0f, 1f);
+        Float(g, "_SunShade", "Shade Between Leaves (darker, like the crown made of leaves)", 0.37f, 0f, 1f);
+        Float(g, "_CrownShadow", "Shade Of The Crown On Itself", 2.2f, 0f, 12f);
+        Float(g, "_AtlasSharpness", "Sharpness Of Small Copies", 0.7f, 0f, 1.5f);
         Enum(g, "_AskrQuality", "Quality (High = 3 frames + parallax, Medium = 3 frames, Low = 1 frame)", 0,
             new[] { "High", "Medium", "Low" }, new[] { 0, 1, 2 });
         Enum(g, "_Strips", "Strips Drawn", 8, new[] { "Eight", "Four", "Two", "One" }, new[] { 8, 4, 2, 1 });
         Float(g, "_StripMargin", "Strip Margin", 0.03125f, 0f, 0.25f);
         Vector(g, "_Centre", "Centre (tree space)", Vector4.zero);
         Float(g, "_Radius", "Radius", 1f);
+        Float(g, "_CrownRadius", "Crown Radius (0 = half the radius)", 0f);
         Float(g, "_Grid", "Grid", 8f);
         Float(g, "_AtlasMaxMip", "Safe Atlas Mip", 0f);
         Float(g, "_FramePx", "Frame Size (px)", 256f);
         Toggle(g, "_Hemi", "Hemisphere Layout", true);
         Float(g, "_MeshStrips", "Strips In The Card Mesh", 8f);
         Vector(g, "_AxisSign", "Tree To Object Axis Sign", new Vector4(-1f, 1f, 1f, 0f));
+        Vector(g, "_AskrFade", "Distance Fade (set by AskrForest)", Vector4.zero);
+        Vector(g, "_AskrFadeColor", "Debug Color (set by AskrForest)", Vector4.zero);
 
         var position = Place(g, Space(new PositionNode(), CoordinateSpace.Object), -900, -100);
         var uv0 = Place(g, new UVNode { uvChannel = UVChannel.UV0 }, -900, 60);
@@ -213,14 +222,20 @@ public static class AskrGraphGen
 
         var positionF = Place(g, Space(new PositionNode(), CoordinateSpace.Object), -900, 500);
         var surface = Function(g, "AskrImpostorGraph.hlsl", "AskrImpostorSurface", -500, 500,
-            new[] { In3("PositionOS") },
-            new[] { Out3("BaseColor"), Out1("Alpha"), Out1("AlphaClipThreshold"), Out3("NormalOS"), Out1("Smoothness") });
+            new[] { In3("PositionOS"), In3("LightWS"), In4("Pixel") },
+            new[]
+            {
+                Out3("BaseColor"), Out1("Alpha"), Out1("AlphaClipThreshold"), Out3("NormalOS"), Out1("Smoothness"), Out1("Occlusion"),
+            });
         Wire(g, positionF, 0, surface, "PositionOS");
+        Wire(g, Place(g, new MainLightDirectionNode(), -900, 660), 0, surface, "LightWS");
+        Wire(g, Place(g, PixelPosition(), -900, 820), 0, surface, "Pixel");
         ToBlock(g, surface, "BaseColor", BlockFields.SurfaceDescription.BaseColor);
         ToBlock(g, surface, "Alpha", BlockFields.SurfaceDescription.Alpha);
         ToBlock(g, surface, "AlphaClipThreshold", BlockFields.SurfaceDescription.AlphaClipThreshold);
         ToBlock(g, surface, "NormalOS", BlockFields.SurfaceDescription.NormalOS);
         ToBlock(g, surface, "Smoothness", BlockFields.SurfaceDescription.Smoothness);
+        ToBlock(g, surface, "Occlusion", BlockFields.SurfaceDescription.Occlusion);
         g.ValidateGraph();
         return g;
     }
@@ -314,6 +329,13 @@ public static class AskrGraphGen
     static T Space<T>(T node, CoordinateSpace space) where T : GeometryNode
     {
         typeof(GeometryNode).GetField("m_Space", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(node, space);
+        return node;
+    }
+
+    static ScreenPositionNode PixelPosition()
+    {
+        var node = new ScreenPositionNode();
+        typeof(ScreenPositionNode).GetField("m_ScreenSpaceType", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(node, ScreenSpaceType.Pixel);
         return node;
     }
 

@@ -275,6 +275,11 @@ async function main() {
 
     if (want("export-dialog")) {
       const sel = await dialog("export", "export");
+      await cdp.eval(`document.querySelector('[data-export="variants"]').click()`); // several trees, with their numbers
+      await cdp.eval(`{ const i = document.querySelector('[data-export="impostor"]'); if (!document.querySelector('[data-seg="impostor-quality"]')) i.click(); }`);
+      await sleep(200);
+      await cdp.eval(`document.querySelectorAll('[data-seg="impostor-quality"] button')[3].click()`); // High
+      await sleep(200);
       await cdp.shot("export-dialog", await cdp.rect(sel));
       await cdp.key("Escape");
     }

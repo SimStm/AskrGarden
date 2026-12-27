@@ -764,6 +764,7 @@ O que é gerado e exportado: as malhas, a cadeia de LODs, os dados de vento e o 
 | **Tamanhos de troca** `lod_screen_sizes` | `list` | `[]` | — | LODs | Fração da altura da tela onde cada LOD termina (vazio = sugerido). |
 | **Dados de vento** `wind_data` | `bool` | `true` | — | Engine | Grava dados de vento na cor de vértice e em UV2/UV3 (layout treegen_wind_v1). |
 | **Juntar por material** `merge_by_material` | `bool` | `true` | — | Engine | Uma parte de malha por material em cada LOD. |
+| **Folhas como instâncias** `leaf_instances` | `bool` | `false` | — | Engine | Os arquivos GLB, glTF e USD guardam cada forma de folha uma vez, com a lista de lugares onde ela aparece, em vez de todas as folhas em triângulos. Para folhas com muitos triângulos, em engines que desenham instâncias. O programa que abre o arquivo precisa conhecer a extensão EXT_mesh_gpu_instancing (glTF) ou o PointInstancer (USD). |
 | **Malhas de sombra** `shadow_proxy` | `bool` | `false` | — | Engine | Grava também uma malha de sombra mais barata por LOD. |
 | **Cápsulas de colisão** `collision` | `bool` | `true` | — | Engine | Grava cápsulas do tronco e dos galhos principais nos metadados de exportação. |
 | **Cápsulas salvas** `collision_saved` | `list` | `[]` | — | Engine | Cápsulas gravadas no lugar das medidas, uma linha cada: x, y, z das duas pontas e o raio, em metros. Um arquivo importado preenche. Vazio = medidas do tronco e dos galhos. |
@@ -787,7 +788,7 @@ O que é gerado e exportado: as malhas, a cadeia de LODs, os dados de vento e o 
 | Parâmetro | Tipo | Padrão | Faixa / opções | O que faz |
 | --- | --- | --- | --- | --- |
 | **Exportar o impostor** `enabled` | `bool` | `false` | — | Inclui o impostor como último LOD em toda exportação (atlas, e o cartão em GLB/glTF). O preview consegue gerar e mostrar o impostor mesmo com isto desligado. |
-| **Vistas por lado** `grid` | `enum` | `8` | `6`, `8`, `12` | A árvore é fotografada de grid x grid direções: 8 = 64 vistas. Mais vistas = troca mais suave quando a câmera se move, mas cada vista fica com menos espaço no atlas (ou o atlas cresce). |
+| **Vistas por lado** `grid` | `enum` | `8` | `6`, `8`, `12`, `16` | A árvore é fotografada de grid x grid direções: 8 = 64 vistas. Mais vistas = troca mais suave quando a câmera se move e folhas que quebram menos; o atlas cresce junto. 16 com 256 px fica melhor que 8 com 512 px, na mesma memória. 12 não tem cópias menores para a distância (mip maps), então pode cintilar. |
 | **Direções cobertas** `layout` | `enum` | `"hemi"` | `hemi`, `full` | hemi: só do horizonte para cima, o certo para tudo que fica no chão (todas as vistas são úteis). full: a esfera inteira, também por baixo, para objetos vistos de qualquer lado (metade das vistas olha de baixo). |
 | **Pixels por vista** `frame_px` | `enum` | `256` | `128`, `256`, `384`, `512`, `1024` | Lado de cada vista no atlas. O atlas tem grid x este valor: 8 x 256 = 2048 px. 512 fica bem mais nítido de perto, mas leva cerca de quatro vezes mais tempo para gerar e quatro vezes a memória. |
 | **Tamanho do normal + profundidade** `normal_scale` | `enum` | `0.5` | `0.25`, `0.5`, `1` | Tamanho do atlas de normal e profundidade em relação ao de cor: 0.5 = metade do lado (um quarto da memória). A luz e a paralaxe vêm dele; 1 fica mais nítido. |

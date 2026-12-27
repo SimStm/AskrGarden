@@ -14,7 +14,7 @@ Written when `tree_output.wind_data` is on. Uses standard channels every importe
 
 | Channel | Meaning | Range |
 | --- | --- | --- |
-| `COLOR_0.r` | detail flutter weight: 0 on wood near the stem, 1 at leaf edges | 0–1 |
+| `COLOR_0.r` | detail flutter weight: at most 0.35 on wood, 0.5 where a leaf leaves its twig, 1 at its tip. The shaders move only what is above 0.5 (`saturate(2 r - 1)`), so a leaf turns about its base and stays on the twig in any wind. Vegetation cards: 0 at the ground, 1 at the top, so their upper half moves | 0–1 |
 | `COLOR_0.g` | phase: random per stem (per leaf on cards), so neighbours do not move together | 0–1 |
 | `COLOR_0.b` | branch bend weight: 0 at the stem base, grows to the tip, scaled by thinness | 0–1 |
 | `COLOR_0.a` | baked ambient occlusion of the crown (darker inside) | 0–1 |

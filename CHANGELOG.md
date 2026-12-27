@@ -8,7 +8,30 @@ Deep detail lives in OKF bundles under `knowledge/changes/<yyyy-MM-dd>/<feature-
 
 ### Changed
 
+- Unity: the impostor has the light of the tree it replaces, with the sun at any side: it shades itself, shines like the leaves and lets light through. If you had tinted an impostor to correct it, set **Tint** back to white. ([unity-impostor-light](knowledge/changes/2026-12-26/unity-impostor-light/README.md))
+- Unity: impostors look sharper with the same export, with more contrast in the crown. ([impostor-quality](knowledge/changes/2026-12-26/impostor-quality/README.md))
+- Unity (URP): a dense forest draws faster, because the closest trees are drawn first. ([dense-wood-speed](knowledge/changes/2026-12-26/dense-wood-speed/README.md))
+- `AskrGpuForest` can dissolve from one level to the next (**Cross Fade Band**). ([unity-forest](knowledge/changes/2026-12-26/unity-forest/README.md))
+- The documentation is easier to scan: every page starts with a highlighted TL;DR, guides end with troubleshooting, and each node has its own page with all of its settings. ([docs-tldr-and-node-pages](knowledge/changes/2026-12-27/docs-tldr-and-node-pages/README.md))
 - Release notes and the CHANGELOG are easier to read: no line breaks inside a paragraph, and no internal links in the releases. ([changelog-one-line](knowledge/changes/2026-12-25/changelog-one-line/README.md))
+
+### Added
+
+- Unity: **Askr Forest** draws the trees of Terrains and parent objects in bulk, tens of thousands of them, with levels that dissolve into each other instead of popping. The trees stay ordinary trees that you paint, move and click. ([unity-forest](knowledge/changes/2026-12-26/unity-forest/README.md))
+- Unity: grass and small plants can dissolve before the distance where the Terrain stops drawing them. ([unity-forest](knowledge/changes/2026-12-26/unity-forest/README.md))
+- **Impostor quality** when you export: Light, Standard, High or Max. High keeps distant trees closer to the real ones. ([impostor-quality](knowledge/changes/2026-12-26/impostor-quality/README.md))
+- Unity: soft leaf edges on cameras with TAA or STP, not only with MSAA. ([soft-leaf-edges](knowledge/changes/2026-12-26/soft-leaf-edges/README.md))
+- One export can hold several trees of a project, each different: saplings, young, mature and dead trees, with a file that says how much of each to scatter. ([variants](knowledge/changes/2026-12-26/variants/README.md))
+- **Leaves as instances**: GLB, glTF and USD files that hold each leaf shape once, for smaller files. ([leaf-instances](knowledge/changes/2026-12-26/leaf-instances/README.md))
+
+### Fixed
+
+- Leaves stay on their twigs in strong wind, in every engine and in the preview. ([leaf-flutter-hinge](knowledge/changes/2026-12-26/leaf-flutter-hinge/README.md))
+- Unity (URP): no dark rim around leaves on cameras with MSAA, and smooth leaf edges on trees set up from now on. ([unity-impostor-light](knowledge/changes/2026-12-26/unity-impostor-light/README.md))
+- Unity: trees set up from now on carry the fade width that the GPU Resident Drawer needs to dissolve between levels. ([soft-leaf-edges](knowledge/changes/2026-12-26/soft-leaf-edges/README.md))
+- Unity 6000.0: the URP shaders compile again, with fog and with the lights of Forward+. ([unity-versions](knowledge/changes/2026-12-26/unity-versions/README.md))
+- Unity (URP) on Vulkan: leaves are whole on cameras without MSAA, no longer chequered. ([unity-versions](knowledge/changes/2026-12-26/unity-versions/README.md))
+- Unity: impostors of bushes and small trees keep their whole shadow, also with the new shadow bias of Unity 6000.7. ([unity-versions](knowledge/changes/2026-12-26/unity-versions/README.md))
 
 ## [1.6.1] - 2026-12-25
 

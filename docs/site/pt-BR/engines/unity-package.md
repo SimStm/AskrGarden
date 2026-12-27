@@ -1,19 +1,21 @@
 # Pacote Unity
 
-O pacote `com.askrgarden.unity` (em `engine/unity/`) prepara as árvores exportadas na Unity: shaders que leem os dados
-de vento e desenham o impostor, um componente de vento para a cena e um importador que monta os materiais, o LOD Group
-e um prefab.
+O pacote `com.askrgarden.unity` (em `engine/unity/`) prepara as árvores exportadas na Unity: shaders que leem os dados de vento e desenham o impostor, um componente de vento para a cena e um importador que monta os materiais, o LOD Group e um prefab.
 
 - **Unity 6** (6000.0) ou mais nova.
-- **URP**: shaders escritos à mão e versões em Shader Graph. **HDRP**: as versões em Shader Graph. O pipeline Built-in
-  não é suportado.
+- **URP**: shaders escritos à mão e versões em Shader Graph. **HDRP**: as versões em Shader Graph. O pipeline Built-in não é suportado.
+
+## TL;DR
+
+1. No AskrGarden, abra **Arquivo > Instalar suporte para engines…**, escolha Unity e a pasta do seu projeto.
+2. Exporte a árvore em **FBX** com **Incluir impostor** ligado.
+3. Copie a pasta inteira da exportação para `Assets/`. O pacote monta a árvore sozinho.
+4. Arraste o prefab `_Tree` para a cena.
+5. Adicione **GameObject > AskrGarden > Wind** uma vez por cena.
+6. Para milhares de árvores, adicione **GameObject > AskrGarden > Askr Forest**.
 
 ::: info O que foi conferido
-Conferido por execuções automáticas na Unity 6000.6 com URP 17.6: todas as passadas de todos os shaders compilam, e uma
-exportação FBX é importada, ganha o LOD Group e é renderizada. Desde a 1.6.0 o pacote também é usado numa cena de verdade,
-um vale com uma cidade e as suas florestas: as árvores foram vistas em jogos compilados com URP 17.6 (shaders escritos à
-mão) e HDRP 17.6 (versões em Shader Graph), no Windows com Direct3D 12. Ainda não conferido: o caminho GLB e o movimento
-do vento a olho.
+Conferido por execuções automáticas com URP na Unity 6000.0, 6000.6 e 6000.7, em Direct3D 12 e Vulkan: todas as passadas de todos os shaders compilam, e uma exportação FBX é importada, ganha o LOD Group e é renderizada. Desde a 1.6.0 o pacote também é usado numa cena de verdade, um vale com uma cidade e as suas florestas: as árvores foram vistas em jogos compilados com URP 17.6 (shaders escritos à mão) e HDRP 17.6 (versões em Shader Graph), no Windows com Direct3D 12. Ainda não conferido: o caminho GLB e o movimento do vento a olho.
 :::
 
 ![Unity, shaders URP escritos à mão: a malha do LOD 0 (esquerda) e o impostor de perto (direita)](/images/unity/mesh-vs-impostor-urp.png)
@@ -22,19 +24,15 @@ do vento a olho.
 
 Escolha um:
 
-1. **Pelo AskrGarden.** No editor: **Arquivo > Instalar suporte para engines…**, escolha Unity e a pasta do projeto (a
-   pasta com `Assets` e `Packages`). Pela linha de comando:
+1. **Pelo AskrGarden.** No editor: **Arquivo > Instalar suporte para engines…**, escolha Unity e a pasta do projeto (a pasta com `Assets` e `Packages`). Pela linha de comando:
 
    ```sh
    askrgarden-cli engine-package unity D:/Projects/MyGame
    ```
 
-   O pacote vai para `Packages/com.askrgarden.unity`, onde a Unity o encontra na próxima vez que o projeto receber
-   foco. Instalar de novo substitui a versão antiga sem deixar resto.
-2. **Como zip.** `askrgarden-cli engine-package unity D:/somewhere --zip` (ou **Salvar como arquivo zip** na mesma janela)
-   grava `AskrGarden-Unity-<version>.zip`. Descompacte na pasta `Packages` do projeto.
-3. **Do disco.** Na Unity: **Window > Package Manager**, **+ > Install package from disk…** e escolha
-   `engine/unity/package.json` na sua pasta do AskrGarden.
+   O pacote vai para `Packages/com.askrgarden.unity`, onde a Unity o encontra na próxima vez que o projeto receber foco. Instalar de novo substitui a versão antiga sem deixar resto.
+2. **Como zip.** `askrgarden-cli engine-package unity D:/somewhere --zip` (ou **Salvar como arquivo zip** na mesma janela) grava `AskrGarden-Unity-<version>.zip`. Descompacte na pasta `Packages` do projeto.
+3. **Do disco.** Na Unity: **Window > Package Manager**, **+ > Install package from disk…** e escolha `engine/unity/package.json` na sua pasta do AskrGarden.
 
 Um agente de IA faz o mesmo com a ferramenta MCP [`install_engine_package`](../mcp/tools#install_engine_package).
 
@@ -57,13 +55,10 @@ Um agente de IA faz o mesmo com a ferramenta MCP [`install_engine_package`](../m
    | `oak_Tree.prefab` | o LOD Group, com os tamanhos de tela da exportação e o impostor como último nível |
 
 4. Solte `oak_Tree.prefab` na cena.
-5. Adicione o vento uma vez por cena: **GameObject > AskrGarden > Wind**. Ele controla todas as árvores do AskrGarden:
-   direção, força, rajadas e distância de desvanecimento. Também pode copiar uma **Wind Zone** da Unity. Sem ele, cada
-   material usa a própria força padrão.
+5. Adicione o vento uma vez por cena: **GameObject > AskrGarden > Wind**. Ele controla todas as árvores do AskrGarden: direção, força, rajadas e distância de desvanecimento. Também pode copiar uma **Wind Zone** da Unity. Sem ele, cada material usa a própria força padrão.
+6. Para uma floresta, com milhares de árvores, adicione **GameObject > AskrGarden > Askr Forest**: veja [Muitas árvores](./unity-impostors#forest).
 
-Para rodar a configuração à mão: clique com o botão direito no modelo, no json ou numa pasta > **AskrGarden > Set Up
-Tree**, ou **Tools > AskrGarden > Set Up Every Tree In The Project**. Desligue a configuração automática em **Tools >
-AskrGarden > Set Up Trees When They Are Imported**.
+Para rodar a configuração à mão: clique com o botão direito no modelo, no json ou numa pasta > **AskrGarden > Set Up Tree**, ou **Tools > AskrGarden > Set Up Every Tree In The Project**. Desligue a configuração automática em **Tools > AskrGarden > Set Up Trees When They Are Imported**.
 
 ## O que tem no pacote {#contents}
 
@@ -73,6 +68,7 @@ AskrGarden > Set Up Trees When They Are Imported**.
 | `AskrGarden/Impostor` (URP) | as 3 vistas mais próximas misturadas com paralaxe, o cartão recortado na silhueta em até 8 faixas, sombras voltadas para a luz, três níveis de qualidade |
 | `AskrGarden/Graph/Vegetation`, `AskrGarden/Graph/Impostor` | a mesma matemática como Shader Graphs, com alvos URP Lit e HDRP Lit |
 | Componente **Askr Wind** | o vento da cena |
+| Componente **Askr Forest** | desenha em conjunto as árvores de Terrains e de objetos pais, com níveis que se dissolvem um no outro ([muitas árvores](./unity-impostors#forest)) |
 | importador | a configuração descrita acima |
 
 ## Escritos à mão ou Shader Graph? {#hlsl-or-graph}
@@ -87,20 +83,34 @@ AskrGarden > Set Up Trees When They Are Imported**.
 | Impostor mais simples nas passadas de profundidade e sombra | sim | não (mesmo custo em todas as passadas) |
 | Fácil de mudar o visual | editar o HLSL | adicionar nodes entre a função e o master stack |
 
-Projetos URP recebem os shaders escritos à mão, a menos que **Tools > AskrGarden > Use The Shader Graph Shaders**
-esteja marcado. Projetos HDRP sempre recebem os grafos. Rode **Set Up Tree** de novo depois de mudar a escolha. As duas
-versões usam os mesmos nomes de propriedade nos materiais, então os valores sobrevivem à troca. Num projeto só URP, a
-Unity mostra o alvo HDRP dos grafos como indisponível: isso é esperado e inofensivo.
+Projetos URP recebem os shaders escritos à mão, a menos que **Tools > AskrGarden > Use The Shader Graph Shaders** esteja marcado. Projetos HDRP sempre recebem os grafos. Rode **Set Up Tree** de novo depois de mudar a escolha. As duas versões usam os mesmos nomes de propriedade nos materiais, então os valores sobrevivem à troca. Num projeto só URP, a Unity mostra o alvo HDRP dos grafos como indisponível: isso é esperado e inofensivo.
 
 ![Unity, versões em Shader Graph: a malha do LOD 0 (esquerda) e o impostor de perto (direita)](/images/unity/mesh-vs-impostor-graph.png)
 
-De perto, o impostor mostra uma mancha mais clara e macia na copa: ele foi feito para o último LOD, visto de longe.
+De perto, o impostor parece mais macio que a malha: ele foi feito para o último LOD, visto de longe.
 
 ## O que saber {#notes}
 
-- Mantenha a **compressão de malha desligada** nos modelos das árvores: o vento lê os pivôs de UV1 e UV2 e os pesos da
-  cor de vértice, e a compressão os quantiza.
-- O **FBX** é o caminho conferido. O GLB precisa do glTFast e não monta o LOD Group sozinho; o importador do pacote
-  monta.
+- Mantenha a **compressão de malha desligada** nos modelos das árvores: o vento lê os pivôs de UV1 e UV2 e os pesos da cor de vértice, e a compressão os quantiza.
+- O **FBX** é o caminho conferido. O GLB precisa do glTFast e não monta o LOD Group sozinho; o importador do pacote monta.
 - O **Strips Drawn** do material do impostor troca overdraw por vértices (8, 4, 2 ou 1 faixa).
+- **Impostor claro ou escuro demais?** Depois da 1.6.1, a copa faz sombra em si mesma e brilha como as folhas. Se você tinha tingido um material de impostor para corrigir isso, volte o **Tint** para branco. **Shade Between Leaves** e **Shade Of The Crown On Itself** ajustam o resto.
+- **Grama e plantas pequenas:** ponha em **Dissolve Before This Distance**, no material delas, a distância em que o Terrain ou o LOD Group para de desenhá-las: elas somem ponto a ponto, e não de uma vez.
 - Os valores de vento e seus padrões são os mesmos das outras engines ([valores de vento](./shaders#wind-globals)).
+
+## Solução de problemas
+
+| O que você vê | Por quê | Solução |
+| --- | --- | --- |
+| O prefab `_Tree` não aparece | O json ou as texturas não vieram junto, ou a montagem automática está desligada | Copie a pasta inteira e clique com o botão direito no modelo > **AskrGarden > Set Up Tree** |
+| Os galhos voam com o vento | **Mesh Compression** mudou os pivôs guardados nas UVs | Desligue no importador do modelo |
+| As árvores ficam rosa | O projeto usa o pipeline Built-in, ou os materiais são do outro pipeline | Use URP ou HDRP e rode **Set Up Tree** de novo |
+| O impostor está mais claro ou mais escuro que a árvore | O **Tint** dele foi mudado para uma versão antiga | Volte o **Tint** para branco |
+| A grama some de uma vez | O Terrain para de desenhar na distância dele | Ponha essa distância em **Dissolve Before This Distance** do material |
+
+## Relacionados
+
+- [Impostores e florestas grandes na Unity](unity-impostors.md)
+- [Unity: formas de importar](unity.md)
+- [Shaders de engine](shaders.md)
+- [A janela de exportação](../export/dialog.md)

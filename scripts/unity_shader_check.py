@@ -47,7 +47,7 @@ def main() -> int:
     ap.add_argument("--fresh", action="store_true")
     ap.add_argument("--nographics", action="store_true", help="no GPU device (compile only, no pictures)")
     ap.add_argument("--package", action="append", default=[], help="extra dependency name=version (repeatable)")
-    ap.add_argument("--hdrp", action="store_true", help="a project with HDRP and without URP (AskrCheck.RunHdrp)")
+    ap.add_argument("--hdrp", action="store_true", help="a project with HDRP and without URP (AskrCheck.RunHdrp, AskrCheck.MatchHdrp)")
     ap.add_argument("--source", default=os.path.join(ROOT, "engine", "unity"), help="package folder to check")
     a = ap.parse_args()
     unity = find_unity(a.unity)
@@ -73,6 +73,8 @@ def main() -> int:
     for f in os.listdir(os.path.join(ROOT, "scripts", "unity")):
         if f.startswith("Askr") and f.endswith(".cs") and (not a.hdrp or f == "AskrCompile.cs"):
             shutil.copy(os.path.join(ROOT, "scripts", "unity", f), os.path.join(proj, "Assets", "Editor"))
+    if a.hdrp:
+        shutil.copy(os.path.join(ROOT, "scripts", "unity", "hdrp", "AskrHdrpCheck.cs"), os.path.join(proj, "Assets", "Editor"))
     # The Shader Graph generator reaches Unity internals and needs HDRP: it is only in the project while it runs.
     graphgen = os.path.join(proj, "Assets", "AskrGraphGen")
     shutil.rmtree(graphgen, ignore_errors=True)

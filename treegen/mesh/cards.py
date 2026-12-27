@@ -12,6 +12,7 @@ import numpy as np
 
 from ..leafpose import bent_surface, flat_blade
 from . import Mesh, concat, empty
+from .parts import find
 
 
 INNER_BELOW = 0.5  # LODs with less detail than this drop the points inside a leaf cutout
@@ -143,7 +144,7 @@ def _bent_custom(foliage, cp, y_min: float, span: float, trunk_r: float):
     x, y, z = (np.broadcast_to(v, (n, len(cp))) for v in (x, y, z))
     pos, nrm, tan, t = foliage.on_blade(np.arange(n), x, y, z, max(float(np.abs(x).max()), 1e-6))
     thin = np.clip(1.0 - table.radii[foliage.stems, 0] / max(trunk_r, 1e-6), 0.0, 1.0)
-    return pos, nrm, tan, np.clip(y, 0.0, 1.0), (t ** 2) * thin[:, None]
+    return pos, nrm, tan, 0.5 + 0.5 * np.clip(y, 0.0, 1.0), (t ** 2) * thin[:, None]
 
 
 def card_mesh(foliage, material, name: str, card: str, pivot_mode: str, normals: str, crown_amount: float,
@@ -182,8 +183,10 @@ def _cards(foliage, material, name: str, card: str, pivot_mode: str, normals: st
     y0 = np.zeros(n) if pivot_mode == "base" else -h / 2
     bend, pivot, level = leaf_wind(foliage, trunk_r)
     bend_vertex = None
+    rigid = foliage.bend is None and (card == "custom" or shape is None or shape.jitter <= 0)
 
-    if card == "custom" and custom is not None and custom.vertex_count:
+    own = card == "custom" and custom is not None and custom.vertex_count > 0
+    if own:
         cp = custom.positions.astype(float)
         y_min = float(cp[:, 1].min())
         span = max(float(cp[:, 1].max() - y_min), 1e-6)
@@ -199,13 +202,14 @@ def _cards(foliage, material, name: str, card: str, pivot_mode: str, normals: st
                        and int(np.min(foliage.stems)) >= 0 and int(np.max(foliage.stems)) < len(skel.stems))
         if bend_ok:
             pos, nrm, tan, flut, bend_vertex = _bent_custom(foliage, cp, y_min, span, trunk_r)
+            rigid = False
         elif foliage.bend is not None:
             at, bn, bt = bent_surface(local, ln, lt, foliage.bend)
             at = at + np.array([0.0, 1.0, 0.0]) * (y0 / np.maximum(h, 1e-9))[:, None, None]
             frame = np.stack([X, Y, Z], 1)  # rows, so that local @ frame gives world directions
             pos = foliage.positions[:, None, :] + (at @ frame) * h[:, None, None]
             nrm, tan = bn @ frame, bt @ frame
-            flut = np.broadcast_to(np.clip((local[:, 1] - local[:, 1].min()), 0, 1)[None], (n, nv))
+            flut = np.broadcast_to(0.5 + 0.5 * np.clip((local[:, 1] - local[:, 1].min()), 0, 1)[None], (n, nv))
         else:
             pos = (foliage.positions[:, None, :]
                    + local[None, :, 0:1] * (h[:, None, None] * X[:, None, :])
@@ -216,7 +220,7 @@ def _cards(foliage, material, name: str, card: str, pivot_mode: str, normals: st
                    + ln[None, :, 2:3] * Z[:, None, :])
             tan = (lt[None, :, 0:1] * X[:, None, :] + lt[None, :, 1:2] * Y[:, None, :]
                    + lt[None, :, 2:3] * Z[:, None, :])
-            flut = np.broadcast_to(np.clip((local[:, 1] - local[:, 1].min()), 0, 1)[None], (n, nv))
+            flut = np.broadcast_to(0.5 + 0.5 * np.clip((local[:, 1] - local[:, 1].min()), 0, 1)[None], (n, nv))
     elif cut is not None or not clustered and (foliage.bend is not None or (shape is not None and shape.grid(detail) != (1, 1))):
         shape = shape or LeafShape()
         sx, sy = shape.grid(detail)
@@ -279,6 +283,8 @@ def _cards(foliage, material, name: str, card: str, pivot_mode: str, normals: st
         tri = np.concatenate(tris_l)
         tris = tri[None, :, :] + (np.arange(n) * nv)[:, None, None]
 
+    region = np.zeros(n, int) if own else np.clip(foliage.variants, 0, len(atlas) - 1)
+    copies = find(foliage, region, pos, nrm, tan) if rigid else ()
     if normals == "crown" and crown_amount > 0:
         c, r = crown
         g = (pos - c) / (r ** 2)
@@ -300,4 +306,4 @@ def _cards(foliage, material, name: str, card: str, pivot_mode: str, normals: st
     f = lambda a, k: np.ascontiguousarray(a, dtype=np.float32).reshape(-1, k)  # noqa: E731
     tg = np.concatenate([f(tan, 3), np.ones((n * nv, 1), np.float32)], axis=1)
     return Mesh(name, material, f(pos, 3), f(nrm, 3), tg, f(uv, 2), f(col, 4), f(u1, 2), f(u2, 2),
-                tris.reshape(-1, 3).astype(np.uint32), "leaves", cards=n)
+                tris.reshape(-1, 3).astype(np.uint32), "leaves", cards=n, copies=copies)

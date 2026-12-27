@@ -49,6 +49,10 @@ PT = {
     "list node types (--json: full catalog with schemas)": "lista os tipos de node (--json: catálogo completo com schemas)",
     "build and print stats": "gera a árvore e mostra os números",
     "build and write files": "gera a árvore e grava os arquivos",
+    "export several trees in size classes, e.g. sapling:1,young:2,mature:3,dead:1 (a number alone = that many mature ones), "
+    "with their weights in <name>_variants.json":
+        "exporta várias árvores em classes de tamanho, ex.: sapling:1,young:2,mature:3,dead:1 (só um número = tantas adultas), "
+        "com os pesos em <name>_variants.json",
     "build the tree in this season; all = one folder per season":
         "gera a árvore nesta estação; all = uma pasta por estação",
     "inspect a mesh, a PBRGenerator manifest or a texture pack (.pbrpack, .zip)":
@@ -80,6 +84,7 @@ PT = {
         "roda o servidor MCP pelo stdio (para agentes de IA)",
     "glb, gltf, fbx, obj, usda (comma separated)": "glb, gltf, fbx, obj, usda (separados por vírgula)",
     "output folder (default out/exports/<name>)": "pasta de saída (padrão out/exports/<nome>)",
+    "bake the impostor this sharp, whatever tree_output says: atlas of 1024, 2048, 4096 or 8192 px": "gera o impostor com esta nitidez, qualquer que seja o tree_output: atlas de 1024, 2048, 4096 ou 8192 px",
     "bake the impostor even if tree_output has it off": "gera o impostor mesmo que o tree_output esteja com ele desligado",
     "write no texture files; materials keep their factors only (the impostor is left out)":
         "não grava texturas; os materiais ficam só com os fatores (o impostor fica de fora)",

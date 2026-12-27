@@ -6,6 +6,7 @@ Writes ``docs/site/reference/nodes.md`` (English) and ``docs/site/pt-BR/referenc
 Portuguese) from ``treegen.api.describe_nodes()``: the same catalog the editor reads from ``/api/nodes``. Labels and
 help come from the registry; only the page chrome below is written here. Chrome words for categories and groups
 mirror ``web/src/i18n.ts``. Deterministic: the same registry gives the same bytes. Never edit the output by hand.
+It also writes one page per node, ``docs/site/nodes/``, through ``scripts/docs_node_pages.py``.
 """
 
 from __future__ import annotations
@@ -235,6 +236,9 @@ def main() -> int:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(page(cat, lang), encoding="utf-8", newline="\n")
         print(f"wrote {path.relative_to(ROOT)} ({len(cat['nodes'])} nodes)")
+    import docs_node_pages  # one page per node, docs/site/nodes/
+
+    docs_node_pages.write(cat)
     return 0
 
 

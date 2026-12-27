@@ -153,13 +153,15 @@ def cmd_export(a) -> int:
     elif a.cards_only:
         print("error: --cards-only needs --cards N", file=sys.stderr)
         return 1
+    if a.variants:
+        return _export_variants(a, doc, fmts, out_dir, base_dir, textures, cards)
     only_cards = bool(cards and cards["only"])
     result = None
     files: list[str] = []
     warnings: list[dict] = []
     if mesh_fmts:
         result = api.build(doc, base_dir=base_dir, lods=[0] if only_cards else None,
-                           impostor=False if only_cards else (True if a.impostor else (None if textures else False)))
+                           impostor=False if only_cards else (a.impostor_quality or True if a.impostor or a.impostor_quality else (None if textures else False)))
         try:
             info = api.export(doc, mesh_fmts, out_dir, base_dir=base_dir, result=result, fbx_via=a.fbx_via,
                               textures=textures, atlas=a.atlas, cards=cards)
@@ -207,6 +209,25 @@ def cmd_export(a) -> int:
               f"built in {result.stats['build_ms']} ms")
     else:
         print(f"{len(files)} files")
+    return 0
+
+
+def _export_variants(a, doc, fmts, out_dir, base_dir, textures, cards) -> int:
+    if "spm" in fmts:
+        print("error: --variants writes mesh formats only, not spm", file=sys.stderr)
+        return 1
+    try:
+        info = api.export_variants(doc, fmts, out_dir, a.variants, base_dir=base_dir, fbx_via=a.fbx_via, textures=textures,
+                                   atlas=a.atlas, cards=cards, impostor=a.impostor_quality or (True if a.impostor else None))
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    for f in info["files"]:
+        print(f)
+    for w in info["warnings"]:
+        print(f"warning: {w['message']}", file=sys.stderr)
+    for v in info["variants"]:
+        print(f"{v['name']}: {v['class']}, {v['height_m']:.1f} m, weight {v['weight']:g}, at the edge {v['edge_weight']:g}")
     return 0
 
 
@@ -476,8 +497,13 @@ def main(argv: list[str] | None = None, prog: str = "askrgarden-cli") -> int:
     s.add_argument("--spm-write-back", action="store_true",
                    help="with -f spm: write the changes back into the original .spm file")
     s.add_argument("--impostor", action="store_true", help="bake the impostor even if tree_output has it off")
+    s.add_argument("--impostor-quality", choices=("light", "standard", "high", "max"),
+                   help="bake the impostor this sharp, whatever tree_output says: atlas of 1024, 2048, 4096 or 8192 px")
     s.add_argument("--season", choices=("none", *SEASONS, "all"),
                    help="build the tree in this season; all = one folder per season")
+    s.add_argument("--variants", metavar="LIST",
+                   help="export several trees in size classes, e.g. sapling:1,young:2,mature:3,dead:1 (a number alone = that "
+                        "many mature ones), with their weights in <name>_variants.json")
     s.add_argument("--fbx-via", default="native", choices=("native", "blender"))
     s.add_argument("--no-textures", action="store_true",
                    help="write no texture files; materials keep their factors only (the impostor is left out)")

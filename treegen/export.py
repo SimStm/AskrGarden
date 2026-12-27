@@ -16,7 +16,8 @@ def _target(fmt: str) -> str:
 
 
 def write_all(result, fmts: list[str], out_dir: str, fbx_via: str = "native", textures: bool = True,
-              atlas: bool = False, cards: dict | None = None, manifest: bool = True) -> dict:
+              atlas: bool = False, cards: dict | None = None, manifest: bool = True,
+              variant: dict | None = None) -> dict:
     """``textures=False``: no texture file is written and materials carry factors only (writers get no
     ``TextureExporter``); an impostor is left out, since its atlases are textures.
 
@@ -24,6 +25,7 @@ def write_all(result, fmts: list[str], out_dir: str, fbx_via: str = "native", te
     mesh (``treegen.atlas``); the layout goes to ``<name>_export.json`` under ``"atlas"``. ``cards``: vegetation
     cards ``{"planes": 1-4, "px": 128-2048, "only": bool}`` (``treegen.vegcards``): textured planes written as
     ``<name>_Card.<ext>`` plus ``<name>_Card_BaseColor.png`` / ``_Normal.png``; ``only`` leaves the tree files out.
+    ``variant``: this tree's row of ``<name>_variants.json``; the trees of one project share their texture files.
     """
     os.makedirs(out_dir, exist_ok=True)
     files: list[str] = []
@@ -71,8 +73,25 @@ def write_all(result, fmts: list[str], out_dir: str, fbx_via: str = "native", te
     if result.bones is not None and unrigged:
         warnings.append({"node": None, "message": "bones are written to GLB, glTF and FBX only, not to "
                                                   + ", ".join(unrigged)})
+    instances = []
+    if result.settings.get("leaf_instances") and fmts_tree:
+        from .mesh.parts import listing as parts_listing
+
+        flat = [f for f in fmts_tree if f in ("obj", "fbx")]
+        written = [f for f in fmts_tree if f == "usda" or (f in ("glb", "gltf") and result.bones is None)]  # bones need the whole mesh
+        instances = parts_listing(result) if written else []
+        leaves = any(m.kind == "leaves" for lod in result.lods for m in lod.meshes)
+        say = None
+        if flat:
+            say = "leaves as instances are written to GLB, glTF and USD only; every leaf is in the mesh in " + ", ".join(flat)
+        elif written and leaves and not instances:
+            say = "leaves as instances: no two leaves have the same shape (leaves that bend or vary are all different)"
+        elif result.bones is not None and any(f in ("glb", "gltf") for f in fmts_tree):
+            say = "leaves as instances are left out of GLB and glTF: bones need every leaf in the mesh"
+        if say:
+            warnings.append({"node": None, "message": say})
     for fmt in fmts_tree:
-        tex = TextureExporter(prefix=result.name, target=_target(fmt)) if textures else None
+        tex = TextureExporter(prefix=result.name if atlas_info or not variant else variant["of"], target=_target(fmt)) if textures else None
         base = os.path.join(out_dir, result.name)
         if fmt == "glb":
             from .io.gltf import write_glb
@@ -134,6 +153,8 @@ def write_all(result, fmts: list[str], out_dir: str, fbx_via: str = "native", te
         "format": "treegen-export",
         "generator": f"treegen {__version__}",
         **result.metadata,
+        **({"variant": {k: v for k, v in variant.items() if k != "name"}} if variant else {}),
+        **({"leaf_instances": instances} if instances else {}),
         "files": sorted({os.path.basename(f) for f in files}),
         "materials": ({} if only_cards else {k: _material_json(v, textures) for k, v in
                                              sorted(result.materials.items())}),

@@ -187,6 +187,10 @@ def test_full_flow_new_edit_validate_build_preview_export(env, tools):
 
     exp = c.ok("export_project", path="trees/oak.askrgarden", formats=["glb"])
     assert exp["out_dir"] == "out/exports/oak" and schema_errors(exp, tools["export_project"]["outputSchema"]) == []
+    many = c.ok("export_project", path="trees/oak.askrgarden", formats=["glb"], out_dir="out/many",
+                variants={"young": 1, "dead": 1})
+    assert [v["class"] for v in many["variants"]] == ["young", "dead"]
+    assert schema_errors(many, tools["export_project"]["outputSchema"]) == []
     glb = work / "out" / "exports" / "oak" / "Test oak.glb"
     glbs = [f for f in exp["files"] if f["path"].endswith(".glb")]
     assert glbs and (work / glbs[0]["path"]).is_file() and (work / glbs[0]["path"]).read_bytes()[:4] == b"glTF"

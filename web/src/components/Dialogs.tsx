@@ -2,6 +2,7 @@
 import { Boxes, Download, ExternalLink, FolderOpen, FolderOutput, LayoutPanelLeft, Link2, PackageCheck, RefreshCw, SlidersHorizontal, Terminal, Unlink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type ExportResult, type ForgeApp, type ForgeApps, type ServerSettings } from "../api";
+import { NumberInput } from "./Fields";
 import { pickPath } from "./FileDialog";
 import { t, type StringKey } from "../i18n";
 import { resetPrefs, setPrefs, usePrefs, type Prefs } from "../prefs";
@@ -17,6 +18,14 @@ const FORMATS: { id: string; label: string; note: "fmtGlb" | "fmtGltf" | "fmtFbx
   { id: "usda", label: "USD", note: "fmtUsda" },
   { id: "spm", label: "SPM", note: "fmtSpm" },
 ];
+
+const QUALITY_HELP = { "": "impQualityNodeHelp", light: "impQualityLightHelp", standard: "impQualityStandardHelp", high: "impQualityHighHelp", max: "impQualityMaxHelp" } as const;
+const CLASSES = [
+  { id: "sapling", label: "variantSapling" },
+  { id: "young", label: "variantYoung" },
+  { id: "mature", label: "variantMature" },
+  { id: "dead", label: "variantDead" },
+] as const;
 
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -53,13 +62,17 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
     if (!open || !canWriteBack) setWriteBack(false);
   }, [open, canWriteBack]);
   const spmWriteBack = canWriteBack && writeBack;
+  const classes = CLASSES.filter((c) => o.variants[c.id] > 0);
+  const variants = o.severalTrees ? Object.fromEntries(classes.map((c) => [c.id, o.variants[c.id]])) : undefined;
+  const cannot = !formats.length || (o.severalTrees && (!classes.length || formats.includes("spm")));
   const cli =
     `askrgarden-cli export "${path ?? "<project>.askrgarden"}" -f ${formats.join(",") || "glb"}` +
     (o.delivery === "folder" ? ` -o "${o.outDir || defaultDir}"` : "") +
     (spmWriteBack ? " --spm-write-back" : "") +
     (o.textures ? "" : " --no-textures") +
     (o.textures && o.atlas ? " --atlas" : "") +
-    (withImpostor && !nodeImpostor ? " --impostor" : "") +
+    (withImpostor && o.impostorQuality ? ` --impostor-quality ${o.impostorQuality}` : withImpostor && !nodeImpostor ? " --impostor" : "") +
+    (variants ? ` --variants ${classes.map((c) => `${c.id}:${o.variants[c.id]}`).join(",")}` : "") +
     (o.textures && o.cards ? ` --cards ${o.cards} --card-px ${o.cardPx}${o.cardsOnly ? " --cards-only" : ""}${o.cardBack ? " --card-back render" : ""}` : "");
 
   const run = async () => {
@@ -68,7 +81,7 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
     setResult(null);
     onBusy(t(lang, "exporting"));
     try {
-      const r = await api.exportTree(doc, path, { ...o, formats, impostor: withImpostor, spm_write_back: spmWriteBack });
+      const r = await api.exportTree(doc, path, { ...o, formats, impostor: withImpostor, variants, spm_write_back: spmWriteBack });
       setResult(r);
       if (r.delivery === "download" && r.download && r.filename) {
         const a = document.createElement("a");
@@ -109,7 +122,7 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
           <button type="button" onClick={onClose}>
             {t(lang, "close")}
           </button>
-          <button type="button" className="primary" disabled={busy || !formats.length} onClick={run} data-export="run">
+          <button type="button" className="primary" disabled={busy || cannot} onClick={run} data-export="run">
             {busy ? <Spinner /> : o.delivery === "download" ? <Download size={14} /> : <FolderOutput size={14} />}
             {busy ? t(lang, "exporting") : o.delivery === "download" ? t(lang, "exportDownload") : t(lang, "exportToFolder")}
           </button>
@@ -187,6 +200,18 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
         <Toggle checked={o.textures} onChange={(v) => set({ textures: v })} label={t(lang, "withTextures")} data-export="textures" />
         <span className="muted">{o.textures ? t(lang, "withTexturesHelp") : t(lang, "noTexturesHelp")}</span>
       </div>
+      <div className="form-row">
+        <Toggle checked={o.severalTrees} onChange={(v) => set({ severalTrees: v })} label={t(lang, "severalTrees")} data-export="variants" />
+        {o.severalTrees &&
+          CLASSES.map((c) => (
+            <label key={c.id} data-variant={c.id}>
+              {t(lang, c.label)}{" "}
+              <NumberInput slider={false} value={o.variants[c.id]} spec={{ kind: "int", min: 0, max: 8, step: 1 }} onChange={(v) => set({ variants: { ...o.variants, [c.id]: v } })} />
+            </label>
+          ))}
+      </div>
+      <p className="muted small">{t(lang, "severalTreesHelp")}</p>
+      {o.severalTrees && formats.includes("spm") && <p className="warn-line">⚠ {t(lang, "variantsNoSpm")}</p>}
       {o.textures && (
         <>
           <div className="form-row">
@@ -201,6 +226,24 @@ export function ExportDialog({ open, doc, path, library, lang, onClose, onBusy }
             />
             <span className="muted">{t(lang, "withImpostorHelp")}</span>
           </div>
+          {withImpostor && (
+            <div className="form-row" data-export="impostor-quality">
+              <span>{t(lang, "impostorQuality")}</span>
+              <Segmented
+                name="impostor-quality"
+                value={o.impostorQuality}
+                onChange={(v) => set({ impostorQuality: v as Prefs["export"]["impostorQuality"] })}
+                options={[
+                  { value: "", label: t(lang, "impQualityNode"), title: t(lang, "impQualityNodeHelp") },
+                  { value: "light", label: t(lang, "impQualityLight"), title: t(lang, "impQualityLightHelp") },
+                  { value: "standard", label: t(lang, "impQualityStandard"), title: t(lang, "impQualityStandardHelp") },
+                  { value: "high", label: t(lang, "impQualityHigh"), title: t(lang, "impQualityHighHelp") },
+                  { value: "max", label: t(lang, "impQualityMax"), title: t(lang, "impQualityMaxHelp") },
+                ]}
+              />
+              <span className="muted">{t(lang, QUALITY_HELP[o.impostorQuality])}</span>
+            </div>
+          )}
           <div className="form-row">
             <span>{t(lang, "textureLayout")}</span>
             <Segmented

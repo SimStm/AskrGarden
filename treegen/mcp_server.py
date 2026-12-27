@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import __version__, api, project, texpack
+from .variants import CLASSES as VARIANT_CLASSES
 
 MODERN_VERSION = "2026-07-28"
 LEGACY_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -985,6 +986,8 @@ def t_export_project(ws: Workspace, a: dict) -> Out:
         raise ToolError("cards.planes is required (1 = billboard, 2-4 = crossed planes)")
     only_cards = bool(cards and cards.get("only"))
     impostor = a.get("impostor")
+    if a.get("impostor_quality") and impostor is not False:
+        impostor = a["impostor_quality"]
     spm_write_back = bool(a.get("spm_write_back", False))
     if spm_write_back and not want_spm:
         raise ToolError("spm_write_back needs format \"spm\" in formats")
@@ -1004,12 +1007,22 @@ def t_export_project(ws: Workspace, a: dict) -> Out:
         write_back_target = ws.resolve(original_ref, write=True, what="source.spm.original")
         if not write_back_target.is_file():
             raise ToolError(f"spm_write_back: the original .spm file is missing: {original_ref}")
+    variants = a.get("variants") or None
+    if variants and want_spm:
+        raise ToolError("variants are written in mesh formats only, not spm")
     result = None
     files: list[str] = []
     warnings_out: list[dict] = []
     spm_report = None
+    trees: list[dict] = []
+    stats: dict = {}
     try:
-        if mesh_fmts:
+        if variants:
+            info = api.export_variants(doc, mesh_fmts, str(out_dir), variants, base_dir=base,
+                                       fbx_via=a.get("fbx_via", "native"), textures=textures,
+                                       atlas=bool(a.get("atlas", False)), cards=cards, impostor=impostor)
+            files, warnings_out, stats, trees = info["files"], info["warnings"], info["stats"], info["variants"]
+        elif mesh_fmts:
             if cards:
                 from .vegcards import normalize_options
 
@@ -1047,11 +1060,11 @@ def t_export_project(ws: Workspace, a: dict) -> Out:
     except (ValueError, OSError, RuntimeError) as e:
         raise ToolError(f"export failed: {e}")
     file_rows = [{"path": ws.rel(f), "bytes": os.path.getsize(f)} for f in files]
+    stats = result.stats if result is not None else stats
     data = {"path": ws.rel(p), "out_dir": ws.rel(out_dir), "formats": fmts, "files": file_rows,
             "warnings": warnings_out,
-            "lod0_triangles": result.stats["lods"][0]["triangles"] if (result is not None and result.stats["lods"])
-            else 0,
-            "stats": result.stats if result is not None else {}, "spm": spm_report}
+            "lod0_triangles": stats["lods"][0]["triangles"] if stats.get("lods") else 0,
+            "stats": stats, "spm": spm_report, **({"variants": trees} if trees else {})}
     return Out(data)
 
 
@@ -1525,7 +1538,8 @@ TOOLS: list[Tool] = [
          "merges all materials into one material and texture set (one mesh per LOD); cards adds crossed textured "
          "vegetation planes (planes 1 = billboard; cards.only writes just those); impostor bakes the billboard atlas "
          "as the last LOD (default: as the tree_output node says; baking takes seconds); textures=false writes no "
-         "texture files (factors only, no impostor). Units are meters, +Y up (writers convert per format). Overwrites "
+         "texture files (factors only, no impostor); variants writes several trees in size classes instead of one, with their "
+         "weights for a scatter tool in <name>_variants.json. Units are meters, +Y up (writers convert per format). Overwrites "
          "files of the same name in out_dir. Default out_dir: <root>/out/exports/<project name>.",
          _obj({"path": PATH,
                "formats": _arr(_s("Format.", enum=EXPORT_FORMAT_OPTIONS), "Formats to write; default: the project's "
@@ -1543,6 +1557,12 @@ TOOLS: list[Tool] = [
                              "Also write vegetation cards."),
                "impostor": _b("true: bake and export the impostor even if the node has it off; false: leave it out; "
                               "omit: follow the tree_output node."),
+               "impostor_quality": _s("Bake the impostor this sharp, whatever the node says: atlas of 1024, 2048, 4096 or "
+                                      "8192 px. high = twice the views, the best look for its memory.",
+                                      enum=["light", "standard", "high", "max"]),
+               "variants": _obj({c: _i(f"How many {c} trees.", minimum=0, maximum=32) for c in VARIANT_CLASSES}, (),
+                                "Export several trees with seeds of their own: sapling, young, mature (the project as it "
+                                "is) and dead (bare). 32 in all at most."),
                "fbx_via": _s("FBX writer: built-in native, or blender (needs Blender installed).",
                              enum=["native", "blender"], default="native"),
                "spm_write_back": _b("With format spm: overwrite the original .spm the project was imported "
@@ -1556,7 +1576,9 @@ TOOLS: list[Tool] = [
                "stats": {"type": "object"},
                "spm": {"type": ["object", "null"],
                        "description": "report of the .spm when format spm was written (mode patch or new, out, changed, "
-                                      "unchanged, skipped, warnings, or generators), else null."}},
+                                      "unchanged, skipped, warnings, or generators), else null."},
+               "variants": _arr({"type": "object"}, "With variants: name, class, seed, weight, edge_weight and size of each "
+                                                    "tree.")},
               ("path", "out_dir", "files", "warnings")), t_export_project, destructive=True),
 
     Tool("import_info", "Inspect a mesh, manifest or texture pack",

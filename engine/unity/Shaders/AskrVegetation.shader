@@ -9,7 +9,7 @@ Shader "AskrGarden/Vegetation"
         [MainColor] _BaseColor("Color", Color) = (1, 1, 1, 1)
         [Toggle(_ALPHATEST_ON)] _AlphaClip("Alpha Clipping", Float) = 0
         _Cutoff("Alpha Cutoff", Range(0, 1)) = 0.5
-        [Toggle] _AlphaToMask("Alpha To Coverage (needs MSAA)", Float) = 0
+        [Toggle] _AlphaToMask("Soft Leaf Edges (cameras with MSAA or TAA)", Float) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull (Off = two sided)", Float) = 2
 
         [Toggle(_NORMALMAP)] _NormalMap("Use Normal Map", Float) = 0
@@ -30,6 +30,9 @@ Shader "AskrGarden/Vegetation"
         [NoScaleOffset] _TranslucencyMap("Translucency Color Map", 2D) = "white" {}
         _HueVariation("Color Variation (RGB) Amount (A)", Color) = (1.0, 0.6, 0.2, 0.0)
 
+        [Header(Grass and small plants)]
+        _FadeOut("Dissolve Before This Distance (m, 0 = off)", Float) = 0
+
         [Header(Wind)]
         [Toggle(_ASKR_WIND)] _Wind("Wind", Float) = 1
         _SwayAmp("Trunk Sway (degrees)", Range(0, 30)) = 3
@@ -47,6 +50,8 @@ Shader "AskrGarden/Vegetation"
 
         [Header(Import data, set by the importer)]
         _AxisSign("Tree To Object Axis Sign", Vector) = (-1, 1, 1, 0)
+        [HideInInspector] _AskrFade("Distance Fade (set by AskrForest)", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _AskrFadeColor("Debug Color (set by AskrForest)", Vector) = (0, 0, 0, 0)
     }
 
     SubShader
@@ -93,7 +98,6 @@ Shader "AskrGarden/Vegetation"
             #pragma shader_feature_local_fragment _ASKR_THROUGH
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
@@ -101,7 +105,7 @@ Shader "AskrGarden/Vegetation"
             #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #include_with_pragmas "AskrPipeline.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "AskrVegetationPasses.hlsl"
 
@@ -160,6 +164,8 @@ Shader "AskrGarden/Vegetation"
                     AskrLeaf leaf;
                     leaf.shineNormalWS = shineNormalWS;
                     leaf.reflection = _LeafReflection;
+                    leaf.sun = 1.0;
+                    leaf.crowd = 0.0;
                     #if defined(_ASKR_THROUGH)
                         half3 map = SAMPLE_TEXTURE2D(_TranslucencyMap, sampler_TranslucencyMap, input.uv).rgb;
                         leaf.through = AskrThroughMap(map, albedo, _TranslucencyColor.rgb, _Translucency) * occlusion;
@@ -173,9 +179,10 @@ Shader "AskrGarden/Vegetation"
                     color = UniversalFragmentPBR(inputData, surfaceData);
                 }
 
-                color.rgb = MixFog(color.rgb, inputData.fogCoord);
+                color.rgb = AskrDebugTint(MixFog(color.rgb, inputData.fogCoord));
                 #if defined(_ALPHATEST_ON)
-                    return half4(color.rgb, base.a); // alpha to coverage reads it; opaque targets ignore it
+                    // Vulkan also thins by this alpha without MSAA: a chequered leaf.
+                    return half4(color.rgb, IsAlphaToMaskAvailable() ? base.a : 1.0);
                 #else
                     return half4(color.rgb, 1.0);
                 #endif

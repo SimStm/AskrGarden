@@ -1,15 +1,24 @@
 # Modificadores
 
-Modificadores recebem um esqueleto e o devolvem alterado. Coloque-os na cadeia no ponto em que devem agir: um Curvar
-antes do próximo node Galhos curva só os caules feitos até ali.
+Modificadores recebem um esqueleto e o devolvem alterado. Coloque-os na cadeia no ponto em que devem agir: um Curvar antes do próximo node Galhos curva só os caules feitos até ali.
+
+## TL;DR
+
+1. Ponha o modificador na cadeia logo depois dos caules que ele deve mudar.
+2. Use **Curvar** para galhos caídos ou voltados para cima e **Ondular** para galhos irregulares.
+3. Use **Podar** para abrir uma copa ou aparar em um volume.
+4. Termine os galhos com uma **Regra do raio**, para cada pai ter a grossura que os filhos pedem.
+5. Use **Idade** para versões mais novas da mesma árvore.
+
+## De qual eu preciso? {#choose}
 
 | Node | O que faz | Uso típico |
 | --- | --- | --- |
-| [Curvar](../reference/nodes#bend) | curva os caules em direção à gravidade, ao alto, ao sol ou a uma direção sua | ramos pendentes, caule curvo de palmeira, pontas de galho voltadas para cima |
-| [Podar](../reference/nodes#prune) | remove caules: finos demais, profundos demais, ao acaso ou fora de um volume | desbastar uma copa, topiaria |
-| [Regra do raio](../reference/nodes#radius_rule) | refaz os raios das pontas até a raiz (pipe model) e adiciona alargamento da raiz | espessura natural depois de todos os níveis de galhos |
-| [Ondular](../reference/nodes#wobble) | ruído com semente ao longo dos caules | galhos menos regulares |
-| [Idade](../reference/nodes#age) | mostra a mesma árvore quando era mais nova | mudas, fases de crescimento |
+| [Curvar](../nodes/bend.md) | curva os caules em direção à gravidade, ao alto, ao sol ou a uma direção sua | ramos pendentes, caule curvo de palmeira, pontas de galho voltadas para cima |
+| [Podar](../nodes/prune.md) | remove caules: finos demais, profundos demais, ao acaso ou fora de um volume | desbastar uma copa, topiaria |
+| [Regra do raio](../nodes/radius-rule.md) | refaz os raios das pontas até a raiz (pipe model) e adiciona alargamento da raiz | espessura natural depois de todos os níveis de galhos |
+| [Ondular](../nodes/wobble.md) | ruído com semente ao longo dos caules | galhos menos regulares |
+| [Idade](../nodes/age.md) | mostra a mesma árvore quando era mais nova | mudas, fases de crescimento |
 
 ## Curvar {#bend}
 
@@ -20,8 +29,7 @@ antes do próximo node Galhos curva só os caules feitos até ali.
 | **Força** | `strength` | ângulo de curvatura na ponta, em graus; uma curva sobre `along_stem` dá a forma |
 | **Caules** | `select` | quais caules se curvam |
 
-`weeping_willow` usa uma curvatura de gravidade de 120° no último nível; `araucaria` usa uma curvatura ao longo do
-caule que enrola as pontas dos galhos para cima; `coconut_palm` curva o próprio tronco.
+`weeping_willow` usa uma curvatura de gravidade de 120° no último nível; `araucaria` usa uma curvatura ao longo do caule que enrola as pontas dos galhos para cima; `coconut_palm` curva o próprio tronco.
 
 ## Podar {#prune}
 
@@ -69,6 +77,21 @@ Coloque depois do último node Galhos e antes das folhas. Arraste **Idade** para
 | **Grossura** | `thickness` | quão tarde os caules engrossam; acima de 1, a árvore nova é mais esguia |
 | **Copa sobe** | `crown_rises` | 0: os galhos nascem onde vão ficar; 1: existem desde o começo e sobem com o tronco |
 
-Madeira nova é fina: cada trecho engrossa a partir do momento em que nasce, e os galhos mantêm a forma de uma idade para a
-outra. Para fases de crescimento em um jogo, exporte a árvore uma vez por idade. As folhas são colocadas de novo nos galhos de cada
-idade, então não guardam o lugar.
+Madeira nova é fina: cada trecho engrossa a partir do momento em que nasce, e os galhos mantêm a forma de uma idade para a outra. Para fases de crescimento em um jogo, exporte a árvore uma vez por idade. As folhas são colocadas de novo nos galhos de cada idade, então não guardam o lugar.
+
+## Solução de problemas
+
+| O que você vê | Por quê | Solução |
+| --- | --- | --- |
+| Os ramos finos não curvam | Eles são criados depois do node **Curvar** | Ponha **Curvar** depois deles, ou ajuste **Caules** para o nível deles |
+| Ramos sumiram junto com um galho | **Podar** remove o que cresce em um caule removido | Diminua **Remover ao acaso** ou **Raio mínimo** |
+| Os galhos estão finos demais | O **Expoente** está alto | Aproxime-o de 2, ou aumente o **Raio mínimo da ponta** |
+| As folhas ficam quando a árvore rejuvenesce | A **Idade** está depois delas | Ponha-a antes das **Folhas** e das malhas |
+
+## Relacionados
+
+- [Curvar](../nodes/bend.md)
+- [Podar](../nodes/prune.md)
+- [Regra do raio](../nodes/radius-rule.md)
+- [Ondular](../nodes/wobble.md)
+- [Idade](../nodes/age.md)

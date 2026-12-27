@@ -252,6 +252,10 @@ export interface ExportOptions {
   cardBack?: boolean;
   /** true / false: export the impostor or not, whatever the output node says; left out: as the node says */
   impostor?: boolean;
+  /** how sharp to bake it: light, standard, high or max; left out: as the node says */
+  impostorQuality?: string;
+  /** how many trees of each size class to write; left out: the tree as it is */
+  variants?: Record<string, number>;
   /** with format "spm": overwrite the original .spm file the tree was imported from (false / left out: new file) */
   spm_write_back?: boolean;
 }
@@ -375,7 +379,9 @@ export const api = {
       archive: o.archive,
       atlas: !!o.atlas && o.textures,
       impostor: o.impostor === undefined ? undefined : o.impostor && o.textures,
+      impostor_quality: (o.impostor && o.textures && o.impostorQuality) || undefined,
       spm_write_back: !!o.spm_write_back,
+      variants: o.variants,
       cards: o.cards && o.textures ? { planes: o.cards, px: o.cardPx ?? 512, only: !!o.cardsOnly, ...(o.cardBack ? { back: "render" } : {}) } : undefined,
     }),
   importFile: (path: string, project: string | null) =>

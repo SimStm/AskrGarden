@@ -198,7 +198,7 @@ namespace AskrGarden.Editor
                     materials[entry.Key] = VegetationMaterial(root, entry.Key, entry.Value, dir, materialDir, name, format);
 
             object impostor = AskrJson.Get(root, "impostor");
-            Material impostorMaterial = impostor != null ? ImpostorMaterial(impostor, dir, materialDir, name) : null;
+            Material impostorMaterial = impostor != null ? ImpostorMaterial(root, impostor, dir, materialDir, name) : null;
             string cardName = impostor == null ? null : AskrJson.Str(AskrJson.Get(impostor, "format_meshes"), format, AskrJson.Str(impostor, "mesh"));
             int impostorLod = impostor == null ? -1 : (int)AskrJson.Num(impostor, "lod", -1);
 
@@ -272,6 +272,9 @@ namespace AskrGarden.Editor
             return 0;
         }
 
+        // Part of a level's distance where the GPU Resident Drawer dissolves it into the next, as in AskrForest.
+        const float LodFadeBand = 0.2f;
+
         static void BuildLodGroup(GameObject instance, SortedDictionary<int, List<Renderer>> levels, object root, object impostor, int impostorLod)
         {
             if (levels.Count < 2) return;
@@ -290,7 +293,11 @@ namespace AskrGarden.Editor
             {
                 float size = sizes.TryGetValue(level.Key, out float s) ? s : previous * 0.5f;
                 size = Mathf.Clamp(Mathf.Min(size, previous * 0.99f), 0.0001f, 0.99f);
-                result.Add(new LOD(size, level.Value.ToArray()));
+                // The timed fade below ignores this width, but the GPU Resident Drawer has no timed fade: it reads only the
+                // width, and with 0 the tree pops. This one dissolves over the last fifth of the level's distance.
+                float start = size / (1f - LodFadeBand);
+                float width = Mathf.Clamp01((start - size) / (previous - size));
+                result.Add(new LOD(size, level.Value.ToArray()) { fadeTransitionWidth = width });
                 previous = size;
             }
             group.SetLODs(result.ToArray());
@@ -374,6 +381,7 @@ namespace AskrGarden.Editor
             Material material = LoadOrCreate(materialDir + "/" + key + ".mat", Pick(VegetationShader, VegetationGraph));
             if (material == null) return null;
 
+            material.enableInstancing = true; // for AskrForest, which draws these materials themselves
             double[] colour = AskrJson.Nums(described, "base_color_factor");
             if (colour.Length >= 3)
                 material.SetColor("_BaseColor", new Color((float)colour[0], (float)colour[1], (float)colour[2], colour.Length > 3 ? (float)colour[3] : 1f));
@@ -381,6 +389,7 @@ namespace AskrGarden.Editor
             float cutoff = (float)AskrJson.Num(described, "alpha_cutoff", 0.5);
             Toggle(material, "_AlphaClip", "_ALPHATEST_ON", cutout);
             material.SetFloat("_Cutoff", cutoff);
+            if (material.HasProperty("_AlphaToMask")) material.SetFloat("_AlphaToMask", cutout ? 1f : 0f); // smooth leaf edges with MSAA or TAA; no effect without
             bool doubleSided = AskrJson.Bool(described, "double_sided");
             material.SetFloat("_Cull", doubleSided ? (float)CullMode.Off : (float)CullMode.Back);
             material.SetFloat("_Smoothness", 1f - (float)AskrJson.Num(described, "roughness_factor", 0.8));
@@ -440,10 +449,11 @@ namespace AskrGarden.Editor
             return material;
         }
 
-        static Material ImpostorMaterial(object impostor, string dir, string materialDir, string name)
+        static Material ImpostorMaterial(object root, object impostor, string dir, string materialDir, string name)
         {
             Material material = LoadOrCreate(materialDir + "/" + name + "_impostor.mat", Pick(ImpostorShader, ImpostorGraph));
             if (material == null) return null;
+            material.enableInstancing = true;
             string prefix = dir + "/" + name + "_Impostor_";
             int padding = (int)AskrJson.Num(impostor, "padding_px", 0);
             int maxMip = (int)AskrJson.Num(impostor, "max_mip", 0);
@@ -462,6 +472,10 @@ namespace AskrGarden.Editor
             double[] centre = AskrJson.Nums(impostor, "centre");
             if (centre.Length >= 3) material.SetVector("_Centre", new Vector4((float)centre[0], (float)centre[1], (float)centre[2], 0f));
             material.SetFloat("_Radius", (float)AskrJson.Num(impostor, "radius", 1));
+            float radius = (float)AskrJson.Num(impostor, "radius", 1);
+            if (material.HasProperty("_CrownRadius"))
+                material.SetFloat("_CrownRadius", Mathf.Clamp((float)AskrJson.Num(root, "crown_radius_m", radius), 0.1f * radius, radius));
+            if (Mathf.Approximately(material.GetFloat("_Smoothness"), 0.1f)) material.SetFloat("_Smoothness", 0.4f); // the default of older packages
             material.SetFloat("_Grid", (float)AskrJson.Num(impostor, "grid", 8));
             material.SetFloat("_FramePx", (float)AskrJson.Num(impostor, "frame_px", 256));
             material.SetFloat("_Hemi", AskrJson.Str(impostor, "layout", "hemi") == "full" ? 0f : 1f);

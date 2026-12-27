@@ -30,6 +30,7 @@ class Mesh:
     kind: str = "bark"  # bark | leaves | custom
     extras: dict = field(default_factory=dict)
     cards: int = 0  # leaves in it
+    copies: tuple = ()  # which cards are one shape in many places (treegen.mesh.parts)
 
     @property
     def vertex_count(self) -> int:
@@ -63,6 +64,7 @@ def concat(meshes: list[Mesh], name: str | None = None) -> Mesh:
         cat("color0"), cat("uv1"), cat("uv2"),
         np.concatenate([m.indices + o for m, o in zip(meshes, offs)]).astype(np.uint32), meshes[0].kind,
         cards=sum(m.cards for m in meshes),
+        copies=tuple(c.moved(int(o)) for m, o in zip(meshes, offs) for c in m.copies),
     )
 
 

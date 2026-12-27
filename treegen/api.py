@@ -14,7 +14,7 @@ import numpy as np
 
 from . import __version__, graph, nodes, project
 from .mesh import WIND_LAYOUT, Mesh, bounds, finite_check, merge_by_material
-from .nodes.output import IMPOSTOR_DEFAULT, wind_profile
+from .nodes.output import IMPOSTOR_DEFAULT, IMPOSTOR_QUALITY, wind_profile
 from .skeleton import Skeleton
 
 _CACHE = graph.Cache(limit=512)
@@ -93,8 +93,8 @@ def _impostor_issues(doc: dict) -> list[dict]:
             unknown = set(imp) - set(IMPOSTOR_DEFAULT)
             if unknown:
                 issues.append({"node": n["id"], "path": path, "message": f"unknown keys {sorted(unknown)}"})
-            if imp.get("grid", 8) not in (6, 8, 12):
-                issues.append({"node": n["id"], "path": path + ".grid", "message": "grid must be 6, 8 or 12 (even)"})
+            if imp.get("grid", 8) not in (6, 8, 12, 16):
+                issues.append({"node": n["id"], "path": path + ".grid", "message": "grid must be 6, 8, 12 or 16"})
             if imp.get("layout", "hemi") not in ("hemi", "full"):
                 issues.append({"node": n["id"], "path": path + ".layout", "message": "layout must be hemi or full"})
             fp = imp.get("frame_px", 256)
@@ -235,11 +235,12 @@ def _capsules(skel: Skeleton, saved=()) -> list[dict]:
 
 
 def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: graph.Cache | None = _CACHE,
-          impostor: bool | None = None, detail_scale: float = 1.0, cancel=None) -> TreeResult:
+          impostor: bool | str | None = None, detail_scale: float = 1.0, cancel=None) -> TreeResult:
     """Evaluate the graph once per LOD and return meshes, materials, metadata and stats.
 
     ``lods``: only these LOD indices (the editor previews one LOD); None = all. ``impostor``: bake the impostor
-    (None = when enabled in tree_output and every LOD is built). ``detail_scale``: preview draft quality
+    (None = when enabled in tree_output and every LOD is built; a name of ``IMPOSTOR_QUALITY`` = bake it that sharp,
+    whatever the node says). ``detail_scale``: preview draft quality
     multiplier on every LOD's detail fraction (1.0 = the document as is). ``cancel``: callable returning True to
     abandon the build (raises ``graph.BuildCancelled``).
     """
@@ -249,6 +250,10 @@ def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: 
     params = _output_params(doc)
     imp_cfg = dict(IMPOSTOR_DEFAULT)
     imp_cfg.update(params.get("impostor") or {})
+    if isinstance(impostor, str):
+        if impostor not in IMPOSTOR_QUALITY:
+            raise ValueError(f"unknown impostor quality {impostor!r}; choose from {list(IMPOSTOR_QUALITY)}")
+        imp_cfg.update(IMPOSTOR_QUALITY[impostor])
     fractions = [float(x) for x in (params["lods"] or [1.0])]
     season = {} if params["season"] == "none" else {"season": params["season"]}
     want = list(range(len(fractions))) if lods is None else [i for i in lods if 0 <= i < len(fractions)]
@@ -367,7 +372,7 @@ def build(doc: dict, base_dir: str = ".", lods: list[int] | None = None, cache: 
 def wind_meaning() -> dict:
     return {
         "layout": WIND_LAYOUT,
-        "COLOR_0.r": "detail flutter weight, 0 near the stem, 1 at leaf edges",
+        "COLOR_0.r": "detail flutter weight: at most 0.35 on wood, 0.5 where a leaf leaves its twig, 1 at its tip",
         "COLOR_0.g": "phase, random per stem (per leaf on cards), 0-1",
         "COLOR_0.b": "branch bend weight, 0 at the stem base, grows to the tip",
         "COLOR_0.a": "crown ambient occlusion, darker inside",
@@ -382,11 +387,12 @@ def wind_meaning() -> dict:
 
 def export(doc: dict, fmt: str | list[str], out_dir: str, base_dir: str = ".", result: TreeResult | None = None,
            fbx_via: str = "native", textures: bool = True, atlas: bool = False, cards: dict | None = None,
-           impostor: bool | None = None) -> dict:
+           impostor: bool | str | None = None, variant: dict | None = None) -> dict:
     """Build (unless ``result`` is given) and write files. Returns ``{"files": [...], "warnings": [...]}``.
 
     ``impostor``: ``None`` follows ``tree_output.impostor.enabled``; ``True`` bakes and exports it even when the
-    node has it off; ``False`` leaves it out. When it is left out only because the node has it off, the result
+    node has it off; ``False`` leaves it out; ``"light"``, ``"standard"``, ``"high"`` or ``"max"`` bakes it that sharp
+    (``IMPOSTOR_QUALITY``). When it is left out only because the node has it off, the result
     carries a warning saying so.
 
     ``textures=False``: no texture files and no texture links in the materials (factors only); the impostor, whose
@@ -398,6 +404,8 @@ def export(doc: dict, fmt: str | list[str], out_dir: str, base_dir: str = ".", r
     ``cards={"planes": 1-4, "px": 128-2048 (default 512), "only": False}``: also write the plant as textured
     vegetation cards (``<name>_Card.<ext>``, ``<name>_Card_BaseColor.png``, ``<name>_Card_Normal.png``; manifest key
     ``"cards"``); ``only=True`` writes just those files and the manifest. See ``treegen.vegcards``.
+
+    ``variant``: set by ``export_variants``, for the manifest and the names of the textures the variants share.
     """
     from . import export as ex
 
@@ -415,13 +423,25 @@ def export(doc: dict, fmt: str | list[str], out_dir: str, base_dir: str = ".", r
                        lods=[0] if only_cards else None)
     else:
         only_cards = False
-    info = ex.write_all(result, fmts, out_dir, fbx_via=fbx_via, textures=textures, atlas=atlas, cards=cards)
+    info = ex.write_all(result, fmts, out_dir, fbx_via=fbx_via, textures=textures, atlas=atlas, cards=cards,
+                        variant=variant)
     if impostor is None and textures and not only_cards and result.impostor is None:
         info.setdefault("warnings", []).append({
             "node": None,
             "message": "impostor not exported: 'Export the impostor' is off on the tree output node "
                        "(turn it on, or use 'Include impostor' in the export dialog / --impostor)"})
     return info
+
+
+def export_variants(doc: dict, fmt: str | list[str], out_dir: str, variants, base_dir: str = ".", **options) -> dict:
+    """Several trees of one project, in size classes, plus ``<name>_variants.json`` (``treegen.variants``).
+
+    ``variants``: ``{"sapling": 1, "young": 2, "mature": 3, "dead": 1}``, ``"sapling:1,mature:3"`` or ``"4"``.
+    ``options``: ``fbx_via``, ``textures``, ``atlas``, ``cards`` and ``impostor``, as in ``export``.
+    """
+    from . import variants as v
+
+    return v.export(doc, [fmt] if isinstance(fmt, str) else list(fmt), out_dir, variants, base_dir, **options)
 
 
 def build_preview_glb(doc: dict, base_dir: str = ".", lod: int = 0, cache: graph.Cache | None = _CACHE,
@@ -440,7 +460,8 @@ def build_preview_glb(doc: dict, base_dir: str = ".", lod: int = 0, cache: graph
         raise graph.BuildCancelled()
     tex = TextureExporter(prefix=result.name, target="gltf", level=1, through_px=512)
     # the skeleton is drawn from the metadata: turning bones on sends the same mesh again
-    plain = replace(result, bones=None, metadata={k: v for k, v in result.metadata.items() if k != "bones"})
+    plain = replace(result, bones=None, settings={**result.settings, "leaf_instances": False},
+                    metadata={k: v for k, v in result.metadata.items() if k != "bones"})
     data = glb_bytes(plain, tex)
     # the pictures each material really uses, also those that come from a texture pack's manifest
     used = {m.name: {slot: r.abs_path.replace("\\", "/") for slot, r in m.textures.items() if r.data is None}

@@ -33,7 +33,7 @@ public static class AskrBonesCheck
     {
         log.AppendLine("errors: " + errors);
         File.WriteAllText("askr_check.txt", log.ToString());
-        EditorApplication.Exit(errors == 0 ? 0 : 3);
+        AskrCheck.Quit(errors == 0 ? 0 : 3);
     }
 
     static void Stage(float height)
@@ -175,7 +175,7 @@ public static class AskrBonesCheck
         try
         {
             string json = Begin();
-            AskrGarden.Editor.AskrTreeSetup.UseShaderGraph = false;
+            AskrCheck.Graphs(false);
             GameObject prefab = AskrGarden.Editor.AskrTreeSetup.SetUp(json);
             Stage(20f);
             GameObject tree = Put(prefab);

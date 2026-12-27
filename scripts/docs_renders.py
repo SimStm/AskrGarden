@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -143,6 +144,19 @@ def ages_strip(name: str = "broadleaf", after: str = "radius") -> np.ndarray:
     return strip(sets, size=360)
 
 
+def growth_classes() -> np.ndarray:
+    """An oak and a birch as every class of ``treegen.variants``, each class in a frame of its own."""
+    from treegen import variants as v
+
+    rows = []
+    for name in ("library/broadleaf/english_oak", "library/broadleaf/silver_birch"):
+        doc, folder = load(name), SAMPLES / os.path.dirname(name)
+        built = [api.build(v.document(doc, r)[0], base_dir=str(folder), lods=[0], cache=None, impostor=False)
+                 for r in v.plan(doc, dict.fromkeys(v.CLASSES, 1))]
+        rows.append(strip([[m for m in b.lods[0].meshes if m.vertex_count] for b in built], size=300, own_frame=True))
+    return np.concatenate([rows[0], np.ones((GAP, rows[0].shape[1], 3), np.float32), rows[1]], 0)
+
+
 def presets_strip() -> np.ndarray:
     return strip([meshes_of(load(n)) for n in ("broadleaf", "conifer", "birch", "bush", "colonized")], size=300,
                  own_frame=True)
@@ -182,6 +196,7 @@ STRIPS = {
     "radius-exponent": lambda: variants("broadleaf", [{"radius": {"exponent": e}} for e in (2.0, 2.3, 3.0)],
                                         view=SIDE),
     "age": ages_strip,
+    "variants": growth_classes,
     "lods": lods_strip,
     "presets": presets_strip,
     "textured": lambda: strip([meshes_of(load("broadleaf")), meshes_of(load("broadleaf_textured"))], size=420),

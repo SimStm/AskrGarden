@@ -15,6 +15,15 @@ WIND_PROFILE = {
 IMPOSTOR_DEFAULT = {"enabled": False, "grid": 8, "layout": "hemi", "frame_px": 256, "normal_scale": 0.5,
                     "strips": 8, "source_lod": 0, "extra_maps": False}
 
+# what an export can ask for in place of the node's own numbers (atlas side: 1024, 2048, 4096, 8192). Measured against the
+# tree itself: at the same memory more views beat more pixels, because leaves break where far apart views are blended.
+IMPOSTOR_QUALITY = {
+    "light": {"grid": 8, "frame_px": 128, "normal_scale": 0.5},
+    "standard": {"grid": 8, "frame_px": 256, "normal_scale": 0.5},
+    "high": {"grid": 16, "frame_px": 256, "normal_scale": 0.5},
+    "max": {"grid": 16, "frame_px": 512, "normal_scale": 0.5},
+}
+
 
 def _f(name, kind, label, help_, **more):
     return {"name": name, "kind": kind, "label": label, "help": help_, **more}
@@ -29,10 +38,12 @@ IMPOSTOR_FIELDS = (
          "gerar e mostrar o impostor mesmo com isto desligado.")),
     _f("grid", "enum", H("Views per side", "Vistas por lado"),
        H("The tree is photographed from grid x grid directions: 8 = 64 views. More views = smoother change as the "
-         "camera moves, but each view gets a smaller share of the atlas (or the atlas grows).",
+         "camera moves and leaves that break less; the atlas grows with it. 16 at 256 px looks better than 8 at 512 px, "
+         "in the same memory. 12 has no smaller copies for the distance (mip maps), so it can shimmer.",
          "A árvore é fotografada de grid x grid direções: 8 = 64 vistas. Mais vistas = troca mais suave quando a "
-         "câmera se move, mas cada vista fica com menos espaço no atlas (ou o atlas cresce)."),
-       options=(6, 8, 12)),
+         "câmera se move e folhas que quebram menos; o atlas cresce junto. 16 com 256 px fica melhor que 8 com 512 px, "
+         "na mesma memória. 12 não tem cópias menores para a distância (mip maps), então pode cintilar."),
+       options=(6, 8, 12, 16)),
     _f("layout", "enum", H("Directions covered", "Direções cobertas"),
        H("hemi: only from the horizon up, right for anything standing on the ground (all views are useful). "
          "full: the whole sphere, also from below, for objects seen from any side (half the views point up).",
@@ -109,6 +120,14 @@ register(NodeSpec(
                      "Grava dados de vento na cor de vértice e em UV2/UV3 (layout treegen_wind_v1).")),
         Param("merge_by_material", "bool", True, group="engine", label=H("Merge by material", "Juntar por material"),
               help=H("One mesh part per material in each LOD.", "Uma parte de malha por material em cada LOD.")),
+        Param("leaf_instances", "bool", False, group="engine", label=H("Leaves as instances", "Folhas como instâncias"),
+              help=H("GLB, glTF and USD files keep each leaf shape once, with the list of places where it is drawn, instead of "
+                     "every leaf as triangles. For leaves with many triangles, in engines that draw instances. The program "
+                     "that opens the file must know the extension EXT_mesh_gpu_instancing (glTF) or PointInstancer (USD).",
+                     "Os arquivos GLB, glTF e USD guardam cada forma de folha uma vez, com a lista de lugares onde ela "
+                     "aparece, em vez de todas as folhas em triângulos. Para folhas com muitos triângulos, em engines que "
+                     "desenham instâncias. O programa que abre o arquivo precisa conhecer a extensão "
+                     "EXT_mesh_gpu_instancing (glTF) ou o PointInstancer (USD).")),
         Param("shadow_proxy", "bool", False, group="engine", label=H("Shadow proxies", "Malhas de sombra"),
               help=H("Also write a cheaper shadow-casting mesh per LOD.", "Grava também uma malha de sombra mais barata por LOD.")),
         Param("collision", "bool", True, group="engine", label=H("Collision capsules", "Cápsulas de colisão"),
