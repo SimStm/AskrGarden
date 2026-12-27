@@ -6,6 +6,10 @@ Deep detail lives in OKF bundles under `knowledge/changes/<yyyy-MM-dd>/<feature-
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.7.0] - 2026-12-27
+
 ### Changed
 
 - Unity: the impostor has the light of the tree it replaces, with the sun at any side: it shades itself, shines like the leaves and lets light through. If you had tinted an impostor to correct it, set **Tint** back to white. ([unity-impostor-light](knowledge/changes/2026-12-26/unity-impostor-light/README.md))
