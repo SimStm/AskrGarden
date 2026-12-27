@@ -2,15 +2,18 @@
 // git-ignored src/content/docs/. Adapts headings with {#id}, callouts, code groups and relative links, and points the
 // Portuguese pages at the Portuguese screenshots (public/images/ui-pt/<name>.png) when one exists. The first paragraph
 // becomes the description of the page, and the numbered list under "TL;DR" its HowTo data for search engines.
-// The same file in every Forge app: what belongs to one app is in pages.mjs.
+// The same file in every Forge app: what belongs to one app is in pages.mjs, which may also export two functions:
+// transform(markdown, { id, lang, title, description, head }) changes a page before the rest, and finish(index) runs
+// after the last page, with the id, language, title, description and address of all of them.
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, pages } from './pages.mjs';
+import * as own from './pages.mjs';
 
+const { app, pages } = own;
 const { site, base } = app;
 const output = 'src/content/docs';
 const KIND = { info: 'note', tip: 'tip', warning: 'caution', danger: 'danger' };
-const plain = (text) => text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/<[^>]+>/g, '').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim();
+const plain = (text) => text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/`([^`]*)`|<[^>]+>/g, (_, code) => code ?? '').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim();
 
 /** Whole sentences of the first paragraph, at most 160 characters. */
 function describe(body) {
@@ -25,6 +28,7 @@ function describe(body) {
 const ld = (data) => ({ tag: 'script', attrs: { type: 'application/ld+json' }, content: JSON.stringify({ '@context': 'https://schema.org', ...data }) });
 
 fs.rmSync(output, { recursive: true, force: true });
+const index = [];
 for (const locale of ['', 'pt-BR']) {
   const prefix = locale ? 'pt-br/' : '';
   for (const id of pages) {
@@ -36,7 +40,8 @@ for (const locale of ['', 'pt-BR']) {
     const description = describe(raw);
     const steps = raw.split(/^## TL;DR$/m)[1]?.split(/^## /m)[0].match(/^\d+\. .+$/gm);
     const head = steps ? [ld({ '@type': 'HowTo', name: title, description, inLanguage: locale || 'en', step: steps.map((s, i) => ({ '@type': 'HowToStep', position: i + 1, text: plain(s.replace(/^\d+\. /, '')) })) })] : [];
-    const body = raw
+    const lang = locale ? 'pt' : 'en';
+    const body = (own.transform?.(raw, { id, lang, title, description, head }) ?? raw)
       // A code group is shown as one labelled block after another.
       .replace(/^::: code-group\s*\n([\s\S]*?)^:::\s*$/gm, (_, blocks) => blocks.replace(/^(```\w+) \[(.+)\]$/gm, '**$2**\n\n$1'))
       .replace(/^::: (info|tip|warning|danger)(?: (.+))?$/gm, (_, kind, label) => ':::' + KIND[kind] + (label ? '[' + label + ']' : ''))
@@ -56,6 +61,8 @@ for (const locale of ['', 'pt-BR']) {
     const dest = path.join(output, prefix, file);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, '---\n' + JSON.stringify({ title, description, head }) + '\n---\n' + body);
+    index.push({ id, lang, title, description, url: site + base + prefix + id.replace(/(^|\/)index$/, '$1').replace(/([^/])$/, '$1/') });
   }
 }
+own.finish?.(index);
 console.log('prepare: ' + pages.length + ' pages in each language');

@@ -43,7 +43,7 @@ function shape({ body, code }) {
         if (/^### /.test(line)) s.h3++;
         if (/^\d+\. /.test(line)) s.steps++;
         if (/^\|/.test(line)) s.rows++;
-        for (const m of line.matchAll(/!\[[^\]]*\]\(([^)\s]+)/g)) s.images.push(m[1]);
+        for (const m of line.matchAll(/!\[[^\]]*\]\(([^)\s]+)/g)) s.images.push(m[1].replace(/-(en|pt)(\.\w+)$/, '$2'));     // a picture may have one file per language
     }
     return s;
 }
