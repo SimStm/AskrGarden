@@ -1,6 +1,6 @@
 # Pacote Unity
 
-O pacote `com.askrgarden.unity` (em `engine/unity/`) prepara as árvores exportadas na Unity: shaders que leem os dados de vento e desenham o impostor, um componente de vento para a cena e um importador que monta os materiais, o LOD Group e um prefab.
+O pacote `br.dev.sims.askrgarden.forest` (em `engine/unity/`) prepara as árvores exportadas na Unity: shaders que leem os dados de vento e desenham o impostor, um componente de vento para a cena e um importador que monta os materiais, o LOD Group e um prefab.
 
 - **Unity 6** (6000.0) ou mais nova.
 - **URP**: shaders escritos à mão e versões em Shader Graph. **HDRP**: as versões em Shader Graph. O pipeline Built-in não é suportado.
@@ -24,15 +24,24 @@ Conferido por execuções automáticas com URP na Unity 6000.0, 6000.6 e 6000.7,
 
 Escolha um:
 
-1. **Pelo AskrGarden.** No editor: **Arquivo > Instalar suporte para engines…**, escolha Unity e a pasta do projeto (a pasta com `Assets` e `Packages`). Pela linha de comando:
+1. **Pelo GitHub.** Instale o [Git](https://git-scm.com/downloads) e reinicie a Unity. Em **Window > Package Manager**, escolha **+ > Install package from git URL…** e cole:
+
+   ```text
+   https://github.com/SimStm/AskrGarden.git?path=/engine/unity
+   ```
+
+   Para ficar em uma versão, ponha a tag dela no fim, como `#v1.8.0`.
+2. **Pelo AskrGarden.** No editor: **Arquivo > Instalar suporte para engines…**, escolha Unity e a pasta do projeto (a pasta com `Assets` e `Packages`). Pela linha de comando:
 
    ```sh
    askrgarden-cli engine-package unity D:/Projects/MyGame
    ```
 
-   O pacote vai para `Packages/com.askrgarden.unity`, onde a Unity o encontra na próxima vez que o projeto receber foco. Instalar de novo substitui a versão antiga sem deixar resto.
-2. **Como zip.** `askrgarden-cli engine-package unity D:/somewhere --zip` (ou **Salvar como arquivo zip** na mesma janela) grava `AskrGarden-Unity-<version>.zip`. Descompacte na pasta `Packages` do projeto.
-3. **Do disco.** Na Unity: **Window > Package Manager**, **+ > Install package from disk…** e escolha `engine/unity/package.json` na sua pasta do AskrGarden.
+   O pacote vai para `Packages/br.dev.sims.askrgarden.forest`, onde a Unity o encontra na próxima vez que o projeto receber foco. Instalar de novo substitui a versão antiga sem deixar resto.
+3. **Como zip.** `askrgarden-cli engine-package unity D:/somewhere --zip` (ou **Salvar como arquivo zip** na mesma janela) grava `AskrGarden-Unity-<version>.zip`. Descompacte na pasta `Packages` do projeto.
+4. **Do disco.** Na Unity: **Window > Package Manager**, **+ > Install package from disk…** e escolha `engine/unity/package.json` na sua pasta do AskrGarden.
+
+Até a 1.7.0 o pacote se chamava `com.askrgarden.unity`. **Pelo AskrGarden**, o antigo é removido sozinho. Nos outros jeitos, remova ele antes: a Unity não aceita os dois. As suas cenas continuam funcionando.
 
 Um agente de IA faz o mesmo com a ferramenta MCP [`install_engine_package`](../mcp/tools#install_engine_package).
 

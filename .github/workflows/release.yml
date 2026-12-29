@@ -292,7 +292,7 @@ jobs:
         run: |
           git archive --format=zip --prefix=addons/askrgarden/ -o "release/AskrGarden-Godot-${VERSION}.zip" "v${VERSION}:engine/godot/addons/askrgarden"
           git archive --format=zip --prefix=Plugins/AskrGarden/ -o "release/AskrGarden-Unreal-${VERSION}.zip" "v${VERSION}:engine/unreal"
-          git archive --format=zip --prefix=com.askrgarden.unity/ -o "release/AskrGarden-Unity-${VERSION}.zip" "v${VERSION}:engine/unity"
+          git archive --format=zip --prefix=br.dev.sims.askrgarden.forest/ -o "release/AskrGarden-Unity-${VERSION}.zip" "v${VERSION}:engine/unity"
       - name: Publish the release
         run: |
           cd release

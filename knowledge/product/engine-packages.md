@@ -11,7 +11,7 @@ The repository ships what an engine needs to set exported trees up (shaders, win
 
 | Engine | Source (under `engine/`) | Installs as | A project is recognised by |
 | --- | --- | --- | --- |
-| `unity` | `unity/` (UPM package `com.askrgarden.unity`, `.meta` files included) | `<project>/Packages/com.askrgarden.unity` | `Assets/` plus `Packages/` or `ProjectSettings/` |
+| `unity` | `unity/` (UPM package `br.dev.sims.askrgarden.forest`, `.meta` files included) | `<project>/Packages/br.dev.sims.askrgarden.forest` | `Assets/` plus `Packages/` or `ProjectSettings/` |
 | `godot` | `godot/addons/askrgarden/` | `<project>/addons/askrgarden` | `project.godot` |
 | `unreal` | `unreal/` (HLSL includes, Python scripts, README) | `<project>/Plugins/AskrGarden` | a `*.uproject` file |
 
@@ -21,7 +21,7 @@ that knows where `engine/` is, so a packaged desktop build can redirect it.
 ## Modes
 
 - **project**: the destination is a recognised project; the package goes where that engine looks for it.
-- **folder**: any other folder; the package folder (`com.askrgarden.unity`, `askrgarden`, `AskrGarden`) is copied inside it.
+- **folder**: any other folder; the package folder (`br.dev.sims.askrgarden.forest`, `askrgarden`, `AskrGarden`) is copied inside it.
 - **zip** (`zip=true`): `AskrGarden-<Engine>-<version>.zip` (`treegen.__version__`) inside the destination folder, or
   at the destination itself when it is a path ending in `.zip` whose folder exists. Entries are rooted at the install
   folder name (unzip into `Packages/`, `addons/`...), sorted, with fixed timestamps: same sources, same bytes.

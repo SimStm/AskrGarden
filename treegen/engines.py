@@ -9,6 +9,7 @@ Stdlib only; the CLI, the editor server and the MCP server all call :func:`insta
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import tempfile
@@ -22,6 +23,9 @@ from . import __version__
 # Where the engine folders live. One place, so a packaged desktop build can point it elsewhere (same idea as
 # ``treegen.server.WEB_DIST``).
 ENGINE_ROOT = Path(__file__).resolve().parent.parent / "engine"
+
+# The Unity package up to 1.7.0. Unity refuses both in one project (same file GUIDs), so an install takes its place.
+OLD_UNITY = "com.askrgarden.unity"
 
 _SKIP_DIRS = {"__pycache__", ".git"}
 _SKIP_FILES = {".DS_Store", "Thumbs.db"}
@@ -68,7 +72,7 @@ def _unreal(p: Path) -> bool:
 
 
 ENGINES: dict[str, Engine] = {
-    "unity": Engine("unity", "Unity", "unity", "com.askrgarden.unity", "Packages/com.askrgarden.unity", _unity,
+    "unity": Engine("unity", "Unity", "unity", "br.dev.sims.askrgarden.forest", "Packages/br.dev.sims.askrgarden.forest", _unity,
                     "a folder with Assets and Packages (or ProjectSettings)"),
     "godot": Engine("godot", "Godot", "godot/addons/askrgarden", "askrgarden", "addons/askrgarden", _godot,
                     "a folder with project.godot"),
@@ -150,6 +154,17 @@ def _sync(src: Path, files: list[Path], target: Path) -> None:
         dst = target / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src / rel, dst)
+
+
+def _old_unity(project: Path) -> Path | None:
+    """The package installed in ``project`` under its old name, when that folder really is it."""
+    old = project / "Packages" / OLD_UNITY
+    try:
+        if not old.is_symlink() and json.loads((old / "package.json").read_text(encoding="utf-8-sig")).get("name") == OLD_UNITY:
+            return old
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
 
 
 def zip_name(engine: str) -> str:
@@ -236,9 +251,13 @@ def install_engine_package(engine: str, dest: str | os.PathLike, as_zip: bool = 
     target = d / e.project_dir if detected else d / e.folder
     if _inside(src_r, target.resolve()) or _inside(target.resolve(), src_r):
         raise EngineError(f"the destination overlaps the source folder ({src_r}); choose another folder", "dest")
-    if target.exists() and not overwrite:
-        raise EngineError(f"{target} already exists", "conflict")
+    old = _old_unity(d) if detected and e.id == "unity" else None
+    for there in (target, old):
+        if there and there.exists() and not overwrite:
+            raise EngineError(f"{there} already exists", "conflict")
     _sync(src, files, target)
+    if old:
+        shutil.rmtree(old)
     mode = "project" if detected else "folder"
     return {"engine": e.id, "mode": mode, "path": target.as_posix(), "files": len(files),
             "detected_project": detected, "hint": _hint(e, mode, detected, target)}

@@ -159,5 +159,5 @@ def test_apply_writes_the_engine_versions(tmp_path, monkeypatch):
         (str(tmp_path / os.path.relpath(p, ROOT)), pat, repl) for p, pat, repl in release.ENGINE_VERSIONS))
     release.apply("7.8.9", "2026-12-21")
     pkg = json.loads((tmp_path / "engine" / "unity" / "package.json").read_text(encoding="utf-8"))
-    assert pkg["version"] == "7.8.9" and pkg["name"] == "com.askrgarden.unity"
+    assert pkg["version"] == "7.8.9" and pkg["name"] == "br.dev.sims.askrgarden.forest"
     assert 'version="7.8.9"' in (tmp_path / "engine" / "godot" / "addons" / "askrgarden" / "plugin.cfg").read_text()

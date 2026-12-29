@@ -741,7 +741,7 @@ def test_engine_package_routes(srv, tmp_path):
         (dest / "Packages").mkdir()
         st, res = call(port, "POST", "/api/engine-package", {"engine": "unity", "dest": str(dest)})
         assert st == 200 and res["mode"] == "project" and res["detected_project"] is True
-        assert (dest / "Packages" / "com.askrgarden.unity" / "package.json").is_file()
+        assert (dest / "Packages" / "br.dev.sims.askrgarden.forest" / "package.json").is_file()
         assert "gets focus" in res["hint"]
         st, res = call(port, "POST", "/api/engine-package", {"engine": "unity", "dest": str(dest), "zip": True})
         assert st == 200 and res["mode"] == "zip" and res["path"].endswith(".zip")

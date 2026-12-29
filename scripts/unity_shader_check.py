@@ -60,7 +60,7 @@ def main() -> int:
     os.makedirs(os.path.join(proj, "Assets", "Editor"), exist_ok=True)
     os.makedirs(os.path.join(proj, "Packages"), exist_ok=True)
     deps = dict(MANIFEST["dependencies"])
-    deps["com.askrgarden.unity"] = "file:" + os.path.abspath(a.source).replace("\\", "/")
+    deps["br.dev.sims.askrgarden.forest"] = "file:" + os.path.abspath(a.source).replace("\\", "/")
     if a.method.startswith("AskrGraphGen."):
         deps["com.unity.render-pipelines.high-definition"] = deps["com.unity.render-pipelines.universal"]
     if a.hdrp:

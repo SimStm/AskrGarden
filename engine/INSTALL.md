@@ -14,8 +14,9 @@ https://github.com/SimStm/AskrGarden.git?path=/engine/unity
 ```
 
 For a reproducible install append #vX.Y.Z, replacing vX.Y.Z with an existing tag containing
-engine/unity/package.json. To upgrade, change the tag in the com.askrgarden.unity dependency
+engine/unity/package.json. To upgrade, change the tag in the br.dev.sims.askrgarden.forest dependency
 in Packages/manifest.json, let Unity resolve it and review both the manifest and packages-lock.json.
+Up to 1.7.0 the package was called com.askrgarden.unity: remove that one first, Unity does not accept both.
 An embedded copy takes precedence. Back up local edits and move that copy out of Packages before switching.
 See the [Unity guide](unity/README.md) for render pipelines and imports.
 

@@ -22,8 +22,8 @@ using UnityEngine;
 public static class AskrGraphGen
 {
     const string Report = "askr_check.txt";
-    const string Dir = "Packages/com.askrgarden.unity/Shaders/Graph";
-    const string Shaders = "Packages/com.askrgarden.unity/Shaders/";
+    const string Dir = "Packages/br.dev.sims.askrgarden.forest/Shaders/Graph";
+    const string Shaders = "Packages/br.dev.sims.askrgarden.forest/Shaders/";
 
     public static void Run()
     {

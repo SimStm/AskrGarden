@@ -1,13 +1,13 @@
 ---
 type: Concept
 title: Unity package (shaders, wind component, importer)
-description: What ships in engine/unity (com.askrgarden.unity) - vegetation and impostor shaders for URP, Shader Graph versions for URP and HDRP, the AskrWind component, the AskrForest component that draws many trees, and the importer that builds materials and the LOD Group - with its contracts and what was checked.
+description: What ships in engine/unity (br.dev.sims.askrgarden.forest) - vegetation and impostor shaders for URP, Shader Graph versions for URP and HDRP, the AskrWind component, the AskrForest component that draws many trees, and the importer that builds materials and the LOD Group - with its contracts and what was checked.
 tags: [product, unity, shader, wind, impostors, engine, urp, hdrp, shader-graph, forest, instancing]
 ---
 
 # Unity package (shaders, wind component, importer)
 
-Source: `engine/unity/` (package `com.askrgarden.unity`; user guide: `engine/unity/README.md`). The wind
+Source: `engine/unity/` (package `br.dev.sims.askrgarden.forest`; user guide: `engine/unity/README.md`). The wind
 and impostor formulas are shared by the three engines. Data it reads: `engine-data.md` (wind layout `treegen_wind_v1`), `impostors.md` (atlases, strips texture, card UV),
 `export-and-import.md` (`<name>_export.json`). Install: `engine-packages.md`.
 

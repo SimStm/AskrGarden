@@ -163,7 +163,7 @@ public static partial class AskrCheck
             var rt = new RenderTexture(W, W, 24, RenderTextureFormat.ARGB32);
             cam.targetTexture = rt;
             var forest = new GameObject("Forest").AddComponent<AskrGarden.AskrGpuForest>();
-            forest.culling = AssetDatabase.LoadAssetAtPath<ComputeShader>("Packages/com.askrgarden.unity/Shaders/AskrForest.compute");
+            forest.culling = AssetDatabase.LoadAssetAtPath<ComputeShader>("Packages/br.dev.sims.askrgarden.forest/Shaders/AskrForest.compute");
             forest.view = cam;
             forest.nearMesh = near.GetComponent<MeshFilter>().sharedMesh;
             forest.nearMaterials = near.sharedMaterials;
