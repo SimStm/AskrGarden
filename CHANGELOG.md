@@ -6,6 +6,10 @@ Deep detail lives in OKF bundles under `knowledge/changes/<yyyy-MM-dd>/<feature-
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.8.0] - 2026-12-29
+
 ### Changed
 
 - **The Unity package is now called `br.dev.sims.askrgarden.forest`.** Installing it from the app removes the old one, `com.askrgarden.unity`; in the other ways, remove that one first. Scenes keep working. ([unity-package-name](knowledge/changes/2026-12-29/unity-package-name/README.md))
