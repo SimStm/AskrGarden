@@ -4,7 +4,7 @@
 
 ### 1. Atualize os dois lados
 
-Instale o aplicativo novo. No editor do AskrGarden, use **File > Install engine support…**, selecione Unity e a pasta que contém Assets. Confira se br.dev.sims.askrgarden.forest está na versão 1.1.0 ou mais nova. Se o projeto mantém uma cópia em Assets, atualize essa cópia pelo fluxo do projeto. Evite instalar o mesmo shader duas vezes. Faça o primeiro teste em uma pasta de exportação nova.
+Instale o aplicativo novo. No editor do AskrGarden, use **File > Install engine support…**, selecione Unity e a pasta que contém Assets. Confira se br.dev.sims.askrgarden.forest está na versão 1.8.0 ou mais nova. Se o projeto mantém uma cópia em Assets, atualize essa cópia pelo fluxo do projeto. Evite instalar o mesmo shader duas vezes. Faça o primeiro teste em uma pasta de exportação nova.
 
 ### 2. Configure a árvore
 
