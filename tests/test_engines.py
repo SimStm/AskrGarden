@@ -19,7 +19,7 @@ def fake_engine(tmp_path, monkeypatch):
     """A small engine/ tree so the tests do not depend on what ships in the repo."""
     root = tmp_path / "engine"
     (root / "unity" / "Runtime").mkdir(parents=True)
-    (root / "unity" / "package.json").write_text('{"name": "com.askrgarden.unity"}')
+    (root / "unity" / "package.json").write_text('{"name": "br.dev.sims.askrgarden.forest"}')
     (root / "unity" / "package.json.meta").write_text("fileFormatVersion: 2\nguid: abc\n")
     (root / "unity" / "Runtime" / "AskrWind.cs").write_text("// wind")
     (root / "unity" / "Runtime.meta").write_text("fileFormatVersion: 2\nguid: def\n")
@@ -49,7 +49,7 @@ def test_unity_project_gets_the_package_with_meta_files(fake_engine, tmp_path):
     (proj / "ProjectSettings").mkdir()
     r = api.install_engine_package("unity", str(proj))
     assert r["mode"] == "project" and r["detected_project"] is True and r["files"] == 4
-    target = proj / "Packages" / "com.askrgarden.unity"
+    target = proj / "Packages" / "br.dev.sims.askrgarden.forest"
     assert r["path"] == target.as_posix()
     assert _tree(target) == {"package.json", "package.json.meta", "Runtime.meta", "Runtime/AskrWind.cs"}
     assert "gets focus" in r["hint"]
@@ -88,7 +88,7 @@ def test_reinstall_removes_stale_files_and_keeps_outside(fake_engine, tmp_path):
     (proj / "Assets").mkdir(parents=True)
     (proj / "Packages").mkdir()
     (proj / "Packages" / "manifest.json").write_text("{}")
-    target = proj / "Packages" / "com.askrgarden.unity"
+    target = proj / "Packages" / "br.dev.sims.askrgarden.forest"
     (target / "Old" / "Deep").mkdir(parents=True)
     (target / "Old" / "Deep" / "gone.cs").write_text("old")
     (target / "Runtime").mkdir(exist_ok=True)
@@ -98,6 +98,25 @@ def test_reinstall_removes_stale_files_and_keeps_outside(fake_engine, tmp_path):
     assert (target / "Runtime" / "AskrWind.cs").read_text() == "// wind"
     assert (proj / "Packages" / "manifest.json").read_text() == "{}"
     assert (proj / "Assets").is_dir()
+
+
+def test_an_install_takes_the_place_of_the_old_package_name(fake_engine, tmp_path):
+    proj = tmp_path / "Game"
+    for name in ("Assets", "Packages/com.askrgarden.unity", "Packages/com.other"):
+        (proj / name).mkdir(parents=True)
+    old = proj / "Packages" / "com.askrgarden.unity"
+    (old / "package.json").write_text('{"name": "com.askrgarden.unity"}')
+    with pytest.raises(engines.EngineError, match="already exists"):
+        engines.install_engine_package("unity", proj, overwrite=False)
+    assert old.is_dir()
+    engines.install_engine_package("unity", proj)
+    assert not old.exists() and (proj / "Packages" / "com.other").is_dir()
+    assert (proj / "Packages" / "br.dev.sims.askrgarden.forest" / "package.json").is_file()
+    # A folder with that name that is something else stays.
+    old.mkdir()
+    (old / "package.json").write_text('{"name": "mine"}')
+    engines.install_engine_package("unity", proj)
+    assert (old / "package.json").is_file()
 
 
 def test_zip_is_deterministic_and_rooted_at_the_folder(fake_engine, tmp_path):
@@ -112,8 +131,8 @@ def test_zip_is_deterministic_and_rooted_at_the_folder(fake_engine, tmp_path):
     assert hashlib.sha256(Path(ra["path"]).read_bytes()).digest() == hashlib.sha256(Path(rb["path"]).read_bytes()).digest()
     with zipfile.ZipFile(ra["path"]) as z:
         names = z.namelist()
-        assert names == sorted(names) and all(n.startswith("com.askrgarden.unity/") for n in names)
-        assert "com.askrgarden.unity/package.json.meta" in names
+        assert names == sorted(names) and all(n.startswith("br.dev.sims.askrgarden.forest/") for n in names)
+        assert "br.dev.sims.askrgarden.forest/package.json.meta" in names
         assert {i.date_time for i in z.infolist()} == {(1980, 1, 1, 0, 0, 0)}
     named = engines.install_engine_package("godot", tmp_path / "x" / ".." / "out.zip", as_zip=True)
     assert Path(named["path"]).name == "out.zip" and zipfile.is_zipfile(named["path"])

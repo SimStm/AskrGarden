@@ -52,7 +52,7 @@ public static partial class AskrCheck
             sb.AppendLine("pipeline: " + (GraphicsSettings.currentRenderPipeline ? GraphicsSettings.currentRenderPipeline.GetType().Name : "none"));
             AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
             var shaders = new List<Shader>();
-            foreach (var guid in AssetDatabase.FindAssets("t:Shader", new[] { "Packages/com.askrgarden.unity" }))
+            foreach (var guid in AssetDatabase.FindAssets("t:Shader", new[] { "Packages/br.dev.sims.askrgarden.forest" }))
             {
                 var path = AssetDatabase.GUIDToAssetPath(guid);
                 var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
@@ -72,7 +72,7 @@ public static partial class AskrCheck
                 }
                 if (shader != null) { shaders.Add(shader); sb.AppendLine("shader: " + shader.name + "  (" + path + ")"); }
             }
-            if (shaders.Count == 0) { sb.AppendLine("ERROR no shader found in Packages/com.askrgarden.unity"); errors++; }
+            if (shaders.Count == 0) { sb.AppendLine("ERROR no shader found in Packages/br.dev.sims.askrgarden.forest"); errors++; }
             foreach (var shader in shaders)
             {
                 var mat = new Material(shader);

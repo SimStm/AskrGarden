@@ -1710,7 +1710,7 @@ TOOLS: list[Tool] = [
          "Installs the AskrGarden support package for a game engine (shaders, wind component, importer that set up "
          "exported trees by themselves) into an engine project, into any folder, or as a zip; same as `treegen "
          "engine-package`. dest must be an existing folder inside an allowed folder (see workspace_info). A Unity "
-         "project (Assets + Packages) receives Packages/com.askrgarden.unity, a Godot project (project.godot) "
+         "project (Assets + Packages) receives Packages/br.dev.sims.askrgarden.forest, a Godot project (project.godot) "
          "addons/askrgarden, an Unreal project (.uproject) Plugins/AskrGarden; any other folder gets the package "
          "folder inside it. With zip=true it writes AskrGarden-<Engine>-<version>.zip into dest instead "
          "(deterministic). An older install is replaced: files that no longer exist in the package are removed, "

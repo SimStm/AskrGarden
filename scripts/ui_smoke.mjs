@@ -604,7 +604,7 @@ async function main() {
     await cdp.until(`!!document.querySelector('[data-engines="run"]:not(:disabled)')`, 3000, "engine install button");
     await cdp.click('[data-engines="run"]');
     await cdp.until(`!!document.querySelector('[data-engines-result], [data-engines="error"]')`, 20000, "engine install result");
-    const enginePkg = join(OUT, "com.askrgarden.unity");
+    const enginePkg = join(OUT, "br.dev.sims.askrgarden.forest");
     check("install engine support copies the Unity package", existsSync(join(enginePkg, "package.json")) && existsSync(join(enginePkg, "Shaders", "AskrVegetation.shader")),
       await cdp.eval(`document.querySelector('[data-engines="error"]')?.textContent ?? document.querySelector('[data-engines-result]')?.dataset.enginesResult`));
     await cdp.key("Escape");

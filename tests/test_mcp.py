@@ -411,7 +411,7 @@ def test_install_engine_package_tool(env):
     if (engines.engine_root() / "unity").is_dir():
         r = c.ok("install_engine_package", engine="unity", dest="Game")
         assert r["mode"] == "project" and r["detected_project"] is True and r["files"] > 0
-        assert (work / "Game" / "Packages" / "com.askrgarden.unity" / "package.json").is_file()
+        assert (work / "Game" / "Packages" / "br.dev.sims.askrgarden.forest" / "package.json").is_file()
         z = c.ok("install_engine_package", engine="unity", dest=str(extra), zip=True)
         assert z["mode"] == "zip" and (extra / os.path.basename(z["path"])).is_file()
         assert "already exists" in c.fail("install_engine_package", engine="unity", dest=str(extra), zip=True,

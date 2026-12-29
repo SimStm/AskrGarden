@@ -3,7 +3,7 @@
 Shaders and import tools for trees exported by [AskrGarden](../../README.md) (`treegen`): wind from the exported
 vertex data, two-sided leaves, and the octahedral impostor as the last LOD.
 
-- Package name: `com.askrgarden.unity`. Unity 6 (6000.0) or newer.
+- Package name: `br.dev.sims.askrgarden.forest`. Unity 6 (6000.0) or newer.
 - Render pipelines: **URP** (hand-written HLSL shaders and Shader Graph versions) and **HDRP** (the Shader Graph
   versions). The Built-in pipeline is not supported.
 - Checked with URP on Unity 6000.0, 6000.6 and 6000.7, on Direct3D 12 and Vulkan: every pass compiles, and an FBX export imports, gets its LOD Group and
@@ -24,7 +24,7 @@ https://github.com/SimStm/AskrGarden.git?path=/engine/unity
 For a local installation pick one:
 
 1. **From AskrGarden**: in the editor, `File > Install engine support…`, choose Unity and your project folder. From
-   the command line: `askrgarden-cli engine-package unity D:\MyGame`. The package lands in `Packages/com.askrgarden.unity`.
+   the command line: `askrgarden-cli engine-package unity D:\MyGame`. The package lands in `Packages/br.dev.sims.askrgarden.forest`.
 2. **As a zip**: `askrgarden-cli engine-package unity D:\somewhere --zip` (or the same dialog with "Save as zip"), then
    unzip it into your project's `Packages` folder.
 3. **From disk**: Package Manager > `+` > *Install package from disk…* and pick `engine/unity/package.json` of an

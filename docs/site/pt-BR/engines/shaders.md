@@ -45,7 +45,7 @@ askrgarden-cli engine-package unreal D:/Projects/MyUnrealGame --zip
 
 | Engine | Instala como | Um projeto é reconhecido por |
 | --- | --- | --- |
-| Unity | `<project>/Packages/com.askrgarden.unity` | `Assets/` mais `Packages/` ou `ProjectSettings/` |
+| Unity | `<project>/Packages/br.dev.sims.askrgarden.forest` | `Assets/` mais `Packages/` ou `ProjectSettings/` |
 | Godot | `<project>/addons/askrgarden` | `project.godot` |
 | Unreal | `<project>/Plugins/AskrGarden` | um arquivo `.uproject` |
 

@@ -274,7 +274,7 @@ show the octahedral impostor, a scene wind control, and an importer that sets an
 
 ### Unity
 
-- Package `com.askrgarden.unity` ([`engine/unity`](engine/unity/README.md)), Unity 6 or newer:
+- Package `br.dev.sims.askrgarden.forest` ([`engine/unity`](engine/unity/README.md)), Unity 6 or newer:
   - **URP**: hand-written shaders "AskrGarden/Vegetation" (wind, cutout leaves, translucency, ORM map) and
     "AskrGarden/Impostor" (3 views blended with parallax, card cut to the silhouette, shadows);
   - **URP and HDRP**: Shader Graph versions of both ("AskrGarden/Graph/…"); used in a real scene
