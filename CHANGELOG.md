@@ -6,7 +6,9 @@ Deep detail lives in OKF bundles under `knowledge/changes/<yyyy-MM-dd>/<feature-
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- Documentation: the Unity package page explains how to feed the wind of another system (**Source** = **External** and `AskrWind.Publish`). ([external-wind-docs](knowledge/changes/2026-12-30/external-wind-docs/README.md))
 
 ## [1.8.0] - 2026-12-29
 
