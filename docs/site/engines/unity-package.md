@@ -80,6 +80,25 @@ To run the setup by hand: right click the model, the json or a folder > **AskrGa
 | **Askr Forest** component | draws the trees of Terrains and parent objects in bulk, with levels that dissolve into each other ([many trees](./unity-impostors#forest)) |
 | importer | the setup described above |
 
+## Wind from your own system {#external-wind}
+
+When another system already owns the wind, such as a weather system, set **Source** of the **Askr Wind** component to **External**. The component then only sends the leaf flutter and distance fade values, and your script sends direction, strength and gusts with the static method `AskrWind.Publish`, every frame the wind changes:
+
+```csharp
+using AskrGarden;
+using UnityEngine;
+
+public class MyWind : MonoBehaviour
+{
+    void LateUpdate()
+    {
+        // direction the wind blows towards (world), strength 0..1, gust size (m), gust speed (m/s),
+        // gust amount 0..1, distance where the motion starts to fade and where it is gone (m)
+        AskrWind.Publish(transform.forward, 0.4f, 40f, 6f, 0.5f, 60f, 120f);
+    }
+}
+```
+
 ## Hand-written shaders or Shader Graph? {#hlsl-or-graph}
 
 | | Hand-written (URP) | Shader Graph (URP, HDRP) |

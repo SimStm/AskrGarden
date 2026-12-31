@@ -80,6 +80,25 @@ Para rodar a configuração à mão: clique com o botão direito no modelo, no j
 | Componente **Askr Forest** | desenha em conjunto as árvores de Terrains e de objetos pais, com níveis que se dissolvem um no outro ([muitas árvores](./unity-impostors#forest)) |
 | importador | a configuração descrita acima |
 
+## Vento vindo de outro sistema {#external-wind}
+
+Quando outro sistema já é o dono do vento, como um sistema de clima, ponha **Source** do componente **Askr Wind** em **External**. O componente passa a enviar só o tremular das folhas e o desvanecimento por distância, e o seu script envia direção, força e rajadas pelo método estático `AskrWind.Publish`, a cada quadro em que o vento muda:
+
+```csharp
+using AskrGarden;
+using UnityEngine;
+
+public class MyWind : MonoBehaviour
+{
+    void LateUpdate()
+    {
+        // para onde o vento sopra (mundo), força 0..1, tamanho da rajada (m), velocidade da rajada (m/s),
+        // intensidade das rajadas 0..1, distância em que o movimento começa a sumir e em que some (m)
+        AskrWind.Publish(transform.forward, 0.4f, 40f, 6f, 0.5f, 60f, 120f);
+    }
+}
+```
+
 ## Escritos à mão ou Shader Graph? {#hlsl-or-graph}
 
 | | Escritos à mão (URP) | Shader Graph (URP, HDRP) |
